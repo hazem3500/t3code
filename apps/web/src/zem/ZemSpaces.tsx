@@ -3,7 +3,11 @@
  * Oz Lab spaces: Arc-style space icons at the foot of the sidebar, a pinned section per space,
  * and the space's accent and sidebar tint. Everything renders nothing while the flag is off.
  */
-import { parseScopedThreadKey, scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  parseScopedThreadKey,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import {
   BookOpenIcon,
@@ -214,7 +218,7 @@ export function ZemSpaceBarView(props: ZemSpaceBarProps) {
               <span
                 aria-hidden
                 data-zem="space-badge"
-                className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[0.625rem] leading-none font-semibold text-warning-foreground tabular-nums"
+                className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[0.625rem] leading-none font-semibold text-[oklch(0.22_0.03_60)] tabular-nums"
               >
                 {waiting > 9 ? "9+" : waiting}
               </span>
@@ -334,7 +338,10 @@ export function ZemPinnedView(props: ZemPinnedProps) {
               )}
               onClick={() => props.onOpen(row.key)}
             >
-              <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[row.tone])} />
+              <span
+                aria-hidden
+                className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[row.tone])}
+              />
               <span className="min-w-0 flex-1 truncate">{row.title}</span>
               {row.jumpLabel ? (
                 <span className="shrink-0 text-2xs text-muted-foreground tabular-nums group-hover/pin:invisible">

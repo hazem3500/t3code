@@ -34,12 +34,24 @@
   --zem-color-green: oklch(0.76 0.12 150);
 }
 
-html[data-zem-space-color="purple"] { --zem-space-accent: var(--zem-color-purple); }
-html[data-zem-space-color="teal"] { --zem-space-accent: var(--zem-color-teal); }
-html[data-zem-space-color="blue"] { --zem-space-accent: var(--zem-color-blue); }
-html[data-zem-space-color="amber"] { --zem-space-accent: var(--zem-color-amber); }
-html[data-zem-space-color="rose"] { --zem-space-accent: var(--zem-color-rose); }
-html[data-zem-space-color="green"] { --zem-space-accent: var(--zem-color-green); }
+html[data-zem-space-color="purple"] {
+  --zem-space-accent: var(--zem-color-purple);
+}
+html[data-zem-space-color="teal"] {
+  --zem-space-accent: var(--zem-color-teal);
+}
+html[data-zem-space-color="blue"] {
+  --zem-space-accent: var(--zem-color-blue);
+}
+html[data-zem-space-color="amber"] {
+  --zem-space-accent: var(--zem-color-amber);
+}
+html[data-zem-space-color="rose"] {
+  --zem-space-accent: var(--zem-color-rose);
+}
+html[data-zem-space-color="green"] {
+  --zem-space-accent: var(--zem-color-green);
+}
 
 /* Doubled attribute so the accent wins over a picked app theme. */
 html[data-zem-space-color][data-zem-space-color] {

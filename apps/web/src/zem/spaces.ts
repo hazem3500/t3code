@@ -71,10 +71,7 @@ export function zemResolveSpace(spaces: readonly ZemSpace[], active: string): st
 }
 
 /** The Work / Personal mode the Kanban and older filters should follow for a space. */
-export function zemSpaceFilterMode(
-  spaces: readonly ZemSpace[],
-  active: string,
-): "all" | ZemGroup {
+export function zemSpaceFilterMode(spaces: readonly ZemSpace[], active: string): "all" | ZemGroup {
   const space = spaces.find((item) => item.id === active);
   return space ? (groupOf(space.match) ?? "all") : "all";
 }

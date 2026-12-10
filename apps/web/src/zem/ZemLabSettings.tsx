@@ -542,7 +542,7 @@ function SpacesRow() {
       id="zem-space-list"
       title="Spaces: name, icon, colour, projects"
       devicePreference
-      description='"work" or "personal" follows the Projects grouping above; anything else is the space's own comma-separated patterns, matched against folder, repo and title.'
+      description={`"work" or "personal" follows the Projects grouping above; anything else is the space's own comma-separated patterns, matched against folder, repo and title.`}
     >
       <div className="mt-3 flex flex-col gap-2">
         {spaces.map((space, index) => (
