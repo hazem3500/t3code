@@ -1,3 +1,4 @@
+import { ZemSpaceBar } from "~/zem/ZemSpaces";
 import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
@@ -352,6 +353,7 @@ export const SidebarChromeFooter = memo(function SidebarChromeFooter({
         <SidebarProviderUpdatePill />
         <SidebarUpdateArchitectureWarning />
       </div>
+      <ZemSpaceBar />
       <div className={cn(isElectron && "drag-region")}>
         <SidebarUtilityMenu />
       </div>
