@@ -359,9 +359,7 @@ export function ZemOverviewPanel(props: {
             <span className="truncate font-mono text-2xs">{shell.branch ?? "No branch"}</span>
           </p>
           {shell.worktreePath ? (
-            <p
-              className="truncate pl-5 font-mono text-2xs text-muted-foreground"
-            >
+            <p className="truncate pl-5 font-mono text-2xs text-muted-foreground">
               {shell.worktreePath}
             </p>
           ) : null}
