@@ -39,6 +39,7 @@ import {
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { firstManagedDenial, usePrimaryManagedPolicy } from "~/state/managedPolicy";
 import { threadPopoutsSupported } from "~/threadPopoutStore";
+import { ZemLabSettings } from "~/zem/ZemLabSettings";
 
 export function LabsSettingsPanel() {
   const gt = useGT();
@@ -58,6 +59,7 @@ export function LabsSettingsPanel() {
         <FastWorktreeCheckoutRow />
         <DeleteOldToolCallsRow />
       </SettingsSection>
+      <ZemLabSettings />
     </SettingsPageContainer>
   );
 }
