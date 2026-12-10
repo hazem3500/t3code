@@ -443,11 +443,7 @@ export function ZemOverviewView(props: ZemOverviewModel) {
               {props.worktreePath}
             </p>
           ) : null}
-          <button
-            type="button"
-            className={rowClass}
-            onClick={props.onOpenDiff}
-          >
+          <button type="button" className={rowClass} onClick={props.onOpenDiff}>
             <FileDiffIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="flex-1">
               {changes.files === 0
