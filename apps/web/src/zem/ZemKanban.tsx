@@ -145,7 +145,7 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
       role="region"
       aria-label="Kanban"
       className={cn(
-        "z-40 flex min-h-0 flex-col bg-background text-foreground",
+        "z-50 flex min-h-0 flex-col bg-background text-foreground",
         floating ? "fixed inset-0" : "absolute inset-0 rounded-[inherit]",
       )}
     >
