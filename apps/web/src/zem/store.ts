@@ -1,6 +1,6 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Zem lab is a personal, English-only fork layer */
+/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 /**
- * Zem lab: personal beta features for this fork. Everything here is saved on this device only
+ * Oz Lab: personal beta features for this fork. Everything here is saved on this device only
  * (localStorage), never in server settings, so the installed T3 Code server never sees a field it
  * does not know. Every flag starts off.
  */
