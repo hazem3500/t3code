@@ -12,16 +12,16 @@ Needs a desktop build that has **View → Use Custom Frontend…** (nightly 0.1.
 or newer). On older builds the menu item is missing; update the app first.
 
 1. Get the build: `scripts/zem/update-frontend.sh` (downloads the `zem-latest` release into
-   `~/T3Zem/dist`). Or by hand: download `zem-dist.tgz` from the
+   `~/oz-space/ops/oz-lab/dist`; set `ZEM_HOME` for another folder). Or by hand: download `zem-dist.tgz` from the
    [`zem-latest` release](https://github.com/hazem3500/t3code/releases/tag/zem-latest) and
    unpack it into an empty folder.
-2. In T3 Code: **View → Use Custom Frontend…**, pick `~/T3Zem/dist`, then **Trust and Use**.
+2. In T3 Code: **View → Use Custom Frontend…**, pick `~/oz-space/ops/oz-lab/dist`, then **Trust and Use**.
 3. Open **Settings → Labs**, scroll to **Oz Lab**, turn on what you want.
 
 ## Update
 
 Run `scripts/zem/update-frontend.sh` again, then **View → Reload**. The previous build stays in
-`~/T3Zem/dist.prev`; to roll back, `rm -rf ~/T3Zem/dist && mv ~/T3Zem/dist.prev ~/T3Zem/dist`.
+`~/oz-space/ops/oz-lab/dist.prev`; to roll back, `rm -rf ~/oz-space/ops/oz-lab/dist && mv ~/oz-space/ops/oz-lab/dist.prev ~/oz-space/ops/oz-lab/dist`.
 
 A daily job rebases `zem/frontend` onto the newest upstream nightly tag. A clean rebase is
 rebuilt and republished as `zem-latest`. If the rebase conflicts, `zem-latest` stays on the last
@@ -41,14 +41,14 @@ than the release title and something misbehaves, update the app or restore the b
 ## Use it in the browser (t3 serve)
 
 `t3 serve` always serves its bundled UI and has no hot-swap, so run the Oz Lab build on a second
-port instead. `scripts/zem/zem-web.js` (plain Node, no packages) serves `~/T3Zem/dist` and passes
+port instead. `scripts/zem/zem-web.js` (plain Node, no packages) serves `~/oz-space/ops/oz-lab/dist` and passes
 `/api`, `/ws`, `/oauth`, `/.well-known` and `/mcp` through to the server untouched, so sign-in and
 data are the server's own. The server's own address keeps the stock UI.
 
 ```sh
-scripts/zem/update-frontend.sh                    # build into ~/T3Zem/dist
-cp scripts/zem/zem-web.js ~/T3Zem/
-node ~/T3Zem/zem-web.js                           # 127.0.0.1:3774 -> server on 127.0.0.1:3773
+scripts/zem/update-frontend.sh                    # build into ~/oz-space/ops/oz-lab/dist
+cp scripts/zem/zem-web.js ~/oz-space/ops/oz-lab/
+node ~/oz-space/ops/oz-lab/zem-web.js                           # 127.0.0.1:3774 -> server on 127.0.0.1:3773
 tailscale serve --bg --https=8448 http://127.0.0.1:3774   # optional: reach it from your tailnet
 ```
 
