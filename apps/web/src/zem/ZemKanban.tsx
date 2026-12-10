@@ -311,7 +311,7 @@ function KanbanCard(props: {
         className="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
       />
       <div className="pointer-events-none relative flex items-center gap-1.5 text-2xs text-muted-foreground">
-        {project ? <ProjectFavicon project={project} className="size-3.5" defer /> : null}
+        {project ? <ProjectFavicon project={project} className="size-3.5" /> : null}
         <span className="min-w-0 truncate">{project?.title ?? "Project"}</span>
         <span className="ms-auto shrink-0 tabular-nums">
           {zemRelativeTime(card.sortAt, props.now)}
