@@ -1,0 +1,178 @@
+/**
+ * Oz Lab: talks to the OpenMausBot bridge that zem-web serves at /zem/omb. The pairing token stays
+ * on that server; this side only ever sees chat lines, fleet states and links.
+ */
+
+export const ZEM_OMB_PATH = "/zem/omb";
+
+export interface ZemOmbChatLine {
+  readonly id: string;
+  readonly role: "user" | "bot";
+  readonly text: string;
+  readonly at?: number | string | undefined;
+}
+
+export interface ZemOmbChat {
+  readonly bot: { readonly id: string; readonly name: string } | null;
+  readonly threadId: string | null;
+  readonly messages: readonly ZemOmbChatLine[];
+  readonly working: boolean;
+  readonly waiting: boolean;
+  readonly openUrl: string | null;
+}
+
+export type ZemFleetState = "working" | "waiting" | "stuck" | "done" | "idle";
+
+export interface ZemFleetBot {
+  readonly id: string;
+  readonly name: string;
+  readonly title?: string | undefined;
+  readonly color?: string | undefined;
+  readonly chiefOfStaff?: boolean | undefined;
+  readonly state: ZemFleetState;
+}
+
+export interface ZemOmbError extends Error {
+  readonly code: string | null;
+  readonly status: number;
+}
+
+function ombError(message: string, code: string | null, status: number): ZemOmbError {
+  return Object.assign(new Error(message), { code, status });
+}
+
+function originOf(raw: string | null | undefined): string | null {
+  if (!raw || raw === "null") return null;
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
+    return url.protocol === "http:" || url.protocol === "https:" ? url.origin : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Origins to try, in order: the saved one alone, or this page then each connected environment. */
+export function zemOmbCandidates(input: {
+  readonly saved: string;
+  readonly pageOrigin: string | null;
+  readonly environmentUrls: readonly (string | null | undefined)[];
+}): string[] {
+  const saved = originOf(input.saved.trim());
+  if (input.saved.trim() !== "") return saved ? [saved] : [];
+  const out: string[] = [];
+  const add = (origin: string | null) => {
+    if (origin && !out.includes(origin)) out.push(origin);
+  };
+  add(originOf(input.pageOrigin));
+  for (const raw of input.environmentUrls) {
+    const origin = originOf(raw);
+    add(origin);
+    // zem-web usually sits on :8448 of the same machine.
+    if (origin?.startsWith("https://")) add(`https://${new URL(origin).hostname}:8448`);
+  }
+  return out;
+}
+
+async function call<T>(base: string, path: string, init?: RequestInit): Promise<T> {
+  const headers: Record<string, string> = { "X-Zem-Omb": "1" };
+  if (init?.body) headers["Content-Type"] = "application/json";
+  const response = await fetch(`${base}${ZEM_OMB_PATH}${path}`, { ...init, headers });
+  const body = (await response.json().catch(() => ({}))) as { error?: string; code?: string } & T;
+  if (!response.ok) {
+    throw ombError(
+      body.error ?? `The Oz Lab server answered ${response.status}.`,
+      body.code ?? null,
+      response.status,
+    );
+  }
+  return body;
+}
+
+export interface ZemOmbHealth {
+  readonly service: "zem-omb";
+  readonly paired: boolean;
+}
+
+/** The first candidate whose /zem/omb/health answers; null when none does. */
+export async function zemOmbFind(
+  candidates: readonly string[],
+): Promise<{ base: string; health: ZemOmbHealth } | null> {
+  for (const base of candidates) {
+    try {
+      const health = await call<ZemOmbHealth>(base, "/health", {
+        signal: AbortSignal.timeout(4000),
+      });
+      if (health.service === "zem-omb") return { base, health };
+    } catch {
+      // try the next one
+    }
+  }
+  return null;
+}
+
+export const zemOmb = {
+  pair: (base: string, code: string) =>
+    call<{ paired: boolean }>(base, "/pair", { method: "POST", body: JSON.stringify({ code }) }),
+  unpair: (base: string) => call<{ paired: boolean }>(base, "/pair", { method: "DELETE" }),
+  fleet: (base: string) => call<{ bots: ZemFleetBot[] }>(base, "/fleet"),
+  chat: (base: string, threadKey: string) =>
+    call<ZemOmbChat>(base, `/chat?thread=${encodeURIComponent(threadKey)}`),
+  send: (base: string, input: { thread: string; title: string; text: string; sendId: string }) =>
+    call<{ threadId: string; queued: boolean; openUrl: string | null }>(base, "/chat", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+};
+
+// ── Thread context ────────────────────────────────────────────────────────────
+
+export interface ZemThreadContextInput {
+  readonly title: string | null | undefined;
+  readonly project?: string | null | undefined;
+  readonly branch: string | null | undefined;
+  readonly pullRequest?: { readonly number: number; readonly url: string } | null | undefined;
+  readonly messages: ReadonlyArray<{ readonly role: string; readonly text: string }>;
+}
+
+const CONTEXT_MESSAGES = 6;
+const CONTEXT_CHARS = 600;
+
+function clip(text: string, max: number): string {
+  const flat = text.replace(/\s+/g, " ").trim();
+  return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+}
+
+/** A short plain-text block about the T3 thread, put above the question. */
+export function zemBuildThreadContext(input: ZemThreadContextInput): string {
+  const lines = ["[Context from Oz Lab (T3 Code)]"];
+  if (input.title) lines.push(`Thread: ${clip(input.title, 200)}`);
+  if (input.project) lines.push(`Project: ${clip(input.project, 200)}`);
+  if (input.branch) lines.push(`Branch: ${input.branch}`);
+  if (input.pullRequest) lines.push(`PR: #${input.pullRequest.number} ${input.pullRequest.url}`);
+  const recent = input.messages
+    .filter(
+      (message) =>
+        (message.role === "user" || message.role === "assistant") && message.text.trim() !== "",
+    )
+    .slice(-CONTEXT_MESSAGES);
+  if (recent.length > 0) {
+    lines.push("Recent messages:");
+    for (const message of recent) {
+      const who = message.role === "user" ? "User" : "Agent";
+      lines.push(`- ${who}: ${clip(message.text, CONTEXT_CHARS)}`);
+    }
+  }
+  return lines.join("\n");
+}
+
+export function zemComposeQuestion(question: string, context: string | null): string {
+  return context ? `${context}\n\n[Question]\n${question.trim()}` : question.trim();
+}
+
+/** What the person typed, without the context block Oz Lab put above it. */
+export function zemStripContext(text: string): string {
+  if (!text.startsWith("[Context from Oz Lab")) return text;
+  const marker = "\n\n[Question]\n";
+  const at = text.indexOf(marker);
+  return at === -1 ? text : text.slice(at + marker.length);
+}

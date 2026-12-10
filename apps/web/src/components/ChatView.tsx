@@ -484,6 +484,7 @@ const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
 import { useZemBoardOpener, useZemBoardShortcut } from "~/zem/ZemBoard";
+import { useZemCosOpener } from "~/zem/ZemCos";
 import { ZemThreadChrome } from "~/zem/ZemThreadChrome";
 import { ZemTitleTabs } from "~/zem/ZemTitleTabs";
 import { zemConfirmSend } from "~/zem/store";
@@ -1261,6 +1262,7 @@ export default function ChatView(props: ChatViewProps) {
   const activeThreadRef = useActiveThreadRef(activeThread);
   const zemBoardOpener = useZemBoardOpener(activeThreadRef);
   useZemBoardShortcut(activeThreadRef);
+  const zemCosOpener = useZemCosOpener(activeThreadRef);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,
@@ -4745,6 +4747,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
           onAddZemBoard={zemBoardOpener}
+          onAddZemCos={zemCosOpener}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
           diffAvailable={diffAvailable}
