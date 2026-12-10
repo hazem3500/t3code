@@ -110,6 +110,7 @@ import {
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
 import { ZemSidebarFilterBar, useZemLabelFilter, useZemProjectFilter } from "~/zem/ZemGlobal";
+import { ZemPinned, useZemPinnedKeys } from "~/zem/ZemSpaces";
 import { zemOpenInTab } from "~/zem/ZemTitleTabs";
 import { useZemStore } from "~/zem/store";
 import { readLocalApi } from "../localApi";
@@ -1554,7 +1555,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = isSearchingThreads ? EMPTY_DRAFT_IDS : draftIds;
   const draftIdByRowKey = new Map<string, DraftId>(listedDraftIds.map((id) => [`draft:${id}`, id]));
-  const orderedRowKeys = [...draftIdByRowKey.keys(), ...orderedThreadKeys];
+  // Oz Lab spaces: the active space's pins come first, so ⌘1–⌘9 open them.
+  const zemPinnedKeys = useZemPinnedKeys((key) => threadByKey.has(key));
+  const orderedRowKeys =
+    zemPinnedKeys.length === 0
+      ? [...draftIdByRowKey.keys(), ...orderedThreadKeys]
+      : [
+          ...zemPinnedKeys,
+          ...draftIdByRowKey.keys(),
+          ...orderedThreadKeys.filter((key) => !zemPinnedKeys.includes(key)),
+        ];
   const routeDraftRowKey = `draft:${routeDraftIdForRows}`;
   const routeRowKey = draftIdByRowKey.has(routeDraftRowKey) ? routeDraftRowKey : routeRowThreadKey;
 
@@ -3576,6 +3586,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       >
         <SidebarGroup className="flex-1" role="presentation">
           <ZemSidebarFilterBar />
+          {isSearchingThreads ? null : (
+            <ZemPinned
+              pinnedKeys={zemPinnedKeys}
+              currentKey={routeRowThreadKey}
+              jumpLabels={showJumpHints ? jumpLabelByKey : new Map<string, string>()}
+            />
+          )}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext
