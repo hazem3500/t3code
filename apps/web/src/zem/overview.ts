@@ -6,33 +6,23 @@ import {
   resolveThreadListStatus,
   type ThreadListStatus,
   type ThreadListStatusInput,
-} from "@t3tools/client-runtime/state/threadStatus";
+} from "@t3tools/client-runtime/state/thread-status";
 
-/** The parts of a turn item the Overview reads; structural so tests can pass plain objects. */
-export type OverviewTurnItem =
-  | {
-      readonly type: "approval_request";
-      readonly requestId: string;
-      readonly prompt?: string | undefined;
-      readonly reason?: string | undefined;
-      readonly title: string | null;
-    }
-  | {
-      readonly type: "user_input_request";
-      readonly requestId: string;
-      readonly questions: ReadonlyArray<{ readonly question: string; readonly header: string }>;
-    }
-  | {
-      readonly type: "todo_list";
-      readonly steps: ReadonlyArray<{ readonly text: string; readonly status: string }>;
-    }
-  | {
-      readonly type: "file_change";
-      readonly fileName: string;
-      readonly additions?: number | undefined;
-      readonly deletions?: number | undefined;
-    }
-  | { readonly type: string };
+/** The parts of a turn item the Overview reads; loose so it accepts every item kind. */
+export interface OverviewTurnItem {
+  readonly type: string;
+  readonly requestId?: string | undefined;
+  readonly prompt?: string | undefined;
+  readonly reason?: string | undefined;
+  readonly title?: string | null | undefined;
+  readonly questions?:
+    | ReadonlyArray<{ readonly question: string; readonly header: string }>
+    | undefined;
+  readonly steps?: ReadonlyArray<{ readonly text: string; readonly status: string }> | undefined;
+  readonly fileName?: string | undefined;
+  readonly additions?: number | undefined;
+  readonly deletions?: number | undefined;
+}
 
 export interface OverviewRuntimeRequest {
   readonly id: string;
@@ -57,7 +47,7 @@ export function pendingDecisions(
   for (const item of items) {
     if (
       (item.type === "approval_request" || item.type === "user_input_request") &&
-      "requestId" in item
+      item.requestId !== undefined
     ) {
       byRequest.set(item.requestId, item);
     }
@@ -66,8 +56,8 @@ export function pendingDecisions(
   for (const request of requests) {
     if (request.status !== "pending") continue;
     const item = byRequest.get(request.id);
-    if (item?.type === "user_input_request" && "questions" in item) {
-      const question = item.questions[0];
+    if (item?.type === "user_input_request" || request.kind === "user_input") {
+      const question = item?.questions?.[0];
       decisions.push({
         id: request.id,
         kind: "question",
@@ -75,20 +65,7 @@ export function pendingDecisions(
       });
       continue;
     }
-    if (request.kind === "user_input") {
-      decisions.push({ id: request.id, kind: "question", text: "A question for you" });
-      continue;
-    }
-    const approval = item?.type === "approval_request" && "requestId" in item ? item : null;
-    const text =
-      approval === null
-        ? ""
-        : firstLine(
-            ("prompt" in approval ? approval.prompt : undefined) ??
-              ("title" in approval ? approval.title : null) ??
-              ("reason" in approval ? approval.reason : undefined) ??
-              "",
-          );
+    const text = firstLine(item?.prompt ?? item?.title ?? item?.reason ?? "");
     decisions.push({ id: request.id, kind: "approval", text: text || "Approval needed" });
   }
   return decisions;
@@ -104,13 +81,14 @@ export interface OverviewProgress {
 export function todoProgress(items: ReadonlyArray<OverviewTurnItem>): OverviewProgress | null {
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
-    if (item?.type !== "todo_list" || !("steps" in item)) continue;
-    if (item.steps.length === 0) return null;
-    const done = item.steps.filter((step) => step.status === "completed").length;
+    if (item?.type !== "todo_list" || item.steps === undefined) continue;
+    const steps = item.steps;
+    if (steps.length === 0) return null;
+    const done = steps.filter((step) => step.status === "completed").length;
     const current =
-      item.steps.find((step) => step.status === "running") ??
-      item.steps.find((step) => step.status === "pending");
-    return { done, total: item.steps.length, current: current?.text ?? null };
+      steps.find((step) => step.status === "running") ??
+      steps.find((step) => step.status === "pending");
+    return { done, total: steps.length, current: current?.text ?? null };
   }
   return null;
 }
@@ -127,7 +105,7 @@ export function changeSummary(items: ReadonlyArray<OverviewTurnItem>): OverviewC
   let additions = 0;
   let deletions = 0;
   for (const item of items) {
-    if (item.type !== "file_change" || !("fileName" in item)) continue;
+    if (item.type !== "file_change" || item.fileName === undefined) continue;
     files.add(item.fileName);
     additions += item.additions ?? 0;
     deletions += item.deletions ?? 0;
