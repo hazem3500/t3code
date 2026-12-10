@@ -19,6 +19,7 @@ export const ZEM_FLAGS = [
   "threadTabs",
   "jumpPalette",
   "threadLabels",
+  "kanban",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -55,14 +56,19 @@ export interface ZemConfig {
   readonly threadLabels: Readonly<Record<string, readonly string[]>>;
   /** Sidebar shows only threads with this label; null shows all. */
   readonly labelFilter: string | null;
+  /** Board card links seen on threads (`environmentId:threadId` → URL), newest last. */
+  readonly boardLinks: Readonly<Record<string, string>>;
 }
 
 export interface ZemState extends ZemConfig {
   readonly flags: Readonly<Record<ZemFlag, boolean>>;
   readonly boardOpen: boolean;
+  readonly kanbanOpen: boolean;
   setFlag: (flag: ZemFlag, on: boolean) => void;
   update: (patch: Partial<ZemConfig>) => void;
   setBoardOpen: (open: boolean) => void;
+  setKanbanOpen: (open: boolean) => void;
+  rememberBoardLink: (threadKey: string, url: string) => void;
 }
 
 /** Matched against folder, repo and title; edit it in Settings → Labs → Oz Lab → Projects. */
@@ -86,7 +92,11 @@ export const ZEM_DEFAULTS: ZemConfig = {
   tabs: [],
   threadLabels: {},
   labelFilter: null,
+  boardLinks: {},
 };
+
+/** Kept small: the newest links win. */
+const BOARD_LINKS_MAX = 300;
 
 const ALL_OFF = Object.fromEntries(ZEM_FLAGS.map((flag) => [flag, false])) as Record<
   ZemFlag,
@@ -107,9 +117,18 @@ export const useZemStore = create<ZemState>()(
       ...ZEM_DEFAULTS,
       flags: ALL_OFF,
       boardOpen: false,
+      kanbanOpen: false,
       setFlag: (flag, on) => set((state) => ({ flags: { ...state.flags, [flag]: on } })),
       update: (patch) => set(patch),
       setBoardOpen: (open) => set({ boardOpen: open }),
+      setKanbanOpen: (open) => set({ kanbanOpen: open }),
+      rememberBoardLink: (threadKey, url) =>
+        set((state) => {
+          if (state.boardLinks[threadKey] === url) return state;
+          const { [threadKey]: _old, ...rest } = state.boardLinks;
+          const entries = Object.entries({ ...rest, [threadKey]: url });
+          return { boardLinks: Object.fromEntries(entries.slice(-BOARD_LINKS_MAX)) };
+        }),
     }),
     {
       name: "zem-lab:v1",
@@ -117,7 +136,16 @@ export const useZemStore = create<ZemState>()(
       // v1 saved an empty pattern list by default, which put every project in Personal.
       migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
-      partialize: ({ setFlag: _a, update: _b, setBoardOpen: _c, boardOpen: _d, ...rest }) => rest,
+      partialize: ({
+        setFlag: _a,
+        update: _b,
+        setBoardOpen: _c,
+        boardOpen: _d,
+        setKanbanOpen: _e,
+        kanbanOpen: _f,
+        rememberBoardLink: _g,
+        ...rest
+      }) => rest,
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<ZemState>;
         return {
