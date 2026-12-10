@@ -48,13 +48,7 @@ if git rebase -q --onto "$tag_sha" "$base_sha" zem/frontend; then
   (cd "$RUNNER_DIR" && eval "$BUILD_CMD")
   test -s "$RUNNER_DIR/out/zem-dist.tgz"
   notes="Built from zem/frontend $(git rev-parse --short HEAD) on top of $newest. Install with scripts/zem/update-frontend.sh."
-  if gh release view zem-latest -R "$FORK" >/dev/null 2>&1; then
-    gh release upload zem-latest "$RUNNER_DIR/out/zem-dist.tgz" -R "$FORK" --clobber
-    gh release edit zem-latest -R "$FORK" --notes "$notes" --title "Oz Lab frontend ($newest)"
-  else
-    gh release create zem-latest "$RUNNER_DIR/out/zem-dist.tgz" -R "$FORK" --prerelease \
-      --target zem/frontend --title "Oz Lab frontend ($newest)" --notes "$notes"
-  fi
+  ZEM_FORK="$FORK" "$REPO_DIR/scripts/zem/publish.sh" "$RUNNER_DIR/out/zem-dist.tgz" "Oz Lab frontend ($newest)" "$notes"
   log "published zem-latest for $newest"
   exit 0
 fi
