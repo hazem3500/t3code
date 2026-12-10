@@ -1,0 +1,568 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
+import {
+  parseScopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { useAtomValue } from "@effect/atom-react";
+import { useNavigate } from "@tanstack/react-router";
+import {
+  ArrowLeftIcon,
+  ChevronLeftIcon,
+  ChevronRightIcon,
+  KanbanSquareIcon,
+  XIcon,
+} from "lucide-react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+
+import { canShareWithGuestAtom } from "../components/chat/guestShareAvailability";
+import { ProjectFavicon } from "../components/ProjectFavicon";
+import { Menu, MenuItem, MenuPopup, MenuTrigger } from "../components/ui/menu";
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
+import { contextMenuSourceOf } from "../contextMenuSource";
+import { observeResize } from "../lib/observeResize";
+import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
+import { cn, isMacPlatform } from "../lib/utils";
+import { useProject, useQuietThreadShells, useThreadShell } from "../state/entities";
+import { zemToggleBoardTab } from "./ZemBoard";
+import { useOpenThread } from "./ZemThreadChrome";
+import { useZemFlag, useZemStore } from "./store";
+import {
+  ZEM_PREVIEW_PIN_MS,
+  useZemTabs,
+  zemTabsClose,
+  zemTabsMove,
+  zemTabsOpenPinned,
+  zemTabsOrder,
+  zemTabsPin,
+  zemTabsVisit,
+  zemThreadPath,
+} from "./tabs";
+
+// Tabs used to live in the device-wide Oz Lab config; a window with none starts from those.
+if (
+  typeof sessionStorage !== "undefined" &&
+  sessionStorage.getItem("zem-tabs:v1") === null &&
+  useZemStore.getState().tabs.length > 0
+) {
+  useZemTabs.getState().apply((state) => ({ ...state, tabs: [...useZemStore.getState().tabs] }));
+}
+
+/** Cmd/Ctrl+click in the sidebar: the thread opens in a pinned tab once its route shows. */
+export function zemOpenInTab(ref: ScopedThreadRef) {
+  useZemTabs.setState({ pinNext: scopedThreadKey(ref) });
+}
+
+type Tone = "running" | "waiting" | "failed" | "done" | "idle";
+
+function toneOf(thread: EnvironmentThreadShell | null): Tone {
+  if (!thread) return "idle";
+  if (thread.hasPendingApprovals || thread.hasPendingUserInput || thread.pendingSubagentRequest)
+    return "waiting";
+  const status = thread.runtime?.status ?? thread.latestRun?.status;
+  if (
+    status === "running" ||
+    status === "waiting" ||
+    status === "starting" ||
+    status === "queued" ||
+    status === "preparing"
+  )
+    return "running";
+  if (status === "failed") return "failed";
+  if (thread.latestRun?.status === "completed") return "done";
+  return "idle";
+}
+
+function TabDot({ tone }: { tone: Tone }) {
+  return (
+    <span
+      aria-hidden
+      data-zem-dot={tone}
+      className={cn(
+        "relative inline-flex size-1.5 shrink-0 rounded-full",
+        tone === "running" && "bg-info",
+        tone === "waiting" && "bg-warning",
+        tone === "failed" && "bg-destructive",
+        tone === "done" && "bg-success",
+        tone === "idle" && "bg-muted-foreground/35",
+      )}
+    >
+      {tone === "running" ? (
+        <span className="absolute inset-0 rounded-full bg-info opacity-70 motion-safe:animate-ping" />
+      ) : null}
+    </span>
+  );
+}
+
+function isEditable(target: EventTarget | null) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))
+  );
+}
+
+function PathSegment(props: { threadKey: string; current: boolean; onOpen: () => void }) {
+  const thread = useThreadShell(parseScopedThreadKey(props.threadKey));
+  const title = thread?.title ?? "Thread";
+  return props.current ? (
+    <span className="min-w-0 truncate">{title}</span>
+  ) : (
+    <button
+      type="button"
+      className="min-w-0 max-w-40 shrink truncate rounded-sm text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+      aria-label={`Back to ${title}`}
+      onClick={(event) => {
+        event.stopPropagation();
+        props.onOpen();
+      }}
+    >
+      {title}
+    </button>
+  );
+}
+
+function MiddleMenu(props: { keys: readonly string[]; onOpen: (key: string) => void }) {
+  return (
+    <Menu>
+      <MenuTrigger
+        render={
+          <button
+            type="button"
+            aria-label="Show hidden levels"
+            className="shrink-0 rounded-sm px-0.5 text-muted-foreground hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            onClick={(event) => event.stopPropagation()}
+          />
+        }
+      >
+        …
+      </MenuTrigger>
+      <MenuPopup align="start">
+        {props.keys.map((key) => (
+          <MiddleItem key={key} threadKey={key} onOpen={() => props.onOpen(key)} />
+        ))}
+      </MenuPopup>
+    </Menu>
+  );
+}
+
+function MiddleItem(props: { threadKey: string; onOpen: () => void }) {
+  const thread = useThreadShell(parseScopedThreadKey(props.threadKey));
+  return <MenuItem onClick={props.onOpen}>{thread?.title ?? "Thread"}</MenuItem>;
+}
+
+function ZemTitleTab(props: {
+  root: string;
+  /** Path from the root to the shown thread when this tab is active. */
+  path: readonly string[] | null;
+  preview: boolean;
+  onActivate: () => void;
+  onOpen: (key: string) => void;
+  onClose: () => void;
+  onPin: () => void;
+  onContextMenu?: ((event: React.MouseEvent<HTMLElement>) => void) | undefined;
+  onDragStart: () => void;
+  onDrop: () => void;
+}) {
+  const ref = parseScopedThreadKey(props.root);
+  const rootThread = useThreadShell(ref);
+  const shownKey = props.path?.at(-1) ?? props.root;
+  const shownThread = useThreadShell(parseScopedThreadKey(shownKey));
+  const project = useProject(
+    rootThread ? scopeProjectRef(rootThread.environmentId, rootThread.projectId) : null,
+  );
+  const active = props.path !== null;
+  const path = props.path ?? [props.root];
+  const nested = path.length > 1;
+  const title = rootThread?.title ?? "Thread";
+  const segments: ReactNode[] = [];
+  if (active && nested) {
+    const middle = path.length > 3 ? path.slice(1, -1) : [];
+    const shown = path.length > 3 ? [path[0]!, path.at(-1)!] : path;
+    shown.forEach((key, index) => {
+      if (index > 0) {
+        segments.push(
+          <span key={`sep-${key}`} aria-hidden className="shrink-0 text-muted-foreground/60">
+            ›
+          </span>,
+        );
+      }
+      if (index === 1 && middle.length > 0) {
+        segments.push(<MiddleMenu key="middle" keys={middle} onOpen={props.onOpen} />);
+        segments.push(
+          <span key="sep-middle" aria-hidden className="shrink-0 text-muted-foreground/60">
+            ›
+          </span>,
+        );
+      }
+      segments.push(
+        <PathSegment
+          key={key}
+          threadKey={key}
+          current={index === shown.length - 1}
+          onOpen={() => props.onOpen(key)}
+        />,
+      );
+    });
+  }
+  return (
+    <div
+      role="tab"
+      aria-selected={active}
+      tabIndex={active ? 0 : -1}
+      data-zem-tab={props.root}
+      data-zem-tab-preview={props.preview || undefined}
+      data-zem-tab-active={active || undefined}
+      draggable={!props.preview}
+      onDragStart={(event) => {
+        event.dataTransfer.effectAllowed = "move";
+        props.onDragStart();
+      }}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => {
+        event.preventDefault();
+        props.onDrop();
+      }}
+      onClick={props.onActivate}
+      onDoubleClick={props.onPin}
+      onAuxClick={(event) => {
+        if (event.button === 1) props.onClose();
+      }}
+      onMouseDown={(event) => {
+        // Middle-click would otherwise start autoscroll in the strip.
+        if (event.button === 1) event.preventDefault();
+      }}
+      onContextMenu={props.onContextMenu}
+      onKeyDown={(event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          props.onActivate();
+        }
+      }}
+      className={cn(
+        "group/zemtab relative flex h-[calc(100%-6px)] min-w-0 shrink-0 cursor-pointer select-none items-center gap-1.5 self-end rounded-t-lg border border-b-0 px-2.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
+        active
+          ? "z-[1] -mb-px max-w-[min(32rem,60%)] border-border bg-background pb-px text-foreground shadow-xs/10"
+          : "max-w-48 border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+        props.preview && "italic",
+      )}
+    >
+      {nested && active ? (
+        <button
+          type="button"
+          aria-label="Up one level (Esc or Mod+[)"
+          className="-ms-1 shrink-0 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+          onClick={(event) => {
+            event.stopPropagation();
+            const parent = path.at(-2);
+            if (parent) props.onOpen(parent);
+          }}
+        >
+          <ArrowLeftIcon className="size-3" />
+        </button>
+      ) : null}
+      <SharedTooltipTrigger
+        render={<span className="inline-flex shrink-0 items-center" />}
+        label={project ? `${project.title}` : title}
+      >
+        {project ? (
+          <ProjectFavicon project={project} className="size-3.5" />
+        ) : (
+          <span className="size-3.5" />
+        )}
+      </SharedTooltipTrigger>
+      <TabDot tone={toneOf(active ? shownThread : rootThread)} />
+      {segments.length > 0 ? (
+        <span className="flex min-w-0 items-center gap-1" data-zem="tab-path">
+          {segments}
+        </span>
+      ) : (
+        <SharedTooltipTrigger
+          render={<span className="min-w-0 truncate font-medium" />}
+          label={project ? `${title} · ${project.title}` : title}
+        >
+          {title}
+        </SharedTooltipTrigger>
+      )}
+      <button
+        type="button"
+        aria-label={`Close ${title}`}
+        className={cn(
+          "-me-1 shrink-0 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          active ? "opacity-100" : "opacity-0 group-hover/zemtab:opacity-100",
+        )}
+        onClick={(event) => {
+          event.stopPropagation();
+          props.onClose();
+        }}
+      >
+        <XIcon className="size-3" />
+      </button>
+    </div>
+  );
+}
+
+/**
+ * The thread tab strip, in the title bar where the thread breadcrumb was. Without the flag, or
+ * off a server thread, it renders `fallback` (the upstream header) untouched.
+ */
+export function ZemTitleTabs(props: {
+  currentRef: ScopedThreadRef | null;
+  projectCwd: string | null;
+  rightPanelOpen: boolean;
+  fallback: ReactNode;
+}) {
+  const enabled = useZemFlag("threadTabs");
+  if (!enabled || props.currentRef === null) return props.fallback;
+  return <ZemTitleTabStrip {...props} currentRef={props.currentRef} />;
+}
+
+function ZemTitleTabStrip(props: {
+  currentRef: ScopedThreadRef;
+  projectCwd: string | null;
+  rightPanelOpen: boolean;
+}) {
+  const open = useOpenThread();
+  const navigate = useNavigate();
+  const boardOn = useZemFlag("boardPanel");
+  const shells = useQuietThreadShells();
+  const tabs = useZemTabs((state) => state.tabs);
+  const preview = useZemTabs((state) => state.preview);
+  const at = useZemTabs((state) => state.at);
+  const apply = useZemTabs((state) => state.apply);
+  const currentKey = scopedThreadKey(props.currentRef);
+  const byKey = new Map<string, EnvironmentThreadShell>();
+  for (const shell of shells)
+    byKey.set(scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)), shell);
+  const path = zemThreadPath(currentKey, byKey);
+  const root = path[0]!;
+  const current = useThreadShell(props.currentRef);
+  const canShareWithGuest = useAtomValue(canShareWithGuestAtom(props.currentRef.environmentId));
+  const { openMenu } = useThreadActionMenu({
+    threadRef: props.currentRef,
+    projectCwd: props.projectCwd,
+    canShareWithGuest,
+  });
+
+  // Every route change lands in a tab: the pinned one for its root, else the preview.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the route is the source; tabs follow it
+  useEffect(() => {
+    const { pinNext } = useZemTabs.getState();
+    if (pinNext === currentKey) {
+      useZemTabs.setState({ pinNext: null });
+      apply((state) => zemTabsOpenPinned(state, root, currentKey));
+    } else {
+      apply((state) => zemTabsVisit(state, root, currentKey));
+    }
+  }, [apply, currentKey, root]);
+
+  // A preview that stays open long enough becomes a normal tab.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dwell timer for the preview tab
+  useEffect(() => {
+    if (preview === null || preview !== root) return;
+    const timer = window.setTimeout(
+      () => apply((state) => zemTabsPin(state, root)),
+      ZEM_PREVIEW_PIN_MS,
+    );
+    return () => window.clearTimeout(timer);
+  }, [apply, preview, root]);
+
+  // Sending a message in a preview pins it.
+  const lastSent = useRef<{ key: string; at: string | null } | null>(null);
+  const sentAt = current?.latestUserMessageAt ?? null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a new user message is the pin signal
+  useEffect(() => {
+    const previous = lastSent.current;
+    lastSent.current = { key: currentKey, at: sentAt };
+    if (previous?.key === currentKey && sentAt !== null && previous.at !== sentAt) {
+      apply((state) => zemTabsPin(state, root));
+    }
+  }, [apply, currentKey, root, sentAt]);
+
+  const order = zemTabsOrder({ tabs, preview, at });
+  const showKey = (key: string) => {
+    const ref = parseScopedThreadKey(key);
+    if (ref) open(ref);
+  };
+  const closeTab = (key: string) => {
+    const result = zemTabsClose(useZemTabs.getState(), key);
+    apply(() => result.state);
+    if (key !== root) return;
+    if (result.next) showKey(result.next);
+    else void navigate({ to: "/" });
+  };
+  const up = () => {
+    const parent = path.at(-2);
+    if (parent) showKey(parent);
+  };
+
+  // Mod+Alt+←/→ cycles, Mod+Alt+1…9 jumps, Mod+Alt+W closes; Esc or Mod+[ goes up a level.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window keydown listener while mounted
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const mod = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
+      const list = zemTabsOrder(useZemTabs.getState());
+      if (mod && !event.altKey && !event.shiftKey && event.key === "[") {
+        if (path.length < 2) return;
+        event.preventDefault();
+        up();
+        return;
+      }
+      if (
+        event.key === "Escape" &&
+        !mod &&
+        !event.altKey &&
+        !event.shiftKey &&
+        path.length > 1 &&
+        !isEditable(event.target) &&
+        document.querySelector("[role=dialog],[role=menu],[role=listbox]") === null
+      ) {
+        event.preventDefault();
+        up();
+        return;
+      }
+      if (!mod || !event.altKey || list.length === 0) return;
+      const index = list.indexOf(root);
+      let target: string | undefined;
+      if (event.key === "ArrowRight") target = list[(index + 1) % list.length];
+      else if (event.key === "ArrowLeft") target = list[(index - 1 + list.length) % list.length];
+      else if (/^Digit[1-9]$/.test(event.code)) target = list[Number(event.code.slice(5)) - 1];
+      else if (event.code === "KeyW" && index >= 0) {
+        event.preventDefault();
+        closeTab(root);
+        return;
+      }
+      if (!target) return;
+      event.preventDefault();
+      showKey(useZemTabs.getState().at[target] ?? target);
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  });
+
+  // Overflow: keep the active tab in view and offer chevrons while the strip scrolls.
+  const scroller = useRef<HTMLDivElement>(null);
+  const [overflow, setOverflow] = useState({ start: false, end: false });
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- measures the strip's scroll edges
+  useLayoutEffect(() => {
+    const node = scroller.current;
+    if (!node) return;
+    const measure = () =>
+      setOverflow({
+        start: node.scrollLeft > 1,
+        end: node.scrollLeft + node.clientWidth < node.scrollWidth - 1,
+      });
+    measure();
+    node.addEventListener("scroll", measure, { passive: true });
+    const stopObserving = observeResize(node, measure);
+    return () => {
+      node.removeEventListener("scroll", measure);
+      stopObserving();
+    };
+  }, []);
+  // The active tab can join the strip a render after the route changes, so watch the order too.
+  const activeIndex = order.indexOf(root);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- scrolls the newly active tab into view
+  useLayoutEffect(() => {
+    if (activeIndex < 0) return;
+    scroller.current
+      ?.querySelector<HTMLElement>(`[data-zem-tab="${CSS.escape(root)}"]`)
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [root, activeIndex]);
+  const scrollBy = (direction: 1 | -1) =>
+    scroller.current?.scrollBy({ left: direction * 200, behavior: "smooth" });
+
+  const dragKey = useRef<string | null>(null);
+  const chevron =
+    "shrink-0 self-center rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground";
+  return (
+    <div
+      data-zem="title-tabs"
+      className={cn(
+        "relative flex min-w-0 flex-1 items-stretch self-stretch",
+        props.rightPanelOpen ? "pr-10" : "pr-24",
+      )}
+    >
+      {overflow.start ? (
+        <button
+          type="button"
+          aria-label="Scroll tabs left"
+          className={chevron}
+          onClick={() => scrollBy(-1)}
+        >
+          <ChevronLeftIcon className="size-3.5" />
+        </button>
+      ) : null}
+      <div
+        ref={scroller}
+        role="tablist"
+        aria-label="Open threads"
+        data-drag-region-clipped-no-drag
+        className="flex min-w-0 flex-initial items-stretch gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {order.map((key) => (
+          <ZemTitleTab
+            key={key}
+            root={key}
+            path={key === root ? path : null}
+            preview={key === preview}
+            onActivate={() => {
+              if (key === root) return;
+              showKey(at[key] ?? key);
+            }}
+            onOpen={showKey}
+            onClose={() => closeTab(key)}
+            onPin={() => apply((state) => zemTabsPin(state, key))}
+            onContextMenu={
+              key === root
+                ? (event) => {
+                    event.preventDefault();
+                    openMenu({ x: event.clientX, y: event.clientY }, contextMenuSourceOf(event));
+                  }
+                : undefined
+            }
+            onDragStart={() => {
+              dragKey.current = key;
+            }}
+            onDrop={() => {
+              const from = dragKey.current;
+              dragKey.current = null;
+              if (from) apply((state) => zemTabsMove(state, from, key));
+            }}
+          />
+        ))}
+      </div>
+      {overflow.end ? (
+        <button
+          type="button"
+          aria-label="Scroll tabs right"
+          className={chevron}
+          onClick={() => scrollBy(1)}
+        >
+          <ChevronRightIcon className="size-3.5" />
+        </button>
+      ) : null}
+      {/* The rest of the bar stays a window drag handle. */}
+      <span className="min-w-6 flex-1" />
+      {boardOn ? (
+        <SharedTooltipTrigger
+          render={
+            <button
+              type="button"
+              aria-label="Board"
+              data-zem="title-board"
+              className="shrink-0 self-center rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              onClick={() => zemToggleBoardTab(props.currentRef)}
+            />
+          }
+          label="Board (Mod+Shift+B)"
+        >
+          <KanbanSquareIcon className="size-4" />
+        </SharedTooltipTrigger>
+      ) : null}
+    </div>
+  );
+}

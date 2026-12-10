@@ -116,7 +116,7 @@ import {
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
 import { ZemSidebarFilterBar, useZemLabelFilter, useZemProjectFilter } from "~/zem/ZemGlobal";
-import { zemOpenInTab } from "~/zem/ZemThreadChrome";
+import { zemOpenInTab } from "~/zem/ZemTitleTabs";
 import { useZemStore } from "~/zem/store";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
