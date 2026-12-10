@@ -514,6 +514,11 @@ function ChiefOfStaffRow() {
             Unpair
           </button>
         ) : null}
+      </div>
+    </SettingsRow>
+  );
+}
+
 function SpacesRow() {
   const spaces = useZemStore((state) => state.spaces);
   const update = useZemStore((state) => state.update);
