@@ -4,8 +4,12 @@ import { useState, type ReactNode } from "react";
 import { SettingsRow, SettingsSection } from "../components/settings/settingsLayout";
 import { Switch } from "../components/ui/switch";
 import { useProjects } from "../state/entities";
+import { useEnvironments } from "../state/environments";
+import { zemOmb } from "./omb";
+import { useZemOmbBridge } from "./ZemCos";
 import {
   ZEM_DEFAULTS,
+  useZemFlag,
   useZemStore,
   zemProjectGroup,
   zemProjectKey,
@@ -84,6 +88,12 @@ const FLAG_COPY: ReadonlyArray<{ flag: ZemFlag; title: string; description: stri
     title: "Kanban",
     description:
       "Your threads in columns by state: working, waiting on you, in review, done. Follows the All / Work / Personal space. Open it from the sidebar or Mod+Alt+K. A view only: decisions stay on the Board. Idea from t3kanban.",
+  },
+  {
+    flag: "chiefOfStaff",
+    title: "Ask Chief of Staff",
+    description:
+      'A right-panel tab ("+" menu) that asks your OpenMausBot Chief of Staff about the thread, with its title, branch, PR and recent messages. Pair below first.',
   },
 ];
 
@@ -386,12 +396,109 @@ function MoreRow() {
   );
 }
 
+function ChiefOfStaffRow() {
+  const enabled = useZemFlag("chiefOfStaff");
+  const saved = useZemStore((state) => state.ombBridgeUrl);
+  const update = useZemStore((state) => state.update);
+  const { environments } = useEnvironments();
+  const bridge = useZemOmbBridge(environments.map((environment) => environment.displayUrl));
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  if (!enabled) return null;
+  const run = async (action: () => Promise<unknown>, done: string) => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await action();
+      setMessage(done);
+      setCode("");
+      bridge.refresh();
+    } catch (cause) {
+      setMessage(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setBusy(false);
+    }
+  };
+  const status =
+    bridge.status === "looking"
+      ? "Looking for the Oz Lab server…"
+      : bridge.status === "missing"
+        ? "No Oz Lab server with the OpenMausBot bridge found. Set its address."
+        : bridge.health?.paired
+          ? `Paired through ${bridge.base}.`
+          : `Found ${bridge.base}, not paired yet.`;
+  return (
+    <SettingsRow
+      id="zem-cos"
+      title="Chief of Staff pairing"
+      devicePreference
+      description="The pairing lives on the Oz Lab server, so every device that uses it shares one pairing. Nothing secret is saved on this device."
+    >
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Field
+          label="Oz Lab server"
+          hint="Leave empty to find it on this page's server or your connected machines."
+        >
+          <input
+            className={inputClass}
+            placeholder="https://"
+            value={saved}
+            onChange={(event) => update({ ombBridgeUrl: event.target.value })}
+          />
+        </Field>
+        <Field
+          label="Pairing code"
+          hint="OpenMausBot → Settings → Devices → Add a phone. Paste the code, then Pair."
+        >
+          <div className="flex gap-1">
+            <input
+              className={`${inputClass} min-w-0 flex-1`}
+              value={code}
+              autoComplete="off"
+              spellCheck={false}
+              onChange={(event) => setCode(event.target.value)}
+            />
+            <button
+              type="button"
+              className="h-8 rounded-md border border-border px-2 text-xs hover:bg-accent disabled:opacity-50"
+              disabled={busy || !bridge.base || code.trim() === ""}
+              onClick={() => void run(() => zemOmb.pair(bridge.base ?? "", code.trim()), "Paired.")}
+            >
+              Pair
+            </button>
+          </div>
+        </Field>
+      </div>
+      <div className="mt-2 flex items-center gap-2 text-xs text-muted-foreground">
+        <span data-zem="cos-status" className="min-w-0 flex-1">
+          {message ?? status}
+        </span>
+        <button type="button" className="underline" onClick={bridge.refresh}>
+          Check again
+        </button>
+        {bridge.health?.paired ? (
+          <button
+            type="button"
+            className="underline disabled:opacity-50"
+            disabled={busy}
+            onClick={() => void run(() => zemOmb.unpair(bridge.base ?? ""), "Unpaired.")}
+          >
+            Unpair
+          </button>
+        ) : null}
+      </div>
+    </SettingsRow>
+  );
+}
+
 export function ZemLabSettings() {
   return (
     <SettingsSection id="zem-lab" title="Oz Lab" data-zem="lab-settings">
       <FlagRows />
       <ProjectsRow />
       <MoreRow />
+      <ChiefOfStaffRow />
     </SettingsSection>
   );
 }
