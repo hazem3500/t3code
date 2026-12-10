@@ -1,4 +1,5 @@
 import type { ProviderMentionSkill } from "@t3tools/client-runtime/providerSkills";
+import { ZemImageThumb } from "~/zem/ZemGlobal";
 import { thrownErrorMessage } from "@t3tools/client-runtime/errors";
 import { msg, T, useGT, useMessages } from "gt-react";
 import { resolvePathLinkTarget } from "@t3tools/shared/fileLinks";
@@ -1986,7 +1987,12 @@ const CHAT_MARKDOWN_COMPONENTS = {
       if (issuePreviewTarget !== null) {
         return <IssueLinkPreview link={link} originalUrl={href} target={issuePreviewTarget} />;
       }
-      return <SharedTooltipTrigger render={link} label={href} />;
+      return (
+        <>
+          <SharedTooltipTrigger render={link} label={href} />
+          <ZemImageThumb href={href} />
+        </>
+      );
     }
 
     const label = nodeToPlainText(children);
