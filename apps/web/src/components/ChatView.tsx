@@ -483,7 +483,9 @@ const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
 const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
+import { useZemBoardOpener, useZemBoardShortcut } from "~/zem/ZemBoard";
 import { ZemThreadChrome } from "~/zem/ZemThreadChrome";
+import { ZemTitleTabs } from "~/zem/ZemTitleTabs";
 import { zemConfirmSend } from "~/zem/store";
 
 const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
@@ -1276,6 +1278,8 @@ export default function ChatView(props: ChatViewProps) {
     return labels;
   })();
   const activeThreadRef = useActiveThreadRef(activeThread);
+  const zemBoardOpener = useZemBoardOpener(activeThreadRef);
+  useZemBoardShortcut(activeThreadRef);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
     activeThreadRef?.environmentId ?? null,
@@ -4030,26 +4034,33 @@ export default function ChatView(props: ChatViewProps) {
             ) : null}
             {!rightPanelControlsAtRoot && !rightPanelControlsInPanel ? panelLayoutControls : null}
             {inlineRightPanelOwnsTitleBar ? threadPanelHeaderControl : null}
-            <ChatHeader
-              activeThreadEnvironmentId={activeThread.environmentId}
-              activeThreadId={activeThread.id}
-              isServerThread={isServerThread}
-              activeThreadTitle={activeThread.title}
-              activeThreadLinkOrigin={
-                activeThreadShell?.linkOrigin == null
-                  ? null
-                  : (delegatedFromEnvironment?.label ?? activeThreadShell.linkOrigin.label)
-              }
-              activeProject={activeProject ?? null}
-              parentThreadLink={headerParentThreadLink}
-              onOpenThread={onOpenRelatedThreadStable}
+            <ZemTitleTabs
+              currentRef={isServerThread ? activeThreadRef : null}
+              projectCwd={activeProject?.workspaceRoot ?? null}
               rightPanelOpen={inlineRightPanelOwnsTitleBar}
-              // A pop-out is pinned to its thread, so its project is a label there.
-              {...(poppedOut ? {} : { onNewThreadInProject: handleNewThreadInActiveProjectStable })}
-              {...(activeDraftLogicalProjectKey
-                ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
-                : {})}
-              {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
+              fallback={
+                <ChatHeader
+                  activeThreadEnvironmentId={activeThread.environmentId}
+                  activeThreadId={activeThread.id}
+                  isServerThread={isServerThread}
+                  activeThreadTitle={activeThread.title}
+                  activeThreadLinkOrigin={
+                    activeThreadShell?.linkOrigin == null
+                      ? null
+                      : (delegatedFromEnvironment?.label ?? activeThreadShell.linkOrigin.label)
+                  }
+                  activeProject={activeProject ?? null}
+                  parentThreadLink={headerParentThreadLink}
+                  onOpenThread={onOpenRelatedThreadStable}
+                  rightPanelOpen={inlineRightPanelOwnsTitleBar}
+                  // A pop-out is pinned to its thread, so its project is a label there.
+                  {...(poppedOut ? {} : { onNewThreadInProject: handleNewThreadInActiveProjectStable })}
+                  {...(activeDraftLogicalProjectKey
+                    ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
+                    : {})}
+                  {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
+                />
+              }
             />
           </header>
         )}
@@ -4769,6 +4780,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddDevice={addDeviceSurfaceStable}
           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
+          onAddZemBoard={zemBoardOpener}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
           diffAvailable={diffAvailable}
