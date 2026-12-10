@@ -1,11 +1,15 @@
 # Zem frontend
 
-A personal build of the T3 Code web UI with extra beta features, used through T3 Code's
-custom frontend hot-swap (see `docs/user/custom-frontends.md`). Every feature sits behind its
-own switch in **Settings → Labs → Zem lab** and starts off. With everything off it behaves like
-the stock UI of the nightly it is based on.
+A personal build of the T3 Code web UI with extra beta features. Use it in T3 Code Desktop
+through the custom frontend hot-swap (see `docs/user/custom-frontends.md`), or in the browser
+next to a `t3 serve` server (below). Every feature sits behind its own switch in
+**Settings → Labs → Zem lab** and starts off. With everything off it behaves like the stock UI
+of the nightly it is based on.
 
-## Swap it in
+## Swap it in (T3 Code Desktop)
+
+Needs a desktop build that has **View → Use Custom Frontend…** (nightly 0.1.16-nightly.20261210
+or newer). On older builds the menu item is missing; update the app first.
 
 1. Get the build: `scripts/zem/update-frontend.sh` (downloads the `zem-latest` release into
    `~/T3Zem/dist`). Or by hand: download `zem-dist.tgz` from the
@@ -34,6 +38,27 @@ than the release title and something misbehaves, update the app or restore the b
 - Feature off switches are per device (saved in the browser storage of the app), so turning a
   flag off is instant and needs no rebuild.
 
+## Use it in the browser (t3 serve)
+
+`t3 serve` always serves its bundled UI and has no hot-swap, so run the Zem build on a second
+port instead. `scripts/zem/zem-web.js` (plain Node, no packages) serves `~/T3Zem/dist` and passes
+`/api`, `/ws`, `/oauth`, `/.well-known` and `/mcp` through to the server untouched, so sign-in and
+data are the server's own. The server's own address keeps the stock UI.
+
+```sh
+scripts/zem/update-frontend.sh                    # build into ~/T3Zem/dist
+cp scripts/zem/zem-web.js ~/T3Zem/
+node ~/T3Zem/zem-web.js                           # 127.0.0.1:3774 -> server on 127.0.0.1:3773
+tailscale serve --bg --https=8448 http://127.0.0.1:3774   # optional: reach it from your tailnet
+```
+
+Settings: `ZEM_PORT`, `ZEM_DIST`, `T3_PORT`. Run it as a service (for example a systemd user
+unit with `Restart=on-failure`) to keep it up. The new address is a new browser origin, so pair
+it once like any new device, and Zem lab switches start off there.
+
+Fallback: open the server's own address (stock UI). To remove it, stop the service and
+`tailscale serve --https=8448 off`.
+
 ## Features (Settings → Labs → Zem lab)
 
 | Flag | What it does |
@@ -43,7 +68,7 @@ than the release title and something misbehaves, update the app or restore the b
 | Day-off guard | On chosen days off, Work threads show a banner and ask before sending. |
 | Board panel | A drawer with your board page (Mod+Shift+B). If its sign-in refuses to load in a frame, use **Own window**. |
 | Thread origin | Chip showing who started a thread (bot, another thread, an agent) and a link to its card. |
-| Ping and Board buttons | One click adds a "ping me when done" or "use the board for decisions" line to the next message. |
+| Ping and Board buttons | One click adds a "ping me when done" or "use the board for decisions" line to the next message. Both texts are editable. |
 | Image link previews | Thumbnails under image links in messages. PR links keep upstream's preview card. |
 | Token and cost hints | Token totals per thread from turns that report usage; a $ estimate only if you enter prices. |
 | Thread tabs | Tab bar above the chat. Ctrl/Cmd+click a sidebar thread to open a tab. Mod+Alt+←/→ or 1–9 to switch, Mod+Alt+W to close, drag to reorder. |

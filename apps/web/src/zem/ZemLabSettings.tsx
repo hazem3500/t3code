@@ -47,7 +47,7 @@ const FLAG_COPY: ReadonlyArray<{ flag: ZemFlag; title: string; description: stri
     flag: "pingButtons",
     title: "Ping and Board buttons",
     description:
-      "One click adds a line to your next message asking the agent to ping you on Discord when done, or to use the Board for decisions.",
+      "One click adds a line to your next message asking the agent to ping you when done, or to use the Board for decisions.",
   },
   {
     flag: "imagePreviews",
