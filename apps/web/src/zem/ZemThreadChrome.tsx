@@ -23,6 +23,7 @@ import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { cn } from "../lib/utils";
 import { useThreadShell } from "../state/entities";
 import { zemToggleBoardTab } from "./ZemBoard";
+import { zemFindBoardLink } from "./kanban";
 import { buildThreadRouteParams } from "../threadRoutes";
 import {
   useZemStore,
@@ -280,6 +281,15 @@ export function ZemThreadChrome(props: {
   }, []);
   const currentKey =
     props.environmentId && props.threadId ? `${props.environmentId}:${props.threadId}` : null;
+  // Oz Lab Kanban: remember the Board card a thread was started from, for its card.
+  const firstUserText = props.projection?.messages.find((message) => message.role === "user")?.text;
+  const originBoardLink = flags.kanban ? zemFindBoardLink(firstUserText, config.boardUrl) : null;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- caches the origin Board link for the Kanban card
+  useEffect(() => {
+    if (currentKey && originBoardLink) {
+      useZemStore.getState().rememberBoardLink(currentKey, originBoardLink);
+    }
+  }, [currentKey, originBoardLink]);
   const group = props.project ? zemProjectGroup(props.project, config) : null;
   const guard =
     flags.workdayGuard && group === "work"

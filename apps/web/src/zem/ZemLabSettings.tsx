@@ -79,6 +79,12 @@ const FLAG_COPY: ReadonlyArray<{ flag: ZemFlag; title: string; description: stri
     description:
       "Add your own labels to a thread from the thread strip, then show one label at a time in the sidebar. Idea from Amp's thread labels.",
   },
+  {
+    flag: "kanban",
+    title: "Kanban",
+    description:
+      "Your threads in columns by state: working, waiting on you, in review, done. Follows the All / Work / Personal space. Open it from the sidebar or Mod+Alt+K. A view only: decisions stay on the Board. Idea from t3kanban.",
+  },
 ];
 
 function FlagRows() {

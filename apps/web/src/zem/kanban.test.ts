@@ -1,0 +1,188 @@
+import { describe, expect, it } from "vite-plus/test";
+
+import {
+  zemBuildKanban,
+  zemFindBoardLink,
+  zemKanbanColumn,
+  zemPrimaryPr,
+  type ZemKanbanThread,
+} from "./kanban";
+
+const NOW = new Date("2026-12-10T12:00:00Z");
+
+function thread(patch: Partial<Record<keyof ZemKanbanThread, unknown>> = {}): ZemKanbanThread {
+  return {
+    id: "t1",
+    environmentId: "e1",
+    projectId: "p1",
+    title: "A thread",
+    lineage: { parentThreadId: null, relationshipToParent: null, rootThreadId: "t1" },
+    archivedAt: null,
+    deletedAt: null,
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    pendingSubagentRequest: null,
+    pendingGuestMessageCount: 0,
+    runtime: null,
+    blockedOnThreadWait: false,
+    remoteWorking: false,
+    pendingBackgroundTasks: [],
+    settledOverride: null,
+    settledAt: null,
+    snoozedUntil: null,
+    updatedAt: "2026-12-10T11:00:00Z",
+    createdAt: "2026-12-10T10:00:00Z",
+    latestRun: null,
+    pullRequests: [],
+    branchPullRequest: null,
+    linkedPullRequest: null,
+    runningSubagentCount: 0,
+    ...patch,
+  } as unknown as ZemKanbanThread;
+}
+
+const running = { status: "running", activeRunId: "r1", updatedAt: "2026-12-10T11:00:00Z" };
+
+function pr(state: string, extra: Record<string, unknown> = {}) {
+  return {
+    host: "github.com",
+    repository: "hazem3500/notes",
+    number: 12,
+    url: "https://github.com/hazem3500/notes/pull/12",
+    source: "created",
+    linkedAt: "2026-12-10T10:00:00Z",
+    snapshot: {
+      state,
+      title: "Fix",
+      headBranch: "fix",
+      baseBranch: "main",
+      isDraft: false,
+      updatedAt: null,
+      syncedAt: "2026-12-10T10:00:00Z",
+      ...extra,
+    },
+    stack: null,
+  };
+}
+
+describe("zemKanbanColumn", () => {
+  it("puts a running agent in Working", () => {
+    expect(zemKanbanColumn(thread({ runtime: running }), NOW)?.column).toBe("working");
+  });
+
+  it("puts approvals and questions in Waiting on you, even while running", () => {
+    expect(
+      zemKanbanColumn(thread({ runtime: running, hasPendingApprovals: true }), NOW),
+    ).toMatchObject({ column: "waiting", reason: "Needs your approval" });
+    expect(zemKanbanColumn(thread({ hasPendingUserInput: true }), NOW)?.reason).toBe(
+      "Asked you a question",
+    );
+  });
+
+  it("puts an idle thread with an open PR in review, with the PR's state as the reason", () => {
+    expect(
+      zemKanbanColumn(thread({ pullRequests: [pr("open", { checksState: "failing" })] }), NOW),
+    ).toMatchObject({ column: "review", reason: "Checks failing" });
+  });
+
+  it("keeps a running thread in Working even when its PR is open", () => {
+    expect(
+      zemKanbanColumn(thread({ runtime: running, pullRequests: [pr("open")] }), NOW)?.column,
+    ).toBe("working");
+  });
+
+  it("puts settled threads and merged PRs in Done", () => {
+    expect(
+      zemKanbanColumn(
+        thread({ settledOverride: "settled", settledAt: "2026-12-09T12:00:00Z" }),
+        NOW,
+      ),
+    ).toMatchObject({ column: "done", reason: "Settled" });
+    expect(
+      zemKanbanColumn(
+        thread({ pullRequests: [pr("merged", { mergedAt: "2026-12-10T09:00:00Z" })] }),
+        NOW,
+      ),
+    ).toMatchObject({ column: "done", reason: "PR merged" });
+  });
+
+  it("drops Done threads older than a week", () => {
+    expect(
+      zemKanbanColumn(
+        thread({ settledOverride: "settled", settledAt: "2026-11-20T12:00:00Z" }),
+        NOW,
+      ),
+    ).toBeNull();
+  });
+
+  it("puts an idle, unsettled thread without a PR in Waiting on you", () => {
+    expect(zemKanbanColumn(thread(), NOW)?.column).toBe("waiting");
+  });
+
+  it("hides archived, snoozed and worker threads", () => {
+    expect(zemKanbanColumn(thread({ archivedAt: "2026-12-10T00:00:00Z" }), NOW)).toBeNull();
+    expect(zemKanbanColumn(thread({ snoozedUntil: "2026-12-11T00:00:00Z" }), NOW)).toBeNull();
+    expect(
+      zemKanbanColumn(
+        thread({
+          lineage: { parentThreadId: "t0", relationshipToParent: "subagent", rootThreadId: "t0" },
+        }),
+        NOW,
+      ),
+    ).toBeNull();
+  });
+});
+
+describe("zemPrimaryPr", () => {
+  it("prefers an open PR over a merged one", () => {
+    const merged = { ...pr("merged"), number: 30 };
+    const open = { ...pr("open"), number: 12 };
+    expect(zemPrimaryPr(thread({ pullRequests: [merged, open] }))?.number).toBe(12);
+  });
+
+  it("falls back to the branch PR with an unknown state", () => {
+    expect(
+      zemPrimaryPr(
+        thread({
+          branchPullRequest: { projectId: "p1", repository: "r", number: 4, url: "u" },
+        }),
+      ),
+    ).toMatchObject({ number: 4, state: null });
+  });
+});
+
+describe("zemBuildKanban", () => {
+  it("counts running worker threads on their parent card", () => {
+    const parent = thread({ id: "p", runtime: running });
+    const worker = thread({
+      id: "w",
+      runtime: running,
+      lineage: { parentThreadId: "p", relationshipToParent: "subagent", rootThreadId: "p" },
+    });
+    const board = zemBuildKanban([parent, worker], NOW);
+    expect(board.working).toHaveLength(1);
+    expect(board.working[0]?.workers).toBe(1);
+  });
+
+  it("applies the space filter", () => {
+    const work = thread({ id: "a", projectId: "work" });
+    const personal = thread({ id: "b", projectId: "home" });
+    const board = zemBuildKanban([work, personal], NOW, (t) => t.projectId === "work");
+    expect(board.waiting.map((card) => card.thread.id)).toEqual(["a"]);
+  });
+});
+
+describe("zemFindBoardLink", () => {
+  it("finds a board.zem.cool link by default and trims punctuation", () => {
+    expect(zemFindBoardLink("Decision is on https://board.zem.cool/oz/cards/42.", "")).toBe(
+      "https://board.zem.cool/oz/cards/42",
+    );
+  });
+
+  it("uses the configured Board host", () => {
+    expect(
+      zemFindBoardLink("see https://b.example.com/c/1 and", "https://b.example.com/oz"),
+    ).toBe("https://b.example.com/c/1");
+    expect(zemFindBoardLink("no link here", "")).toBeNull();
+  });
+});

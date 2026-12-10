@@ -74,6 +74,7 @@ Fallback: open the server's own address (stock UI). To remove it, stop the servi
 | Thread tabs | Tab bar above the chat. Ctrl/Cmd+click a sidebar thread to open a tab. Mod+Alt+←/→ or 1–9 to switch, Mod+Alt+W to close, drag to reorder. |
 | Jump palette | Mod+Alt+J: recent threads first, type to match title, project, branch or label. Idea from Orca's jump palette. |
 | Thread labels | Your own labels per thread (thread strip), and a label picker in the sidebar. Idea from Amp's thread labels. |
+| Kanban | Threads in four columns by live state: Working, Waiting on you, In review (open PR), Done (settled or merged in the last week). Follows the All / Work / Personal space. Sidebar entry or Mod+Alt+K, Esc closes. Cards show project, PR state and checks, running workers, and on Waiting cards a read-only link to the thread's Board card. A view only: nothing is dragged or stored, the Board stays the to-do list. Layout idea from [t3kanban](https://github.com/what1f/t3kanban). |
 
 Work vs Personal comes from config only: a list of patterns matched against each project's
 folder, repo and title, plus a per-project override table. Nothing is hardcoded.

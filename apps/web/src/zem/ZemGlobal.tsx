@@ -4,6 +4,7 @@ import { useState } from "react";
 
 import { cn } from "../lib/utils";
 import { useProjects } from "../state/entities";
+import { ZemKanban, ZemKanbanEntry } from "./ZemKanban";
 import { ZemJumpPalette } from "./ZemPalette";
 import { openUrl } from "./ZemThreadChrome";
 import {
@@ -23,6 +24,7 @@ export function ZemGlobal() {
   return (
     <>
       <ZemJumpPalette />
+      <ZemKanban />
     </>
   );
 }
@@ -108,6 +110,15 @@ function ZemFilterSegments(props: {
 }
 
 export function ZemSidebarFilterBar() {
+  return (
+    <>
+      <ZemKanbanEntry />
+      <ZemSidebarFilters />
+    </>
+  );
+}
+
+function ZemSidebarFilters() {
   const enabled = useZemFlag("sidebarFilter");
   const labelsOn = useZemFlag("threadLabels");
   const threadLabels = useZemStore((state) => state.threadLabels);
