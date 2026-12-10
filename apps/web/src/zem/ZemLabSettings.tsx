@@ -546,7 +546,11 @@ function SpacesRow() {
     >
       <div className="mt-3 flex flex-col gap-2">
         {spaces.map((space, index) => (
-          <div key={space.id} className="flex flex-wrap items-center gap-2" data-zem-space-row={space.id}>
+          <div
+            key={space.id}
+            className="flex flex-wrap items-center gap-2"
+            data-zem-space-row={space.id}
+          >
             <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border">
               <ZemSpaceGlyph icon={space.icon} className="size-4" />
             </span>
