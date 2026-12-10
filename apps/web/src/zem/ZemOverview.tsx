@@ -4,11 +4,14 @@
  * thread; the Board part only lists card links found in the thread and opens them in the Board.
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
+import {
+  resolveThreadListStatus,
+  type ThreadListStatus,
+} from "@t3tools/client-runtime/state/thread-status";
 import type {
-  OrchestrationV2ThreadShell,
   ProjectId,
   ScopedThreadRef,
+  ThreadId,
   ThreadPullRequestLink,
 } from "@t3tools/contracts";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
@@ -44,7 +47,11 @@ import {
   pendingDecisions,
   statusLine,
   todoProgress,
+  type BoardLink,
+  type OverviewChanges,
+  type OverviewDecision,
   type OverviewMessage,
+  type OverviewProgress,
   type OverviewRuntimeRequest,
   type OverviewTurnItem,
 } from "./overview";
@@ -97,43 +104,29 @@ function Pill(props: {
 const rowClass =
   "flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-accent";
 
-function PullRequestRow(props: {
-  readonly threadRef: ScopedThreadRef;
-  readonly projectId: ProjectId;
-  readonly link: ThreadPullRequestLink;
-}) {
-  const { threadRef, projectId, link } = props;
-  // Mounted only while the Overview is open; the shared atom caches each PR's detail.
-  const live = useLinkedThreadPullRequestSummary(threadRef.environmentId, projectId, link);
-  const pr = live ?? link.snapshot;
-  const state = pr?.state ?? "open";
-  const checks = pr?.checksState ?? null;
-  const review = pr?.reviewDecision ?? null;
-  const mergeability = live?.mergeability ?? link.snapshot?.mergeability ?? null;
+export interface PullRequestRowModel {
+  readonly number: number;
+  readonly title: string;
+  readonly state: "open" | "closed" | "merged";
+  readonly isDraft: boolean;
+  readonly checks: "passing" | "failing" | "pending" | null;
+  readonly review: "approved" | "changes-requested" | "review-required" | null;
+  readonly mergeability: "mergeable" | "conflicting" | "unknown" | null;
+}
+
+export function PullRequestRowView(props: PullRequestRowModel & { readonly onOpen: () => void }) {
+  const { state, checks, review, mergeability } = props;
   return (
-    <button
-      type="button"
-      className={rowClass}
-      onClick={() =>
-        useRightPanelStore.getState().openPullRequest(threadRef, {
-          projectId,
-          host: link.host,
-          repository: link.repository,
-          number: link.number,
-          url: link.url,
-        })
-      }
-    >
+    <button type="button" className={rowClass} onClick={props.onOpen}>
       <PullRequestGlyph.pullRequest className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">
-        <span className="text-muted-foreground tabular-nums">#{link.number}</span>{" "}
-        {pr?.title ?? link.repository}
+        <span className="text-muted-foreground tabular-nums">#{props.number}</span> {props.title}
       </span>
       {state !== "open" ? (
         <Pill tone={state === "merged" ? "good" : "plain"}>{state}</Pill>
       ) : (
         <>
-          {pr?.isDraft ? <Pill tone="plain">draft</Pill> : null}
+          {props.isDraft ? <Pill tone="plain">draft</Pill> : null}
           {checks === null ? null : (
             <Pill tone={checks === "passing" ? "good" : checks === "failing" ? "bad" : "wait"}>
               CI {checks}
@@ -156,9 +149,38 @@ function PullRequestRow(props: {
   );
 }
 
-function workerTone(
-  status: OrchestrationV2ThreadShell["status"],
-): "good" | "bad" | "wait" | "plain" {
+function PullRequestRow(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly projectId: ProjectId;
+  readonly link: ThreadPullRequestLink;
+}) {
+  const { threadRef, projectId, link } = props;
+  // Mounted only while the Overview is open; the shared atom caches each PR's detail.
+  const live = useLinkedThreadPullRequestSummary(threadRef.environmentId, projectId, link);
+  const pr = live ?? link.snapshot;
+  return (
+    <PullRequestRowView
+      number={link.number}
+      title={pr?.title ?? link.repository}
+      state={pr?.state ?? "open"}
+      isDraft={pr?.isDraft ?? false}
+      checks={pr?.checksState ?? null}
+      review={pr?.reviewDecision ?? null}
+      mergeability={pr?.mergeability ?? null}
+      onOpen={() =>
+        useRightPanelStore.getState().openPullRequest(threadRef, {
+          projectId,
+          host: link.host,
+          repository: link.repository,
+          number: link.number,
+          url: link.url,
+        })
+      }
+    />
+  );
+}
+
+function workerTone(status: string): "good" | "bad" | "wait" | "plain" {
   if (status === "completed") return "good";
   if (status === "failed" || status === "interrupted" || status === "cancelled") return "bad";
   if (status === "running" || status === "starting" || status === "waiting") return "wait";
@@ -192,12 +214,10 @@ export function ZemOverviewPanel(props: {
   const projectId = props.projectId ?? shell.projectId;
   const latest = shell.source.latestVisibleMessage;
   const error = shell.runtime?.lastError ?? null;
-  const ownCards = cards.filter((card) => card.kind === "card");
-  const mentions = cards.filter((card) => card.kind === "mention");
 
-  const openWorker = (worker: OrchestrationV2ThreadShell) => {
+  const openWorker = (workerId: string) => {
     openSideThread({
-      threadRef: scopeThreadRef(threadRef.environmentId, worker.id),
+      threadRef: scopeThreadRef(threadRef.environmentId, workerId as ThreadId),
       panelRef: threadRef,
       intent: "primary",
       navigate: (ref) =>
@@ -205,6 +225,73 @@ export function ZemOverviewPanel(props: {
     });
   };
 
+  return (
+    <ZemOverviewView
+      status={status}
+      updatedAt={shell.runtime?.updatedAt ?? null}
+      goal={shell.goal?.objective ?? null}
+      progress={progress}
+      error={error}
+      latest={latest === null ? null : { role: latest.role, text: latest.text }}
+      decisions={decisions}
+      cards={cards}
+      boardUrl={boardUrl}
+      pullRequestCount={pullRequests.length}
+      pullRequests={pullRequests.map((link) => (
+        <PullRequestRow
+          key={`${link.host}:${link.repository}#${link.number}`}
+          threadRef={threadRef}
+          projectId={projectId}
+          link={link}
+        />
+      ))}
+      workers={workers.map((worker) => ({
+        id: worker.id,
+        title: worker.title,
+        status: worker.status,
+      }))}
+      branch={shell.branch}
+      worktreePath={shell.worktreePath}
+      changes={changes}
+      onOpenWorker={openWorker}
+      onOpenDiff={() => useRightPanelStore.getState().open(threadRef, "diff")}
+      onOpenUrl={openUrl}
+    />
+  );
+}
+
+export interface ZemOverviewModel {
+  readonly status: ThreadListStatus;
+  readonly updatedAt: string | null;
+  readonly goal: string | null;
+  readonly progress: OverviewProgress | null;
+  readonly error: string | null;
+  readonly latest: { readonly role: string; readonly text: string } | null;
+  readonly decisions: ReadonlyArray<OverviewDecision>;
+  readonly cards: ReadonlyArray<BoardLink>;
+  readonly boardUrl: string;
+  readonly pullRequestCount: number;
+  /** Rendered rows, so each live row can fetch its own PR detail while mounted. */
+  readonly pullRequests: ReactNode;
+  readonly workers: ReadonlyArray<{
+    readonly id: string;
+    readonly title: string;
+    readonly status: string;
+  }>;
+  readonly branch: string | null;
+  readonly worktreePath: string | null;
+  readonly changes: OverviewChanges;
+  readonly onOpenWorker: (id: string) => void;
+  readonly onOpenDiff: () => void;
+  readonly onOpenUrl: (url: string) => void;
+}
+
+/** The Overview's look, from plain data; the live panel and the demo test both render it. */
+export function ZemOverviewView(props: ZemOverviewModel) {
+  const { status, progress, error, latest, decisions, cards, boardUrl, workers, changes } = props;
+  const openUrl = props.onOpenUrl;
+  const ownCards = cards.filter((card) => card.kind === "card");
+  const mentions = cards.filter((card) => card.kind === "mention");
   return (
     <div data-zem="overview" className="h-full min-h-0 overflow-y-auto">
       <Section title="Status">
@@ -222,15 +309,15 @@ export function ZemOverviewPanel(props: {
             )}
           />
           <span className="font-medium">{statusLine(status)}</span>
-          {shell.runtime?.updatedAt ? (
+          {props.updatedAt ? (
             <span className="text-xs text-muted-foreground">
-              <RelativeTime timestamp={shell.runtime.updatedAt} />
+              <RelativeTime timestamp={props.updatedAt} />
             </span>
           ) : null}
         </div>
-        {shell.goal ? (
+        {props.goal ? (
           <p className="mt-1 text-xs">
-            <span className="text-muted-foreground">Goal:</span> {shell.goal.objective}
+            <span className="text-muted-foreground">Goal:</span> {props.goal}
           </p>
         ) : null}
         {progress ? (
@@ -324,16 +411,9 @@ export function ZemOverviewPanel(props: {
         ) : null}
       </Section>
 
-      <Section title="Pull requests" count={pullRequests.length}>
-        {pullRequests.length === 0 ? <Empty>No pull requests linked.</Empty> : null}
-        {pullRequests.map((link) => (
-          <PullRequestRow
-            key={`${link.host}:${link.repository}#${link.number}`}
-            threadRef={threadRef}
-            projectId={projectId}
-            link={link}
-          />
-        ))}
+      <Section title="Pull requests" count={props.pullRequestCount}>
+        {props.pullRequestCount === 0 ? <Empty>No pull requests linked.</Empty> : null}
+        {props.pullRequests}
       </Section>
 
       <Section title="Workers" count={workers.length}>
@@ -343,7 +423,7 @@ export function ZemOverviewPanel(props: {
             key={worker.id}
             type="button"
             className={rowClass}
-            onClick={() => openWorker(worker)}
+            onClick={() => props.onOpenWorker(worker.id)}
           >
             <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate">{worker.title || "Worker"}</span>
@@ -356,17 +436,17 @@ export function ZemOverviewPanel(props: {
         <div className="space-y-1 text-xs">
           <p className="flex items-center gap-1.5">
             <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate font-mono text-2xs">{shell.branch ?? "No branch"}</span>
+            <span className="truncate font-mono text-2xs">{props.branch ?? "No branch"}</span>
           </p>
-          {shell.worktreePath ? (
+          {props.worktreePath ? (
             <p className="truncate pl-5 font-mono text-2xs text-muted-foreground">
-              {shell.worktreePath}
+              {props.worktreePath}
             </p>
           ) : null}
           <button
             type="button"
             className={rowClass}
-            onClick={() => useRightPanelStore.getState().open(threadRef, "diff")}
+            onClick={props.onOpenDiff}
           >
             <FileDiffIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="flex-1">
