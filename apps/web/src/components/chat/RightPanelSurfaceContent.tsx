@@ -14,6 +14,7 @@ import type {
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense } from "react";
 import { ZemOverviewPanel } from "~/zem/ZemOverview";
+import { ZemCosPanel } from "~/zem/ZemCos";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
 import type { ComposerImageAttachment, DraftId } from "../../composerDraftStore";
@@ -258,6 +259,17 @@ export function RightPanelSurfaceContent(props: {
       );
     case "zem-board":
       return <ZemOverviewPanel threadRef={threadRef} projectId={props.pullRequest.projectId} />;
+    case "zem-cos":
+      return (
+        <ZemCosPanel
+          key={scopedThreadKey(threadRef)}
+          threadRef={threadRef}
+          visible={visible}
+          pullRequest={
+            props.pullRequest.linkedPullRequest ?? props.pullRequest.branchPullRequest ?? null
+          }
+        />
+      );
     case "thread":
       // Not lazy: revealing a suspended tiptap editor tears down its view and crashes the composer.
       return (

@@ -35,6 +35,7 @@ const RIGHT_PANEL_KINDS = [
   "linked-thread",
   "workflow-run",
   "zem-board",
+  "zem-cos",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
 
@@ -96,6 +97,8 @@ export type RightPanelSurface =
   | { id: "pull-requests"; kind: "pull-requests" }
   /** Oz Lab: the Board page set in Settings → Labs. */
   | { id: "zem-board"; kind: "zem-board" }
+  /** Oz Lab: Ask Chief of Staff, through the OpenMausBot bridge. */
+  | { id: "zem-cos"; kind: "zem-cos" }
   /**
    * An issue opened in the issues list's shared panel, or beside a thread. Like `pull-request`,
    * the reference lives in the id so several issues can stay open as peer tabs.
@@ -355,6 +358,8 @@ const singletonSurface = (
       return { id: "pull-requests", kind };
     case "zem-board":
       return { id: "zem-board", kind };
+    case "zem-cos":
+      return { id: "zem-cos", kind };
     case "device":
       return { id: "device", kind };
   }
