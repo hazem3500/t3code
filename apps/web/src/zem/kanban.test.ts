@@ -183,8 +183,12 @@ describe("zemFindBoardLink", () => {
   });
 
   it("ignores other hosts, links without a card, and an unset Board", () => {
-    expect(zemFindBoardLink("see https://other.example.com/?card=1", "https://b.example.com")).toBeNull();
-    expect(zemFindBoardLink("see https://b.example.com/settings", "https://b.example.com")).toBeNull();
+    expect(
+      zemFindBoardLink("see https://other.example.com/?card=1", "https://b.example.com"),
+    ).toBeNull();
+    expect(
+      zemFindBoardLink("see https://b.example.com/settings", "https://b.example.com"),
+    ).toBeNull();
     expect(zemFindBoardLink("see https://b.example.com/?card=1", "")).toBeNull();
   });
 });
