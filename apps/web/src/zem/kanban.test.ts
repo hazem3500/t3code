@@ -173,16 +173,18 @@ describe("zemBuildKanban", () => {
 });
 
 describe("zemFindBoardLink", () => {
-  it("finds a board.zem.cool link by default and trims punctuation", () => {
-    expect(zemFindBoardLink("Decision is on https://board.zem.cool/oz/cards/42.", "")).toBe(
-      "https://board.zem.cool/oz/cards/42",
-    );
+  it("finds a Board card link on the configured Board and trims punctuation", () => {
+    expect(
+      zemFindBoardLink(
+        "Decision is on https://board.example.com/?card=42.",
+        "https://board.example.com/",
+      ),
+    ).toBe("https://board.example.com/?card=42");
   });
 
-  it("uses the configured Board host", () => {
-    expect(zemFindBoardLink("see https://b.example.com/c/1 and", "https://b.example.com/oz")).toBe(
-      "https://b.example.com/c/1",
-    );
-    expect(zemFindBoardLink("no link here", "")).toBeNull();
+  it("ignores other hosts, links without a card, and an unset Board", () => {
+    expect(zemFindBoardLink("see https://other.example.com/?card=1", "https://b.example.com")).toBeNull();
+    expect(zemFindBoardLink("see https://b.example.com/settings", "https://b.example.com")).toBeNull();
+    expect(zemFindBoardLink("see https://b.example.com/?card=1", "")).toBeNull();
   });
 });

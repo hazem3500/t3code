@@ -8,6 +8,8 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import { isListedThreadLineage } from "@t3tools/contracts";
 
+import { boardLinks } from "./overview";
+
 export type ZemKanbanColumnId = "working" | "waiting" | "review" | "done";
 
 export const ZEM_KANBAN_COLUMNS: ReadonlyArray<{
@@ -238,18 +240,10 @@ export function zemBuildKanban(
   return columns;
 }
 
-/** A Board link in text: the configured Board host, or board.zem.cool when none is set. */
+/** A Board card link in text, by the same rule as the Overview (`?card=` on the Board's origin). */
 export function zemFindBoardLink(text: string | null | undefined, boardUrl: string): string | null {
   if (!text) return null;
-  let host = "board.zem.cool";
-  try {
-    if (boardUrl.trim()) host = new URL(boardUrl).host;
-  } catch {
-    // keep the default host
-  }
-  const escaped = host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const match = text.slice(0, 8000).match(new RegExp(`https?://${escaped}/[^\\s)\\]>"'\`]*`, "i"));
-  return match ? match[0].replace(/[.,;:]+$/, "") : null;
+  return boardLinks([{ role: "assistant", text: text.slice(0, 8000) }], boardUrl)[0]?.url ?? null;
 }
 
 export function zemRelativeTime(iso: string, now: Date): string {
