@@ -4,7 +4,7 @@
  * thread; the Board part only lists card links found in the thread and opens them in the Board.
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import { resolveThreadListStatus } from "@t3tools/client-runtime/state/threadStatus";
+import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import type {
   OrchestrationV2ThreadShell,
   ProjectId,
@@ -155,7 +155,7 @@ function PullRequestRow(props: {
 function workerTone(status: OrchestrationV2ThreadShell["status"]): "good" | "bad" | "wait" | "plain" {
   if (status === "completed") return "good";
   if (status === "failed" || status === "interrupted" || status === "cancelled") return "bad";
-  if (status === "running" || status === "pending" || status === "waiting") return "wait";
+  if (status === "running" || status === "starting" || status === "waiting") return "wait";
   return "plain";
 }
 
