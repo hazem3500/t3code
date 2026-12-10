@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Download the latest Zem frontend build into ~/T3Zem/dist (the folder you point T3 Code at).
+# Download the latest Oz Lab frontend build into ~/T3Zem/dist (the folder you point T3 Code at).
 # The previous build is kept in ~/T3Zem/dist.prev, so rolling back is one `mv`.
 set -euo pipefail
 FORK="${ZEM_FORK:-hazem3500/t3code}"
