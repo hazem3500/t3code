@@ -114,7 +114,7 @@ import {
 } from "../keybindings";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
-import { ZemSidebarFilterBar, useZemProjectFilter } from "~/zem/ZemGlobal";
+import { ZemSidebarFilterBar, useZemLabelFilter, useZemProjectFilter } from "~/zem/ZemGlobal";
 import { zemOpenInTab } from "~/zem/ZemThreadChrome";
 import { useZemStore } from "~/zem/store";
 import { readLocalApi } from "../localApi";
@@ -1251,10 +1251,17 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       : allThreads.filter((thread) => !excludedEnvironmentIds.has(thread.environmentId));
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
   const zemProjectFilter = useZemProjectFilter();
+  const zemLabelFilter = useZemLabelFilter();
   const zemThreads =
-    zemProjectFilter === null
+    zemProjectFilter === null && zemLabelFilter === null
       ? threads
-      : threads.filter((thread) => zemProjectFilter(thread.environmentId, thread.projectId));
+      : threads.filter(
+          (thread) =>
+            (zemProjectFilter === null ||
+              zemProjectFilter(thread.environmentId, thread.projectId)) &&
+            (zemLabelFilter === null ||
+              zemLabelFilter(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)))),
+        );
   const listedThreads =
     promotingDraftThreadKeys.length === 0
       ? zemThreads
