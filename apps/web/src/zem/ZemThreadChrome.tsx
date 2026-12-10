@@ -7,6 +7,7 @@ import {
   CalendarOffIcon,
   CoinsIcon,
   KanbanSquareIcon,
+  LayoutDashboardIcon,
   LinkIcon,
   XIcon,
   TagIcon,
@@ -325,13 +326,13 @@ export function ZemThreadChrome(props: {
       />,
     );
   }
-  // With thread tabs on, the Board button sits in the title bar instead.
+  // With thread tabs on, the Overview button sits in the title bar instead.
   if (flags.boardPanel && !flags.threadTabs) {
     actions.push(
       <Chip
         key="board"
         name="board"
-        title="Open the Board tab (Mod+Shift+B)"
+        title="Open the Overview tab (Mod+Shift+B)"
         onClick={() =>
           props.environmentId && props.threadId
             ? zemToggleBoardTab(
@@ -340,8 +341,8 @@ export function ZemThreadChrome(props: {
             : undefined
         }
       >
-        <KanbanSquareIcon className="size-3" />
-        Board
+        <LayoutDashboardIcon className="size-3" />
+        Overview
       </Chip>,
     );
   }
