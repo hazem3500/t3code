@@ -13,7 +13,8 @@ import {
   ArrowLeftIcon,
   ChevronLeftIcon,
   ChevronRightIcon,
-  KanbanSquareIcon,
+  BellDotIcon,
+  LayoutDashboardIcon,
   XIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -27,6 +28,7 @@ import { observeResize } from "../lib/observeResize";
 import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
 import { cn, isMacPlatform } from "../lib/utils";
 import { useProject, useQuietThreadShells, useThreadShell } from "../state/entities";
+import { waitingElsewhere } from "./overview";
 import { zemToggleBoardTab } from "./ZemBoard";
 import { useOpenThread } from "./ZemThreadChrome";
 import { useZemFlag, useZemStore } from "./store";
@@ -338,6 +340,10 @@ function ZemTitleTabStrip(props: {
     byKey.set(scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)), shell);
   const path = zemThreadPath(currentKey, byKey);
   const root = path[0]!;
+  const waiting = waitingElsewhere(
+    shells,
+    (shell) => scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)) === currentKey,
+  );
   const current = useThreadShell(props.currentRef);
   const canShareWithGuest = useAtomValue(canShareWithGuestAtom(props.currentRef.environmentId));
   const { openMenu } = useThreadActionMenu({
@@ -547,20 +553,39 @@ function ZemTitleTabStrip(props: {
       ) : null}
       {/* The rest of the bar stays a window drag handle. */}
       <span className="min-w-6 flex-1" />
+      {waiting.length > 0 ? (
+        <SharedTooltipTrigger
+          render={
+            <button
+              type="button"
+              data-zem="title-waiting"
+              className="inline-flex shrink-0 items-center gap-1 self-center rounded-md px-1.5 py-0.5 text-xs text-amber-700 hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset dark:text-amber-300"
+              onClick={() => open(scopeThreadRef(waiting[0]!.environmentId, waiting[0]!.id))}
+            />
+          }
+          label={`Waiting on you: ${waiting
+            .slice(0, 3)
+            .map((shell) => shell.title)
+            .join(", ")}${waiting.length > 3 ? "…" : ""}. Click for the oldest.`}
+        >
+          <BellDotIcon className="size-3.5" />
+          <span className="tabular-nums">{waiting.length}</span> waiting elsewhere
+        </SharedTooltipTrigger>
+      ) : null}
       {boardOn ? (
         <SharedTooltipTrigger
           render={
             <button
               type="button"
-              aria-label="Board"
+              aria-label="Overview"
               data-zem="title-board"
               className="shrink-0 self-center rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               onClick={() => zemToggleBoardTab(props.currentRef)}
             />
           }
-          label="Board (Mod+Shift+B)"
+          label="Overview (Mod+Shift+B)"
         >
-          <KanbanSquareIcon className="size-4" />
+          <LayoutDashboardIcon className="size-4" />
         </SharedTooltipTrigger>
       ) : null}
     </div>
