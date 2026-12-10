@@ -4,20 +4,32 @@ import { useEffect, useState } from "react";
 
 import { cn, isMacPlatform } from "../lib/utils";
 import { useProjects } from "../state/entities";
+import { ZemJumpPalette } from "./ZemPalette";
 import { openUrl } from "./ZemThreadChrome";
 import {
   useZemFlag,
   useZemStore,
   zemIsImageUrl,
   zemProjectGroup,
+  zemAllLabels,
   zemProjectKey,
   type ZemFilterMode,
 } from "./store";
 
 import "./zem.css";
 
-/** Board drawer and the global shortcut. Mounted once beside the sidebar layout. */
+/** Global Zem pieces. Mounted once beside the sidebar layout. */
 export function ZemGlobal() {
+  return (
+    <>
+      <ZemBoardDrawer />
+      <ZemJumpPalette />
+    </>
+  );
+}
+
+/** Board drawer and its shortcut. */
+function ZemBoardDrawer() {
   const enabled = useZemFlag("boardPanel");
   const open = useZemStore((state) => state.boardOpen);
   const setOpen = useZemStore((state) => state.setBoardOpen);
@@ -110,11 +122,36 @@ const MODES: ReadonlyArray<{ mode: ZemFilterMode; label: string }> = [
 
 export function ZemSidebarFilterBar() {
   const enabled = useZemFlag("sidebarFilter");
+  const labelsOn = useZemFlag("threadLabels");
+  const threadLabels = useZemStore((state) => state.threadLabels);
+  const labelFilter = useZemStore((state) => state.labelFilter);
+  const allLabels = zemAllLabels(threadLabels);
+  const labelSelect =
+    labelsOn && (allLabels.length > 0 || labelFilter !== null) ? (
+      <select
+        aria-label="Show threads with label"
+        data-zem="label-filter"
+        className="h-6 min-w-0 max-w-28 rounded-md border border-border bg-transparent px-1 text-xs"
+        value={labelFilter ?? ""}
+        onChange={(event) =>
+          useZemStore.getState().update({ labelFilter: event.target.value || null })
+        }
+      >
+        <option value="">Any label</option>
+        {allLabels.map((label) => (
+          <option key={label} value={label}>
+            #{label}
+          </option>
+        ))}
+      </select>
+    ) : null;
   const filterMode = useZemStore((state) => state.filterMode);
   const hidden = useZemStore((state) => state.hiddenProjects);
   const presets = useZemStore((state) => state.presets);
   const update = useZemStore((state) => state.update);
-  if (!enabled) return null;
+  if (!enabled) {
+    return labelSelect ? <div className="flex items-center gap-1 px-2 pt-1 pb-2">{labelSelect}</div> : null;
+  }
   const activePreset = presets.find(
     (preset) =>
       preset.mode === filterMode &&
@@ -164,6 +201,7 @@ export function ZemSidebarFilterBar() {
           ))}
         </select>
       ) : null}
+      {labelSelect}
       {hidden.length > 0 ? (
         <span className="ms-auto text-2xs text-muted-foreground">{hidden.length} hidden</span>
       ) : null}
@@ -194,6 +232,15 @@ export function useZemProjectFilter():
     );
   }
   return (environmentId, projectId) => visible.get(`${environmentId}:${projectId}`) ?? true;
+}
+
+/** Sidebar predicate on thread keys for the label filter: null when off or unset. */
+export function useZemLabelFilter(): ((threadKey: string) => boolean) | null {
+  const enabled = useZemFlag("threadLabels");
+  const labelFilter = useZemStore((state) => state.labelFilter);
+  const threadLabels = useZemStore((state) => state.threadLabels);
+  if (!enabled || labelFilter === null) return null;
+  return (threadKey) => threadLabels[threadKey]?.includes(labelFilter) ?? false;
 }
 
 /** Tint key for a sidebar row: null while the tint flag is off. */
