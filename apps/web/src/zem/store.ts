@@ -7,6 +7,8 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { ZEM_DEFAULT_SPACES, type ZemPins, type ZemSpace } from "./spaceTypes";
+
 export const ZEM_FLAGS = [
   "projectTint",
   "workdayGuard",
@@ -21,6 +23,7 @@ export const ZEM_FLAGS = [
   "threadLabels",
   "kanban",
   "chiefOfStaff",
+  "spaces",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -61,6 +64,12 @@ export interface ZemConfig {
   readonly boardLinks: Readonly<Record<string, string>>;
   /** Oz Lab server that holds the OpenMausBot pairing; empty means find it automatically. */
   readonly ombBridgeUrl: string;
+  /** Sidebar spaces, in switch order (Ctrl+1, Ctrl+2…). */
+  readonly spaces: readonly ZemSpace[];
+  /** The space on screen, or "all" for the hidden every-project view. */
+  readonly activeSpace: string;
+  /** Pinned thread keys per space id, in ⌘1–⌘9 order. */
+  readonly spacePins: ZemPins;
 }
 
 export interface ZemState extends ZemConfig {
@@ -97,6 +106,9 @@ export const ZEM_DEFAULTS: ZemConfig = {
   labelFilter: null,
   boardLinks: {},
   ombBridgeUrl: "",
+  spaces: ZEM_DEFAULT_SPACES,
+  activeSpace: "work",
+  spacePins: {},
 };
 
 /** Kept small: the newest links win. */
