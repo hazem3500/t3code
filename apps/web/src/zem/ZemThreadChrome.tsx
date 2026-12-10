@@ -1,10 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
-import {
-  parseScopedThreadKey,
-  scopeThreadRef,
-  scopedThreadKey,
-} from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
 import { useNavigate } from "@tanstack/react-router";
 import {
   BellRingIcon,
@@ -12,11 +8,10 @@ import {
   CoinsIcon,
   KanbanSquareIcon,
   LinkIcon,
-  PlusIcon,
   XIcon,
   TagIcon,
 } from "lucide-react";
-import { useEffect, useRef, useState, type DragEvent } from "react";
+import { useEffect, useState } from "react";
 
 import {
   readComposerDraftPrompt,
@@ -24,11 +19,11 @@ import {
   type ComposerThreadTarget,
 } from "../composerDraftStore";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
-import { cn, isMacPlatform } from "../lib/utils";
+import { cn } from "../lib/utils";
 import { useThreadShell } from "../state/entities";
+import { zemToggleBoardTab } from "./ZemBoard";
 import { buildThreadRouteParams } from "../threadRoutes";
 import {
-  useZemFlag,
   useZemStore,
   zemCompact,
   zemCostUsd,
@@ -74,167 +69,6 @@ export function useOpenThread() {
   const navigate = useNavigate();
   return (ref: ScopedThreadRef) =>
     void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
-}
-
-/** Adds a thread to the tab bar (used by Ctrl/Cmd+click in the sidebar). */
-export function zemOpenInTab(ref: ScopedThreadRef) {
-  const key = scopedThreadKey(ref);
-  const { tabs, update } = useZemStore.getState();
-  if (!tabs.includes(key)) update({ tabs: [...tabs, key] });
-}
-
-function ZemTab(props: {
-  tabKey: string;
-  active: boolean;
-  preview?: boolean;
-  onClose?: () => void;
-  onPin?: () => void;
-  onDragStart?: (event: DragEvent) => void;
-  onDrop?: (event: DragEvent) => void;
-}) {
-  const ref = parseScopedThreadKey(props.tabKey);
-  const thread = useThreadShell(ref);
-  const open = useOpenThread();
-  const title = thread?.title ?? "Thread";
-  return (
-    <div
-      role="tab"
-      aria-selected={props.active}
-      data-zem-tab={props.tabKey}
-      draggable={!props.preview}
-      onDragStart={props.onDragStart}
-      onDragOver={(event) => event.preventDefault()}
-      onDrop={props.onDrop}
-      onAuxClick={(event) => {
-        if (event.button === 1) props.onClose?.();
-      }}
-      className={cn(
-        "group/zemtab flex h-7 max-w-52 min-w-0 shrink-0 cursor-pointer items-center gap-1.5 rounded-md border px-2 text-xs",
-        props.active
-          ? "border-border bg-background text-foreground shadow-xs"
-          : "border-transparent text-muted-foreground hover:bg-accent/60",
-        props.preview && "border-dashed italic",
-      )}
-      onClick={() => ref && open(ref)}
-    >
-      <ZemStatusDot tone={threadTone(thread)} />
-      <span className="min-w-0 truncate">{title}</span>
-      {props.preview ? (
-        <button
-          type="button"
-          aria-label="Keep this thread as a tab"
-          className="rounded p-0.5 hover:bg-accent"
-          onClick={(event) => {
-            event.stopPropagation();
-            props.onPin?.();
-          }}
-        >
-          <PlusIcon className="size-3" />
-        </button>
-      ) : (
-        <button
-          type="button"
-          aria-label={`Close ${title}`}
-          className="rounded p-0.5 opacity-60 hover:bg-accent hover:opacity-100"
-          onClick={(event) => {
-            event.stopPropagation();
-            props.onClose?.();
-          }}
-        >
-          <XIcon className="size-3" />
-        </button>
-      )}
-    </div>
-  );
-}
-
-export function ZemThreadTabs({ currentKey }: { currentKey: string | null }) {
-  const enabled = useZemFlag("threadTabs");
-  const tabs = useZemStore((state) => state.tabs);
-  const update = useZemStore((state) => state.update);
-  const open = useOpenThread();
-  const dragKey = useRef<string | null>(null);
-
-  const closeTab = (key: string) => {
-    const index = tabs.indexOf(key);
-    const next = tabs.filter((tab) => tab !== key);
-    update({ tabs: next });
-    if (key === currentKey) {
-      const neighbour = next[Math.min(index, next.length - 1)];
-      const ref = neighbour ? parseScopedThreadKey(neighbour) : null;
-      if (ref) open(ref);
-    }
-  };
-
-  // Mod+Alt+←/→ cycles tabs, Mod+Alt+1…9 jumps, Mod+Alt+W closes.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window keydown listener for tab shortcuts while mounted
-  useEffect(() => {
-    if (!enabled) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      const mod = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
-      if (!mod || !event.altKey) return;
-      const { tabs: list } = useZemStore.getState();
-      if (list.length === 0) return;
-      const index = currentKey ? list.indexOf(currentKey) : -1;
-      let target: string | undefined;
-      if (event.key === "ArrowRight") target = list[(index + 1) % list.length];
-      else if (event.key === "ArrowLeft") target = list[(index - 1 + list.length) % list.length];
-      else if (/^Digit[1-9]$/.test(event.code)) target = list[Number(event.code.slice(5)) - 1];
-      else if (event.code === "KeyW" && currentKey && list.includes(currentKey)) {
-        event.preventDefault();
-        closeTab(currentKey);
-        return;
-      }
-      const ref = target ? parseScopedThreadKey(target) : null;
-      if (!ref) return;
-      event.preventDefault();
-      open(ref);
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  });
-
-  if (!enabled) return null;
-  const showPreview = currentKey !== null && !tabs.includes(currentKey);
-  if (tabs.length === 0 && !showPreview) return null;
-  return (
-    <div
-      role="tablist"
-      aria-label="Open threads"
-      data-zem="thread-tabs"
-      className="flex shrink-0 items-center gap-1 overflow-x-auto border-b border-border/60 bg-muted/30 px-3 py-1"
-    >
-      {tabs.map((key) => (
-        <ZemTab
-          key={key}
-          tabKey={key}
-          active={key === currentKey}
-          onClose={() => closeTab(key)}
-          onDragStart={(event) => {
-            dragKey.current = key;
-            event.dataTransfer.effectAllowed = "move";
-          }}
-          onDrop={(event) => {
-            event.preventDefault();
-            const from = dragKey.current;
-            dragKey.current = null;
-            if (!from || from === key) return;
-            const next = tabs.filter((tab) => tab !== from);
-            next.splice(next.indexOf(key), 0, from);
-            update({ tabs: next });
-          }}
-        />
-      ))}
-      {showPreview ? (
-        <ZemTab
-          tabKey={currentKey}
-          active
-          preview
-          onPin={() => update({ tabs: [...tabs, currentKey] })}
-        />
-      ) : null}
-    </div>
-  );
 }
 
 // ── The strip under the header ────────────────────────────────────────────────
@@ -491,13 +325,20 @@ export function ZemThreadChrome(props: {
       />,
     );
   }
-  if (flags.boardPanel) {
+  // With thread tabs on, the Board button sits in the title bar instead.
+  if (flags.boardPanel && !flags.threadTabs) {
     actions.push(
       <Chip
         key="board"
         name="board"
-        title="Open the Board panel (Mod+Shift+B)"
-        onClick={() => config.setBoardOpen(!config.boardOpen)}
+        title="Open the Board tab (Mod+Shift+B)"
+        onClick={() =>
+          props.environmentId && props.threadId
+            ? zemToggleBoardTab(
+                scopeThreadRef(props.environmentId as EnvironmentId, props.threadId as ThreadId),
+              )
+            : undefined
+        }
       >
         <KanbanSquareIcon className="size-3" />
         Board
@@ -523,10 +364,5 @@ export function ZemThreadChrome(props: {
       </div>
     );
 
-  return (
-    <>
-      <ZemThreadTabs currentKey={currentKey} />
-      {strip}
-    </>
-  );
+  return strip;
 }
