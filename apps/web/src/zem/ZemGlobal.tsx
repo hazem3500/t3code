@@ -1,4 +1,4 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Zem lab is a personal, English-only fork layer */
+/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 import { ExternalLinkIcon, KanbanSquareIcon, XIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -18,7 +18,7 @@ import {
 
 import "./zem.css";
 
-/** Global Zem pieces. Mounted once beside the sidebar layout. */
+/** Global Oz Lab pieces. Mounted once beside the sidebar layout. */
 export function ZemGlobal() {
   return (
     <>
@@ -96,7 +96,7 @@ function ZemBoardDrawer() {
       </p>
       {boardUrl.trim() === "" ? (
         <p className="p-4 text-sm text-muted-foreground">
-          Set your board's address in Settings → Labs → Zem lab → Board URL.
+          Set your board's address in Settings → Labs → Oz Lab → Board URL.
         </p>
       ) : (
         // oxlint-disable-next-line react/iframe-missing-sandbox -- cross-origin Board needs its own scripts and cookies to sign in
