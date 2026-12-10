@@ -70,7 +70,7 @@ async function shoot(theme: "light" | "dark") {
   container.style.width = "380px";
   container.style.height = "720px";
   await using screen = await render(<ZemOverviewView {...demo()} />, { container });
-  await expect.element(screen.getByText("Decisions needed")).toBeVisible();
+  await expect.element(screen.getByRole("heading", { name: /Decisions needed/ })).toBeVisible();
   await page.screenshot({ path: `__screenshots__/overview-${theme}.png`, element: container });
 }
 
