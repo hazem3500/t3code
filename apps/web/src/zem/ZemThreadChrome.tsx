@@ -1,4 +1,4 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Zem lab is a personal, English-only fork layer */
+/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 import {
   parseScopedThreadKey,
   scopeThreadRef,
@@ -332,7 +332,7 @@ function CostChip({ projection }: { projection: ProjectionLike }) {
     <Chip
       name="cost"
       tone={heavy ? "warn" : "default"}
-      title={`${totals.turns} turns with usage reported · ${totals.input.toLocaleString()} input (${totals.cached.toLocaleString()} cached) · ${totals.output.toLocaleString()} output${cost === null ? " · set prices in Labs → Zem lab for a $ estimate" : ""}`}
+      title={`${totals.turns} turns with usage reported · ${totals.input.toLocaleString()} input (${totals.cached.toLocaleString()} cached) · ${totals.output.toLocaleString()} output${cost === null ? " · set prices in Labs → Oz Lab for a $ estimate" : ""}`}
     >
       <CoinsIcon className="size-3" />
       {zemCompact(totals.input)} in · {zemCompact(totals.output)} out
@@ -512,7 +512,7 @@ export function ZemThreadChrome(props: {
         className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/60 px-3 py-1.5 sm:px-5"
       >
         {guard.guarded ? (
-          <Chip name="guard" tone="warn" title="Zem lab: workday guard">
+          <Chip name="guard" tone="warn" title="Oz Lab: day-off guard">
             <CalendarOffIcon className="size-3" />
             {guard.dayName}: work day off. Sending will ask first.
           </Chip>

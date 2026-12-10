@@ -1,9 +1,9 @@
-# Zem frontend
+# Oz Lab frontend
 
 A personal build of the T3 Code web UI with extra beta features. Use it in T3 Code Desktop
 through the custom frontend hot-swap (see `docs/user/custom-frontends.md`), or in the browser
 next to a `t3 serve` server (below). Every feature sits behind its own switch in
-**Settings → Labs → Zem lab** and starts off. With everything off it behaves like the stock UI
+**Settings → Labs → Oz Lab** and starts off. With everything off it behaves like the stock UI
 of the nightly it is based on.
 
 ## Swap it in (T3 Code Desktop)
@@ -16,7 +16,7 @@ or newer). On older builds the menu item is missing; update the app first.
    [`zem-latest` release](https://github.com/hazem3500/t3code/releases/tag/zem-latest) and
    unpack it into an empty folder.
 2. In T3 Code: **View → Use Custom Frontend…**, pick `~/T3Zem/dist`, then **Trust and Use**.
-3. Open **Settings → Labs**, scroll to **Zem lab**, turn on what you want.
+3. Open **Settings → Labs**, scroll to **Oz Lab**, turn on what you want.
 
 ## Update
 
@@ -40,7 +40,7 @@ than the release title and something misbehaves, update the app or restore the b
 
 ## Use it in the browser (t3 serve)
 
-`t3 serve` always serves its bundled UI and has no hot-swap, so run the Zem build on a second
+`t3 serve` always serves its bundled UI and has no hot-swap, so run the Oz Lab build on a second
 port instead. `scripts/zem/zem-web.js` (plain Node, no packages) serves `~/T3Zem/dist` and passes
 `/api`, `/ws`, `/oauth`, `/.well-known` and `/mcp` through to the server untouched, so sign-in and
 data are the server's own. The server's own address keeps the stock UI.
@@ -54,12 +54,12 @@ tailscale serve --bg --https=8448 http://127.0.0.1:3774   # optional: reach it f
 
 Settings: `ZEM_PORT`, `ZEM_DIST`, `T3_PORT`. Run it as a service (for example a systemd user
 unit with `Restart=on-failure`) to keep it up. The new address is a new browser origin, so pair
-it once like any new device, and Zem lab switches start off there.
+it once like any new device, and Oz Lab switches start off there.
 
 Fallback: open the server's own address (stock UI). To remove it, stop the service and
 `tailscale serve --https=8448 off`.
 
-## Features (Settings → Labs → Zem lab)
+## Features (Settings → Labs → Oz Lab)
 
 | Flag | What it does |
 | --- | --- |

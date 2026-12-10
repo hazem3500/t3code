@@ -1,4 +1,4 @@
-// Serves the Zem frontend build next to a running T3 server.
+// Serves the Oz Lab frontend build next to a running T3 server.
 // Page loads and built assets come from ZEM_DIST; every other request (API, WebSocket, OAuth,
 // attachments) is piped unchanged to the T3 server, so auth and data stay the server's own.
 // The server's own address keeps serving the bundled UI.
@@ -80,4 +80,4 @@ if (!fs.existsSync(path.join(DIST, "index.html"))) {
   console.error(`No index.html in ${DIST}. Run scripts/zem/update-frontend.sh first.`);
   process.exit(1);
 }
-server.listen(PORT, HOST, () => console.log(`Zem frontend on http://${HOST}:${PORT} from ${DIST}, T3 server ${UPSTREAM_HOST}:${UPSTREAM_PORT}`));
+server.listen(PORT, HOST, () => console.log(`Oz Lab frontend on http://${HOST}:${PORT} from ${DIST}, T3 server ${UPSTREAM_HOST}:${UPSTREAM_PORT}`));

@@ -1,4 +1,4 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Zem lab is a personal, English-only fork layer */
+/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { SearchIcon } from "lucide-react";
 import { useEffect, useState } from "react";
