@@ -47,6 +47,8 @@ than the release title and something misbehaves, update the app or restore the b
 | Image link previews | Thumbnails under image links in messages. PR links keep upstream's preview card. |
 | Token and cost hints | Token totals per thread from turns that report usage; a $ estimate only if you enter prices. |
 | Thread tabs | Tab bar above the chat. Ctrl/Cmd+click a sidebar thread to open a tab. Mod+Alt+←/→ or 1–9 to switch, Mod+Alt+W to close, drag to reorder. |
+| Jump palette | Mod+Alt+J: recent threads first, type to match title, project, branch or label. Idea from Orca's jump palette. |
+| Thread labels | Your own labels per thread (thread strip), and a label picker in the sidebar. Idea from Amp's thread labels. |
 
 Work vs Personal comes from config only: a list of patterns matched against each project's
 folder, repo and title, plus a per-project override table. Nothing is hardcoded.
