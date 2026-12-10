@@ -559,7 +559,7 @@ function ZemTitleTabStrip(props: {
             <button
               type="button"
               data-zem="title-waiting"
-              className="inline-flex shrink-0 items-center gap-1 self-center rounded-md px-1.5 py-0.5 text-xs text-amber-700 hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset dark:text-amber-300"
+              className="inline-flex shrink-0 items-center gap-1 self-center rounded-md px-1.5 py-0.5 text-xs text-warning hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               onClick={() => open(scopeThreadRef(waiting[0]!.environmentId, waiting[0]!.id))}
             />
           }
