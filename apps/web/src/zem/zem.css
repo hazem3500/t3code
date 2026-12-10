@@ -1,0 +1,15 @@
+/* Zem lab styles. Only active when a flag puts its data attribute on the page. */
+:root {
+  --zem-work: oklch(0.68 0.14 235);
+  --zem-personal: oklch(0.72 0.13 160);
+}
+
+[data-zem-kind="work"] {
+  box-shadow: inset 3px 0 0 var(--zem-work);
+  border-radius: 6px;
+}
+
+[data-zem-kind="personal"] {
+  box-shadow: inset 3px 0 0 var(--zem-personal);
+  border-radius: 6px;
+}

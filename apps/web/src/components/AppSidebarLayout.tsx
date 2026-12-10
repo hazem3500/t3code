@@ -1,4 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
+import { ZemGlobal } from "~/zem/ZemGlobal";
 import { useGT } from "gt-react";
 import * as Schema from "effect/Schema";
 import {
@@ -510,6 +511,7 @@ export function AppSidebarLayout({
         ) : null}
         {children}
         <BackgroundThreadAnnouncer />
+        <ZemGlobal />
         <SidebarControl showSidebar={showSidebar} />
         {isElectron ? <HistorySwipeNavigation /> : null}
       </SidebarProvider>
