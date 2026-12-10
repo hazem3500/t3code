@@ -11,19 +11,17 @@ import {
   CheckCircle2Icon,
   CircleDotIcon,
   ExternalLinkIcon,
-  GitMergeIcon,
-  GitPullRequestDraftIcon,
-  GitPullRequestIcon,
   HandIcon,
   KanbanSquareIcon,
   LoaderCircleIcon,
   SearchIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 import { ProjectFavicon } from "../components/ProjectFavicon";
+import { PullRequestGlyph } from "../components/pullRequest/pullRequestIcons";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { isElectron } from "../env";
 import { cn, isMacPlatform } from "../lib/utils";
@@ -70,22 +68,34 @@ function useKanbanShortcut(enabled: boolean, open: boolean) {
 }
 
 /** The main area to cover; falls back to the whole window. */
-function useInsetHost(open: boolean): HTMLElement | null {
-  const [host, setHost] = useState<HTMLElement | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- finds the main area element to portal into when opened
+const noSubscribe = () => () => {};
+const insetHost = () => document.querySelector<HTMLElement>('main[data-slot="sidebar-inset"]');
+const noHost = () => null;
+function useInsetHost(): HTMLElement | null {
+  return useSyncExternalStore(noSubscribe, insetHost, noHost);
+}
+
+/** A clock that ticks each minute, for relative times and the Done window. */
+function useMinuteClock(): Date {
+  const [now, setNow] = useState(() => new Date());
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- interval timer for relative times
   useEffect(() => {
-    if (!open) return;
-    setHost(document.querySelector<HTMLElement>('main[data-slot="sidebar-inset"]'));
-  }, [open]);
-  return open ? host : null;
+    const id = window.setInterval(() => setNow(new Date()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  return now;
 }
 
 export function ZemKanban() {
   const enabled = useZemFlag("kanban");
   const open = useZemStore((state) => state.kanbanOpen) && enabled;
   useKanbanShortcut(enabled, open);
-  const host = useInsetHost(open);
   if (!open) return null;
+  return <ZemKanbanPortal />;
+}
+
+function ZemKanbanPortal() {
+  const host = useInsetHost();
   const view = <ZemKanbanView floating={host === null} />;
   return host ? createPortal(view, host) : view;
 }
@@ -106,21 +116,12 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
   const boardUrl = useZemStore((state) => state.boardUrl);
   const tint = useZemFlag("projectTint");
   const [query, setQuery] = useState("");
-  const [now, setNow] = useState(() => new Date());
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a minute clock for relative times and the Done window
-  useEffect(() => {
-    const id = window.setInterval(() => setNow(new Date()), 60_000);
-    return () => window.clearInterval(id);
-  }, []);
+  const now = useMinuteClock();
 
-  const projectByKey = useMemo(
-    () => new Map(projects.map((project) => [zemProjectKey(project), project])),
-    [projects],
-  );
-  const board = useMemo(() => {
-    const config = { projectGroups, workPatterns };
-    const needle = query.trim().toLowerCase();
-    return zemBuildKanban(threads, now, (thread) => {
+  const projectByKey = new Map(projects.map((project) => [zemProjectKey(project), project]));
+  const config = { projectGroups, workPatterns };
+  const needle = query.trim().toLowerCase();
+  const board = zemBuildKanban(threads, now, (thread) => {
       const key = `${thread.environmentId}:${thread.projectId}`;
       if (hiddenProjects.includes(key)) return false;
       const project = projectByKey.get(key);
@@ -129,17 +130,7 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
       }
       if (!needle) return true;
       return `${thread.title} ${project?.title ?? ""}`.toLowerCase().includes(needle);
-    });
-  }, [
-    threads,
-    now,
-    query,
-    filterMode,
-    hiddenProjects,
-    projectGroups,
-    workPatterns,
-    projectByKey,
-  ]);
+  });
   const total = ZEM_KANBAN_COLUMNS.reduce((sum, column) => sum + board[column.id].length, 0);
 
   return (
@@ -159,7 +150,7 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
         <div
           role="radiogroup"
           aria-label="Space"
-          className="no-drag ms-2 flex items-center rounded-lg bg-muted/40 p-0.5"
+          className="ms-2 flex items-center rounded-lg bg-muted/40 p-0.5"
         >
           {SPACES.map(({ mode, label, dot }) => (
             <button
@@ -179,7 +170,7 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
             </button>
           ))}
         </div>
-        <div className="no-drag ms-auto flex items-center gap-2">
+        <div className="ms-auto flex items-center gap-2">
           <label className="flex h-7 w-52 items-center gap-2 rounded-md border border-border/70 px-2 text-muted-foreground">
             <SearchIcon className="size-3.5 shrink-0" />
             <input
@@ -195,7 +186,7 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
               type="button"
               className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
               onClick={() => openUrl(boardUrl.trim())}
-              title="Your decisions live on the Board"
+              aria-label="Open the Board, where your decisions live"
             >
               <ExternalLinkIcon className="size-3" /> Board
             </button>
@@ -203,7 +194,6 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
           <button
             type="button"
             aria-label="Close Kanban (Esc)"
-            title="Close (Esc)"
             className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
             onClick={() => zemToggleKanban(false)}
           >
@@ -223,7 +213,6 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
             >
               <div
                 className="flex h-11 shrink-0 items-center gap-2 border-b border-border/50 px-3"
-                title={column.hint}
               >
                 <ColumnIcon column={column.id} />
                 <h2 className="text-sm font-medium">{column.title}</h2>
@@ -243,9 +232,7 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
                       project={projectByKey.get(
                         `${card.thread.environmentId}:${card.thread.projectId}`,
                       )}
-                      group={
-                        tint ? groupOf(card, projectByKey, { projectGroups, workPatterns }) : null
-                      }
+                      group={tint ? groupOf(card, projectByKey, config) : null}
                     />
                   ))
                 )}
@@ -271,12 +258,12 @@ function ColumnIcon({ column }: { column: ZemKanbanColumnId }) {
   switch (column) {
     case "working":
       return (
-        <LoaderCircleIcon className="size-4 text-success motion-safe:animate-spin [animation-duration:2.5s]" />
+        <LoaderCircleIcon className="size-4 text-success motion-safe:animate-spin" />
       );
     case "waiting":
       return <HandIcon className="size-4 text-warning" />;
     case "review":
-      return <GitPullRequestIcon className="size-4 text-info" />;
+      return <PullRequestGlyph.pullRequest className="size-4 text-info" />;
     case "done":
       return <CheckCircle2Icon className="size-4 text-muted-foreground" />;
   }
@@ -310,8 +297,8 @@ function KanbanCard(props: {
       data-zem-kanban-card={card.key}
       className={cn(
         "group relative rounded-lg border border-border/70 bg-card p-2.5 shadow-xs/5 transition-colors hover:border-border hover:bg-accent/40",
-        props.group === "work" && "border-s-2 border-s-blue-500/70",
-        props.group === "personal" && "border-s-2 border-s-emerald-500/70",
+        props.group === "work" && "border-s-2 border-s-info/70",
+        props.group === "personal" && "border-s-2 border-s-success/70",
       )}
     >
       <button
@@ -347,7 +334,7 @@ function KanbanCard(props: {
             <CardChip
               name="board"
               tone="warn"
-              title={`Read-only: ${boardLink}`}
+              label={`Open the Board decision (read-only): ${boardLink}`}
               onClick={() => openUrl(boardLink)}
             >
               <KanbanSquareIcon className="size-3" />
@@ -379,12 +366,14 @@ function ReasonDot({ column }: { column: ZemKanbanColumnId }) {
 function PrChip({ pr }: { pr: ZemKanbanPr }) {
   const Icon =
     pr.state === "merged"
-      ? GitMergeIcon
-      : pr.isDraft
-        ? GitPullRequestDraftIcon
-        : pr.state === null
-          ? CircleDotIcon
-          : GitPullRequestIcon;
+      ? PullRequestGlyph.merged
+      : pr.state === "closed"
+        ? PullRequestGlyph.closed
+        : pr.isDraft
+          ? PullRequestGlyph.draft
+          : pr.state === null
+            ? CircleDotIcon
+            : PullRequestGlyph.pullRequest;
   const state = pr.state === null ? "linked" : pr.isDraft && pr.state === "open" ? "draft" : pr.state;
   const checks =
     pr.checks === "passing" ? "✓" : pr.checks === "failing" ? "✗" : pr.checks === "pending" ? "…" : null;
@@ -392,7 +381,7 @@ function PrChip({ pr }: { pr: ZemKanbanPr }) {
     <CardChip
       name="pr"
       tone={pr.checks === "failing" ? "bad" : pr.state === "open" ? "info" : "default"}
-      title={pr.url}
+      label={`Open pull request #${pr.number}`}
       onClick={() => openUrl(pr.url)}
     >
       <Icon className="size-3" />#{pr.number} {state}
@@ -405,7 +394,7 @@ function CardChip(props: {
   children: ReactNode;
   name: string;
   tone?: "default" | "info" | "warn" | "active" | "bad";
-  title?: string;
+  label?: string;
   onClick?: () => void;
 }) {
   const className = cn(
@@ -421,7 +410,7 @@ function CardChip(props: {
     <button
       type="button"
       data-zem-kanban-chip={props.name}
-      title={props.title}
+      aria-label={props.label}
       className={className}
       onClick={(event) => {
         event.stopPropagation();
@@ -431,7 +420,7 @@ function CardChip(props: {
       {props.children}
     </button>
   ) : (
-    <span data-zem-kanban-chip={props.name} title={props.title} className={className}>
+    <span data-zem-kanban-chip={props.name} className={className}>
       {props.children}
     </span>
   );
@@ -452,9 +441,9 @@ function ZemKanbanEntryButton({ open }: { open: boolean }) {
   const hiddenProjects = useZemStore((state) => state.hiddenProjects);
   const projectGroups = useZemStore((state) => state.projectGroups);
   const workPatterns = useZemStore((state) => state.workPatterns);
-  const counts = useMemo(() => {
-    const byKey = new Map(projects.map((project) => [zemProjectKey(project), project]));
-    const board = zemBuildKanban(threads, new Date(), (thread) => {
+  const now = useMinuteClock();
+  const byKey = new Map(projects.map((project) => [zemProjectKey(project), project]));
+  const board = zemBuildKanban(threads, now, (thread) => {
       const key = `${thread.environmentId}:${thread.projectId}`;
       if (hiddenProjects.includes(key)) return false;
       const project = byKey.get(key);
@@ -463,16 +452,15 @@ function ZemKanbanEntryButton({ open }: { open: boolean }) {
         !project ||
         zemProjectGroup(project, { projectGroups, workPatterns }) === filterMode
       );
-    });
-    return { working: board.working.length, waiting: board.waiting.length };
-  }, [threads, projects, filterMode, hiddenProjects, projectGroups, workPatterns]);
+  });
+  const counts = { working: board.working.length, waiting: board.waiting.length };
   const shortcut = isMacPlatform(navigator.platform) ? "⌘⌥K" : "Ctrl+Alt+K";
   return (
     <button
       type="button"
       data-zem="kanban-entry"
       aria-pressed={open}
-      title={`Kanban (${shortcut})`}
+      aria-label={`Kanban (${shortcut}): ${counts.working} working, ${counts.waiting} waiting on you`}
       onClick={() => zemToggleKanban()}
       className={cn(
         "mb-1.5 flex h-7 w-full items-center gap-2 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -483,13 +471,13 @@ function ZemKanbanEntryButton({ open }: { open: boolean }) {
       <span className="font-medium">Kanban</span>
       <span className="ms-auto flex items-center gap-2 tabular-nums">
         {counts.working > 0 ? (
-          <span className="flex items-center gap-1" title={`${counts.working} working`}>
+          <span className="flex items-center gap-1">
             <ReasonDot column="working" />
             {counts.working}
           </span>
         ) : null}
         {counts.waiting > 0 ? (
-          <span className="flex items-center gap-1" title={`${counts.waiting} waiting on you`}>
+          <span className="flex items-center gap-1">
             <ReasonDot column="waiting" />
             {counts.waiting}
           </span>
