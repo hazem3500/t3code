@@ -6,6 +6,8 @@ import { cn } from "../lib/utils";
 import { useProjects } from "../state/entities";
 import { ZemKanban, ZemKanbanEntry } from "./ZemKanban";
 import { ZemJumpPalette } from "./ZemPalette";
+import { ZemSpaceEffects } from "./ZemSpaces";
+import { ZEM_ALL_SPACE, zemProjectSpace, zemResolveSpace } from "./spaces";
 import { openUrl } from "./ZemThreadChrome";
 import {
   useZemFlag,
@@ -25,6 +27,7 @@ export function ZemGlobal() {
     <>
       <ZemJumpPalette />
       <ZemKanban />
+      <ZemSpaceEffects />
     </>
   );
 }
@@ -119,7 +122,10 @@ export function ZemSidebarFilterBar() {
 }
 
 function ZemSidebarFilters() {
-  const enabled = useZemFlag("sidebarFilter");
+  const filterOn = useZemFlag("sidebarFilter");
+  const spacesOn = useZemFlag("spaces");
+  // Spaces replace the All / Work / Personal switch; the label picker stays.
+  const enabled = filterOn && !spacesOn;
   const labelsOn = useZemFlag("threadLabels");
   const threadLabels = useZemStore((state) => state.threadLabels);
   const labelFilter = useZemStore((state) => state.labelFilter);
@@ -236,11 +242,29 @@ export function useZemProjectFilter():
   | ((environmentId: string, projectId: string) => boolean)
   | null {
   const enabled = useZemFlag("sidebarFilter");
+  const spacesOn = useZemFlag("spaces");
   const projects = useProjects();
   const filterMode = useZemStore((state) => state.filterMode);
   const hiddenProjects = useZemStore((state) => state.hiddenProjects);
   const projectGroups = useZemStore((state) => state.projectGroups);
   const workPatterns = useZemStore((state) => state.workPatterns);
+  const spaces = useZemStore((state) => state.spaces);
+  const activeSpace = useZemStore((state) => state.activeSpace);
+  if (spacesOn) {
+    const space = zemResolveSpace(spaces, activeSpace);
+    if (space === ZEM_ALL_SPACE && hiddenProjects.length === 0) return null;
+    const inSpace = new Map<string, boolean>();
+    for (const project of projects) {
+      const key = zemProjectKey(project);
+      inSpace.set(
+        key,
+        !hiddenProjects.includes(key) &&
+          (space === ZEM_ALL_SPACE ||
+            zemProjectSpace(project, spaces, { projectGroups, workPatterns }) === space),
+      );
+    }
+    return (environmentId, projectId) => inSpace.get(`${environmentId}:${projectId}`) ?? true;
+  }
   if (!enabled) return null;
   if (filterMode === "all" && hiddenProjects.length === 0) return null;
   const config = { filterMode, hiddenProjects, projectGroups, workPatterns };
