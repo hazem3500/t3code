@@ -31,9 +31,9 @@ export const ZEM_SEARCH_ITEMS = [
   },
   {
     id: "zem-boardPanel",
-    title: "Board panel",
+    title: "Thread overview",
     to: LABS,
-    searchTerms: ["oz lab beta board side panel"],
+    searchTerms: ["oz lab beta overview board side panel status decisions"],
   },
   {
     id: "zem-originChip",
