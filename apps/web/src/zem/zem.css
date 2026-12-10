@@ -68,3 +68,17 @@ html[data-zem-space-color] [data-sidebar="sidebar"] {
   );
   transition: background-image 200ms ease-out;
 }
+
+[data-zem-space][aria-selected="true"] {
+  background-color: color-mix(in oklab, var(--zem-c) 18%, transparent);
+  color: var(--zem-c);
+}
+
+[data-zem="space-dot"] {
+  background-color: var(--zem-c);
+}
+
+/* Dark text on the amber badge reads in both themes. */
+[data-zem="space-badge"] {
+  color: oklch(0.22 0.03 60);
+}
