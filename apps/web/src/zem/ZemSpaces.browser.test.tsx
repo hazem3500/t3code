@@ -96,13 +96,12 @@ it("switches spaces, shows that space's pins and badges the other space", async 
   await expect.element(personal).toHaveAccessibleName(/1 waiting on you/);
   await personal.click();
   expect(onPick).toHaveBeenCalledWith("personal");
-  await expect.element(screen.getByRole("tab", { name: /Personal/ })).toHaveAttribute(
-    "aria-selected",
-    "true",
-  );
-  await expect.element(screen.getByRole("tab", { name: /Work/ })).toHaveAccessibleName(
-    /2 waiting on you/,
-  );
+  await expect
+    .element(screen.getByRole("tab", { name: /Personal/ }))
+    .toHaveAttribute("aria-selected", "true");
+  await expect
+    .element(screen.getByRole("tab", { name: /Work/ }))
+    .toHaveAccessibleName(/2 waiting on you/);
   await expect.element(screen.getByText("Reading list sync").first()).toBeVisible();
   expect(document.documentElement.dataset.zemSpaceColor).toBe("teal");
 });
@@ -131,7 +130,10 @@ async function shoot(space: string, theme: "light" | "dark") {
   container.style.height = "520px";
   await using screen = await render(<DemoSidebar initial={space} />, { container });
   await expect.element(screen.getByRole("tab", { name: /Work/ })).toBeVisible();
-  await page.screenshot({ path: `__screenshots__/spaces-${space}-${theme}.png`, element: container });
+  await page.screenshot({
+    path: `__screenshots__/spaces-${space}-${theme}.png`,
+    element: container,
+  });
 }
 
 it("renders light and dark demo screenshots of both spaces", async () => {
