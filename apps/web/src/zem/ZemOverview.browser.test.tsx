@@ -10,11 +10,14 @@ import { PullRequestRowView, ZemOverviewView, type ZemOverviewModel } from "./Ze
 function demo(overrides: Partial<ZemOverviewModel> = {}): ZemOverviewModel {
   return {
     status: "approval",
-    updatedAt: new Date(Date.now() - 3 * 60_000).toISOString(),
+    updatedAt: null,
     goal: "Add CSV export to the invoices page",
     progress: { done: 3, total: 5, current: "Wire the export button to the API" },
     error: null,
-    latest: { role: "assistant", text: "Tests pass locally. I need your OK to run the migration." },
+    latest: {
+      role: "assistant",
+      text: "Tests pass locally. I need your OK to run the migration.",
+    },
     decisions: [
       { id: "r1", kind: "approval", text: "Run pnpm db:migrate on the staging database" },
       { id: "r2", kind: "question", text: "Should the export include archived invoices?" },
