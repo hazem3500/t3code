@@ -483,6 +483,8 @@ const ACTIVE_RUN_STATUSES: ReadonlySet<string> = new Set([
 const EMPTY_PROVIDER_MODELS: ServerProvider["models"] = [];
 const EMPTY_USAGE_LIMIT_SOURCES: UsageLimitSourceSnapshots = [];
 import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplates";
+import { ZemThreadChrome } from "~/zem/ZemThreadChrome";
+import { zemConfirmSend } from "~/zem/store";
 
 const EMPTY_FEEDBACK_SUBMISSIONS: ReadonlyArray<CodexFeedbackSubmission> = [];
 const EMPTY_PROVIDER_SKILLS: ServerProvider["skills"] = [];
@@ -3563,7 +3565,9 @@ export default function ChatView(props: ChatViewProps) {
     });
   };
   const onWorktreeSetupWorkLocallyStable = useStableCallback(onWorktreeSetupWorkLocally);
-  const onComposerSendStable = useStableCallback(onSend);
+  const onComposerSendStable = useStableCallback((...args: Parameters<typeof onSend>) =>
+    zemConfirmSend(activeProject) ? onSend(...args) : Promise.resolve(),
+  );
   const sendPreviewAnnotation = (
     annotation: PreviewAnnotationPayload,
     image: ComposerImageAttachment | null,
@@ -4048,6 +4052,15 @@ export default function ChatView(props: ChatViewProps) {
               {...(threadFindEnabled ? { onFindInThread: openThreadFindStable } : {})}
             />
           </header>
+        )}
+        {embedded ? null : (
+          <ZemThreadChrome
+            environmentId={isServerThread ? activeThread.environmentId : null}
+            threadId={isServerThread ? activeThread.id : null}
+            project={activeProject ?? null}
+            projection={serverProjection}
+            composerTarget={composerDraftTarget}
+          />
         )}
 
         <div className="relative flex min-h-0 min-w-0 flex-1">

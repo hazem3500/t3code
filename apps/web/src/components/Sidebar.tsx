@@ -109,6 +109,9 @@ import {
 } from "../keybindings";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
+import { ZemSidebarFilterBar, useZemProjectFilter } from "~/zem/ZemGlobal";
+import { zemOpenInTab } from "~/zem/ZemThreadChrome";
+import { useZemStore } from "~/zem/store";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
@@ -1172,10 +1175,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const threads = useQuietThreadShells(isSearchingThreads);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
+  const zemProjectFilter = useZemProjectFilter();
+  const zemThreads =
+    zemProjectFilter === null
+      ? threads
+      : threads.filter((thread) => zemProjectFilter(thread.environmentId, thread.projectId));
   const listedThreads =
     promotingDraftThreadKeys.length === 0
-      ? threads
-      : threads.map((thread) =>
+      ? zemThreads
+      : zemThreads.map((thread) =>
           promotingDraftThreadKeys.includes(threadShellKey(thread))
             ? asLaunchingThread(thread)
             : thread,
@@ -1701,6 +1709,12 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       routeRowThreadKey !== null && orderedThreadKeysRef.current.includes(routeRowThreadKey)
         ? routeRowThreadKey
         : null;
+    if (isModClick && useZemStore.getState().flags.threadTabs) {
+      event.preventDefault();
+      zemOpenInTab(threadRef);
+      navigateToThread(threadRef);
+      return;
+    }
     if (isModClick) {
       event.preventDefault();
       toggleThreadSelection(threadKey, openThreadKey);
@@ -3554,6 +3568,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
+          <ZemSidebarFilterBar />
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext
