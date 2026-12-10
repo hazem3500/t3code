@@ -65,8 +65,11 @@ export interface ZemState extends ZemConfig {
   setBoardOpen: (open: boolean) => void;
 }
 
+/** Matched against folder, repo and title; edit it in Settings → Labs → Oz Lab → Projects. */
+export const ZEM_DEFAULT_WORK_PATTERNS = "toggl";
+
 export const ZEM_DEFAULTS: ZemConfig = {
-  workPatterns: "",
+  workPatterns: ZEM_DEFAULT_WORK_PATTERNS,
   projectGroups: {},
   hiddenProjects: [],
   filterMode: "all",
@@ -90,6 +93,14 @@ const ALL_OFF = Object.fromEntries(ZEM_FLAGS.map((flag) => [flag, false])) as Re
   boolean
 >;
 
+export function migrateZemConfig(persisted: unknown, version: number): ZemState {
+  const saved = { ...(persisted as Partial<ZemState> | null) };
+  if (version < 2 && (saved.workPatterns ?? "").trim() === "") {
+    return { ...saved, workPatterns: ZEM_DEFAULT_WORK_PATTERNS } as ZemState;
+  }
+  return saved as ZemState;
+}
+
 export const useZemStore = create<ZemState>()(
   persist(
     (set) => ({
@@ -102,7 +113,9 @@ export const useZemStore = create<ZemState>()(
     }),
     {
       name: "zem-lab:v1",
-      version: 1,
+      version: 2,
+      // v1 saved an empty pattern list by default, which put every project in Personal.
+      migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
       partialize: ({ setFlag: _a, update: _b, setBoardOpen: _c, boardOpen: _d, ...rest }) => rest,
       merge: (persisted, current) => {
