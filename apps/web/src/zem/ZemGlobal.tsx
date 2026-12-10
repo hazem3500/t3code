@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 import { ExternalLinkIcon, KanbanSquareIcon, XIcon } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 
 import { cn, isMacPlatform } from "../lib/utils";
@@ -149,6 +150,10 @@ export function ZemSidebarFilterBar() {
   const hidden = useZemStore((state) => state.hiddenProjects);
   const presets = useZemStore((state) => state.presets);
   const update = useZemStore((state) => state.update);
+  const projectGroups = useZemStore((state) => state.projectGroups);
+  const workPatterns = useZemStore((state) => state.workPatterns);
+  const projects = useProjects();
+  const navigate = useNavigate();
   if (!enabled) {
     return labelSelect ? (
       <div className="flex items-center gap-1 px-2 pt-1 pb-2">{labelSelect}</div>
@@ -160,7 +165,7 @@ export function ZemSidebarFilterBar() {
       preset.hidden.length === hidden.length &&
       preset.hidden.every((key) => hidden.includes(key)),
   );
-  return (
+  const bar = (
     <div data-zem="sidebar-filter" className="flex items-center gap-1 px-2 pt-1 pb-2">
       <div
         role="radiogroup"
@@ -208,6 +213,37 @@ export function ZemSidebarFilterBar() {
         <span className="ms-auto text-2xs text-muted-foreground">{hidden.length} hidden</span>
       ) : null}
     </div>
+  );
+  const groupEmpty =
+    filterMode !== "all" &&
+    !projects.some(
+      (project) =>
+        !hidden.includes(zemProjectKey(project)) &&
+        zemProjectGroup(project, { projectGroups, workPatterns }) === filterMode,
+    );
+  if (!groupEmpty) return bar;
+  return (
+    <>
+      {bar}
+      <p data-zem="filter-empty" className="px-3 pb-2 text-xs text-muted-foreground">
+        No {filterMode === "work" ? "Work" : "Personal"} projects yet. Set them in{" "}
+        <button
+          type="button"
+          className="underline underline-offset-2 hover:text-foreground"
+          onClick={() =>
+            void navigate({
+              to: "/settings/labs",
+              hash: "zem-projects",
+              hashScrollIntoView: false,
+              state: { settingsTargetHighlight: true },
+            })
+          }
+        >
+          Settings → Oz Lab → Projects
+        </button>
+        .
+      </p>
+    </>
   );
 }
 
