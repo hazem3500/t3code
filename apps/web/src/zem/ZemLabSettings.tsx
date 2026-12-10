@@ -3,6 +3,15 @@ import { useState, type ReactNode } from "react";
 
 import { SettingsRow, SettingsSection } from "../components/settings/settingsLayout";
 import { Switch } from "../components/ui/switch";
+import { ZemSpaceGlyph } from "./ZemSpaces";
+import {
+  ZEM_DEFAULT_SPACES,
+  ZEM_SPACE_COLORS,
+  ZEM_SPACE_ICONS,
+  type ZemSpace,
+  type ZemSpaceColor,
+  type ZemSpaceIcon,
+} from "./spaceTypes";
 import { useProjects } from "../state/entities";
 import { useEnvironments } from "../state/environments";
 import { zemOmb } from "./omb";
@@ -94,6 +103,12 @@ const FLAG_COPY: ReadonlyArray<{ flag: ZemFlag; title: string; description: stri
     title: "Ask Chief of Staff",
     description:
       'A right-panel tab ("+" menu) that asks your OpenMausBot Chief of Staff about the thread, with its title, branch, PR and recent messages. Pair below first.',
+  },
+  {
+    flag: "spaces",
+    title: "Spaces",
+    description:
+      "Arc-style spaces: icons at the foot of the sidebar replace the All / Work / Personal switch and the title-bar tabs. Each space has its own pins (⌘1–⌘9), accent and sidebar tint, and a badge when threads there wait on you. Switch with a click, a sideways swipe over the sidebar, or Ctrl+1/2 (Alt+1/2 off Mac); Ctrl+0 shows every project.",
   },
 ];
 
@@ -377,8 +392,17 @@ function MoreRow() {
         type="button"
         className="mt-3 h-8 rounded-md border border-border px-3 text-sm hover:bg-accent"
         onClick={() => {
-          const { tabs, projectGroups, hiddenProjects, presets, workPatterns, threadLabels } =
-            useZemStore.getState();
+          const {
+            tabs,
+            projectGroups,
+            hiddenProjects,
+            presets,
+            workPatterns,
+            threadLabels,
+            spaces,
+            activeSpace,
+            spacePins,
+          } = useZemStore.getState();
           state.update({
             ...ZEM_DEFAULTS,
             tabs,
@@ -387,10 +411,13 @@ function MoreRow() {
             presets,
             workPatterns,
             threadLabels,
+            spaces,
+            activeSpace,
+            spacePins,
           });
         }}
       >
-        Reset options (keeps projects, presets, tabs and labels)
+        Reset options (keeps projects, presets, tabs, labels, spaces and pins)
       </button>
     </SettingsRow>
   );
@@ -487,6 +514,106 @@ function ChiefOfStaffRow() {
             Unpair
           </button>
         ) : null}
+function SpacesRow() {
+  const spaces = useZemStore((state) => state.spaces);
+  const update = useZemStore((state) => state.update);
+  const set = (index: number, patch: Partial<ZemSpace>) =>
+    update({
+      spaces: spaces.map((space, at) => (at === index ? { ...space, ...patch } : space)),
+    });
+  const add = () => {
+    let n = spaces.length + 1;
+    while (spaces.some((space) => space.id === `space-${n}`)) n += 1;
+    update({
+      spaces: [
+        ...spaces,
+        {
+          id: `space-${n}`,
+          name: `Space ${n}`,
+          icon: "sparkles",
+          color: ZEM_SPACE_COLORS[spaces.length % ZEM_SPACE_COLORS.length]!,
+          match: "",
+        },
+      ],
+    });
+  };
+  return (
+    <SettingsRow
+      id="zem-space-list"
+      title="Spaces: name, icon, colour, projects"
+      devicePreference
+      description='"work" or "personal" follows the Projects grouping above; anything else is the space's own comma-separated patterns, matched against folder, repo and title.'
+    >
+      <div className="mt-3 flex flex-col gap-2">
+        {spaces.map((space, index) => (
+          <div key={space.id} className="flex flex-wrap items-center gap-2" data-zem-space-row={space.id}>
+            <span className="flex size-8 shrink-0 items-center justify-center rounded-md border border-border">
+              <ZemSpaceGlyph icon={space.icon} className="size-4" />
+            </span>
+            <input
+              aria-label="Space name"
+              className={`${inputClass} w-28`}
+              value={space.name}
+              onChange={(event) => set(index, { name: event.target.value })}
+            />
+            <select
+              aria-label="Space icon"
+              className={inputClass}
+              value={space.icon}
+              onChange={(event) => set(index, { icon: event.target.value as ZemSpaceIcon })}
+            >
+              {ZEM_SPACE_ICONS.map((icon) => (
+                <option key={icon} value={icon}>
+                  {icon}
+                </option>
+              ))}
+            </select>
+            <select
+              aria-label="Space colour"
+              className={inputClass}
+              value={space.color}
+              onChange={(event) => set(index, { color: event.target.value as ZemSpaceColor })}
+            >
+              {ZEM_SPACE_COLORS.map((color) => (
+                <option key={color} value={color}>
+                  {color}
+                </option>
+              ))}
+            </select>
+            <input
+              aria-label="Space projects"
+              placeholder="work, personal or patterns"
+              className={`${inputClass} min-w-32 flex-1`}
+              value={space.match}
+              onChange={(event) => set(index, { match: event.target.value })}
+            />
+            <button
+              type="button"
+              className="h-8 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground disabled:opacity-40"
+              disabled={spaces.length <= 1}
+              onClick={() => update({ spaces: spaces.filter((_, at) => at !== index) })}
+            >
+              Remove
+            </button>
+          </div>
+        ))}
+        <div className="flex gap-2">
+          <button
+            type="button"
+            className="h-8 rounded-md border border-border px-3 text-xs hover:bg-accent disabled:opacity-40"
+            disabled={spaces.length >= 9}
+            onClick={add}
+          >
+            Add space
+          </button>
+          <button
+            type="button"
+            className="h-8 rounded-md px-3 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+            onClick={() => update({ spaces: ZEM_DEFAULT_SPACES })}
+          >
+            Reset to Work and Personal
+          </button>
+        </div>
       </div>
     </SettingsRow>
   );
@@ -497,6 +624,7 @@ export function ZemLabSettings() {
     <SettingsSection id="zem-lab" title="Oz Lab" data-zem="lab-settings">
       <FlagRows />
       <ProjectsRow />
+      <SpacesRow />
       <MoreRow />
       <ChiefOfStaffRow />
     </SettingsSection>

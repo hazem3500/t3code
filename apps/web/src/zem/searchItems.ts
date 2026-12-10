@@ -95,4 +95,10 @@ export const ZEM_SEARCH_ITEMS = [
     to: LABS,
     searchTerms: ["oz lab beta kanban board columns threads working review done"],
   },
+  {
+    id: "zem-spaces",
+    title: "Spaces",
+    to: LABS,
+    searchTerms: ["oz lab beta spaces arc work personal pins pinned accent sidebar switch"],
+  },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
