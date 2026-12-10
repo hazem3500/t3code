@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Runs on a remote build box. Keeps a clone of the fork's zem/frontend in ~/t3z and runs one step.
+#   box.sh check   typecheck + lint + format check of the web app
+#   box.sh dist    build apps/web and pack dist into ./out/zem-dist.tgz (next to this script)
+#   box.sh sh CMD  run CMD inside the clone
+set -euo pipefail
+REPO_URL="${ZEM_REPO_URL:-https://github.com/hazem3500/t3code.git}"
+BRANCH="${ZEM_BRANCH:-zem/frontend}"
+export RUNNER_DIR="$PWD"
+[ -f "$HOME/.config/vite-plus/env" ] && . "$HOME/.config/vite-plus/env"
+export PATH="$HOME/.vite-plus/bin:$PATH"
+if ! command -v vp >/dev/null; then
+  curl -fsSL https://vite.plus | bash >/tmp/vpinstall.log 2>&1 || { tail -20 /tmp/vpinstall.log; exit 1; }
+  . "$HOME/.config/vite-plus/env"
+fi
+D="$HOME/t3z"
+[ -d "$D/.git" ] || git clone -q --depth 50 --branch "$BRANCH" "$REPO_URL" "$D"
+cd "$D"
+git fetch -q --depth 50 origin "$BRANCH" && git reset -q --hard FETCH_HEAD
+echo "HEAD $(git log -1 --format='%h %s')"
+step="${1:-check}"
+shift || true
+case "$step" in
+  check)
+    vp i >/dev/null 2>&1
+    (cd apps/web && vp run typecheck 2>&1 | grep -E "error TS|Found [0-9]+ error" || true)
+    vp lint apps/web/src 2>&1 | tail -3
+    vp fmt --check apps/web/src 2>&1 | tail -2
+    ;;
+  dist)
+    vp i >/dev/null 2>&1
+    (cd apps/web && vp build 2>&1 | tail -4)
+    test -f apps/web/dist/index.html
+    mkdir -p "$RUNNER_DIR/out"
+    git log -1 --format='%H' >apps/web/dist/zem-commit.txt
+    tar czf "$RUNNER_DIR/out/zem-dist.tgz" -C apps/web/dist .
+    ls -la "$RUNNER_DIR/out/zem-dist.tgz"
+    ;;
+  sh) bash -lc "$*" ;;
+  *) echo "unknown step $step" >&2; exit 2 ;;
+esac
