@@ -38,7 +38,6 @@ const WAITING = { work: 2, personal: 1 };
 function DemoSidebar(props: { initial: string; onPick?: (id: string) => void }) {
   const [active, setActive] = useState(props.initial);
   const color = ZEM_DEFAULT_SPACES.find((space) => space.id === active)?.color ?? "purple";
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the demo space colour onto <html>, like ZemSpaceEffects
   useEffect(() => {
     document.documentElement.dataset.zemSpaceColor = color;
   }, [color]);
