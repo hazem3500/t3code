@@ -18,7 +18,7 @@ import {
   LeafIcon,
   PinIcon,
   PinOffIcon,
-  SparklesIcon,
+  StarIcon,
   type LucideIcon,
 } from "lucide-react";
 import { useEffect, useState, type CSSProperties } from "react";
@@ -47,7 +47,7 @@ const ICONS: Record<ZemSpaceIcon, LucideIcon> = {
   leaf: LeafIcon,
   home: HouseIcon,
   code: CodeIcon,
-  sparkles: SparklesIcon,
+  star: StarIcon,
   flask: FlaskConicalIcon,
   book: BookOpenIcon,
 };
@@ -198,10 +198,9 @@ export function ZemSpaceBarView(props: ZemSpaceBarProps) {
                 data-zem-space={space.id}
                 style={{ "--zem-c": `var(--zem-color-${space.color})` } as CSSProperties}
                 className={cn(
-                  "relative flex size-8 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
-                  selected
-                    ? "bg-[color-mix(in_oklab,var(--zem-c)_18%,transparent)] text-[var(--zem-c)]"
-                    : "text-muted-foreground hover:bg-accent hover:text-foreground",
+                  "relative flex size-8 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
+                  // The selected space's colour comes from zem.css ([data-zem-space][aria-selected]).
+                  selected ? null : "text-muted-foreground hover:bg-accent hover:text-foreground",
                 )}
                 onClick={() => props.onPick(space.id)}
               />
@@ -211,14 +210,15 @@ export function ZemSpaceBarView(props: ZemSpaceBarProps) {
             {selected ? (
               <span
                 aria-hidden
-                className="absolute -bottom-0.5 h-0.5 w-3 rounded-full bg-[var(--zem-c)]"
+                data-zem="space-dot"
+                className="absolute -bottom-0.5 h-0.5 w-3 rounded-full"
               />
             ) : null}
             {waiting > 0 ? (
               <span
                 aria-hidden
                 data-zem="space-badge"
-                className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-[0.625rem] leading-none font-semibold text-[oklch(0.22_0.03_60)] tabular-nums"
+                className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-3xs leading-none font-semibold tabular-nums"
               >
                 {waiting > 9 ? "9+" : waiting}
               </span>

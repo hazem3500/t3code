@@ -530,7 +530,7 @@ function SpacesRow() {
         {
           id: `space-${n}`,
           name: `Space ${n}`,
-          icon: "sparkles",
+          icon: "star",
           color: ZEM_SPACE_COLORS[spaces.length % ZEM_SPACE_COLORS.length]!,
           match: "",
         },
