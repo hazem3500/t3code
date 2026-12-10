@@ -33,11 +33,7 @@ import { RelativeTime } from "~/components/RelativeTime";
 import { openSideThread } from "~/lib/sideChatPane";
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
-import {
-  useQuietThreadProjection,
-  useQuietThreadShells,
-  useThreadShell,
-} from "~/state/entities";
+import { useQuietThreadProjection, useQuietThreadShells, useThreadShell } from "~/state/entities";
 import { useLinkedThreadPullRequestSummary } from "~/state/pullRequests";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
@@ -198,13 +194,13 @@ export function ZemOverviewPanel(props: {
   // 5905 has no descendant-subagent atom yet: direct subagent children from the thread list.
   const shells = useQuietThreadShells();
   const workers = shells
-        .filter(
-          (child) =>
-            child.environmentId === threadRef.environmentId &&
-            child.lineage.parentThreadId === threadRef.threadId &&
-            child.lineage.relationshipToParent === "subagent",
-        )
-        .map((child) => child.source);
+    .filter(
+      (child) =>
+        child.environmentId === threadRef.environmentId &&
+        child.lineage.parentThreadId === threadRef.threadId &&
+        child.lineage.relationshipToParent === "subagent",
+    )
+    .map((child) => child.source);
   const boardUrl = useZemStore((state) => state.boardUrl).trim();
 
   if (shell === null) {
