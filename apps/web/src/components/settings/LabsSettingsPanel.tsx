@@ -40,6 +40,7 @@ import {
 import { useOptionalSettingsScope, useSettingsScope } from "./SettingsScopeContext";
 import { firstManagedDenial, usePrimaryManagedPolicy } from "~/state/managedPolicy";
 import { threadPopoutsSupported } from "~/threadPopoutStore";
+import { ZemLabSettings } from "~/zem/ZemLabSettings";
 
 /** Features still settling in. */
 export function LabsSettingsPanel() {
@@ -130,6 +131,7 @@ function LabsSettings() {
         <SimlockHostsRow />
         <FastWorktreeCheckoutRow />
       </SettingsSection>
+      <ZemLabSettings />
     </SettingsPageContainer>
   );
 }

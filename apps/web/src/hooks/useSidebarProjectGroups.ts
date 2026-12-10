@@ -21,6 +21,7 @@ import { environmentProjects } from "../state/projects";
 import { environmentThreadShells } from "../state/threads";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { useClientSettings } from "./useSettings";
+import { useZemProjectFilter } from "../zem/ZemGlobal";
 
 interface ProjectSortRankEntry {
   readonly physicalProjectKey: string;
@@ -197,5 +198,12 @@ export function useSidebarProjectGroups(excludedEnvironmentIds?: ReadonlySet<Env
     },
     resolve,
   );
-  return sortLogicalProjectsByRanks(unsortedGroups, ranks);
+  const zemFilter = useZemProjectFilter();
+  const groups =
+    zemFilter === null
+      ? unsortedGroups
+      : unsortedGroups.filter((group) =>
+          group.memberProjectRefs.some((ref) => zemFilter(ref.environmentId, ref.projectId)),
+        );
+  return sortLogicalProjectsByRanks(groups, ranks);
 }
