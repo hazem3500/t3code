@@ -150,7 +150,9 @@ export function ZemSidebarFilterBar() {
   const presets = useZemStore((state) => state.presets);
   const update = useZemStore((state) => state.update);
   if (!enabled) {
-    return labelSelect ? <div className="flex items-center gap-1 px-2 pt-1 pb-2">{labelSelect}</div> : null;
+    return labelSelect ? (
+      <div className="flex items-center gap-1 px-2 pt-1 pb-2">{labelSelect}</div>
+    ) : null;
   }
   const activePreset = presets.find(
     (preset) =>
