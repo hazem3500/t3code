@@ -77,7 +77,10 @@ describe("boardLinks", () => {
       [
         { role: "user", text: "Pick up https://board.example.test/?card=abc." },
         { role: "assistant", text: "See https://board.example.test/oz?card=def and ?card=abc" },
-        { role: "user", text: "also https://board.example.test/?card=abc https://evil.test/?card=x" },
+        {
+          role: "user",
+          text: "also https://board.example.test/?card=abc https://evil.test/?card=x",
+        },
         { role: "assistant", text: "https://board.example.test/?nope=1" },
       ],
       board,

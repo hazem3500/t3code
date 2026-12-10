@@ -30,7 +30,11 @@ import { RelativeTime } from "~/components/RelativeTime";
 import { openSideThread } from "~/lib/sideChatPane";
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
-import { useDescendantSubagentShells, useQuietThreadProjection, useThreadShell } from "~/state/entities";
+import {
+  useDescendantSubagentShells,
+  useQuietThreadProjection,
+  useThreadShell,
+} from "~/state/entities";
 import { useLinkedThreadPullRequestSummary } from "~/state/pullRequests";
 import { buildThreadRouteParams } from "~/threadRoutes";
 
@@ -152,7 +156,9 @@ function PullRequestRow(props: {
   );
 }
 
-function workerTone(status: OrchestrationV2ThreadShell["status"]): "good" | "bad" | "wait" | "plain" {
+function workerTone(
+  status: OrchestrationV2ThreadShell["status"],
+): "good" | "bad" | "wait" | "plain" {
   if (status === "completed") return "good";
   if (status === "failed" || status === "interrupted" || status === "cancelled") return "bad";
   if (status === "running" || status === "starting" || status === "waiting") return "wait";
@@ -251,16 +257,16 @@ export function ZemOverviewPanel(props: {
         ) : null}
         {latest ? (
           <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
-            <span className="text-foreground/80">
-              {latest.role === "user" ? "You" : "Agent"}:
-            </span>{" "}
+            <span className="text-foreground/80">{latest.role === "user" ? "You" : "Agent"}:</span>{" "}
             {latest.text.trim().split("\n", 1)[0]}
           </p>
         ) : null}
       </Section>
 
       <Section title="Decisions needed" count={decisions.length}>
-        {decisions.length === 0 && ownCards.length === 0 ? <Empty>Nothing waiting on you.</Empty> : null}
+        {decisions.length === 0 && ownCards.length === 0 ? (
+          <Empty>Nothing waiting on you.</Empty>
+        ) : null}
         {decisions.map((decision) => (
           <div key={decision.id} className="flex items-start gap-2 px-1.5 py-1 text-xs">
             {decision.kind === "approval" ? (
@@ -273,7 +279,12 @@ export function ZemOverviewPanel(props: {
           </div>
         ))}
         {ownCards.map((card) => (
-          <button key={card.card} type="button" className={rowClass} onClick={() => openUrl(card.url)}>
+          <button
+            key={card.card}
+            type="button"
+            className={rowClass}
+            onClick={() => openUrl(card.url)}
+          >
             <KanbanSquareIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate">Board card {card.card}</span>
             <span className="inline-flex shrink-0 items-center gap-1 text-2xs text-muted-foreground">
@@ -287,7 +298,11 @@ export function ZemOverviewPanel(props: {
             {mentions.map((card, index) => (
               <span key={card.card}>
                 {index > 0 ? ", " : null}
-                <button type="button" className="underline-offset-2 hover:underline" onClick={() => openUrl(card.url)}>
+                <button
+                  type="button"
+                  className="underline-offset-2 hover:underline"
+                  onClick={() => openUrl(card.url)}
+                >
                   {card.card}
                 </button>
               </span>
@@ -295,7 +310,11 @@ export function ZemOverviewPanel(props: {
           </p>
         ) : null}
         {boardUrl !== "" && cards.length === 0 ? (
-          <button type="button" className={cn(rowClass, "text-muted-foreground")} onClick={() => openUrl(boardUrl)}>
+          <button
+            type="button"
+            className={cn(rowClass, "text-muted-foreground")}
+            onClick={() => openUrl(boardUrl)}
+          >
             <KanbanSquareIcon className="size-3.5 shrink-0" />
             <span className="flex-1">No Board card in this thread</span>
             <span className="inline-flex items-center gap-1 text-2xs">
@@ -320,7 +339,12 @@ export function ZemOverviewPanel(props: {
       <Section title="Workers" count={workers.length}>
         {workers.length === 0 ? <Empty>No workers started from this thread.</Empty> : null}
         {workers.map((worker) => (
-          <button key={worker.id} type="button" className={rowClass} onClick={() => openWorker(worker)}>
+          <button
+            key={worker.id}
+            type="button"
+            className={rowClass}
+            onClick={() => openWorker(worker)}
+          >
             <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate">{worker.title || "Worker"}</span>
             <Pill tone={workerTone(worker.status)}>{worker.status}</Pill>
@@ -335,7 +359,10 @@ export function ZemOverviewPanel(props: {
             <span className="truncate font-mono text-2xs">{shell.branch ?? "No branch"}</span>
           </p>
           {shell.worktreePath ? (
-            <p className="truncate pl-5 font-mono text-2xs text-muted-foreground" title={shell.worktreePath}>
+            <p
+              className="truncate pl-5 font-mono text-2xs text-muted-foreground"
+              title={shell.worktreePath}
+            >
               {shell.worktreePath}
             </p>
           ) : null}
