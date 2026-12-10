@@ -1,4 +1,3 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 /** Oz Lab: the per-thread Overview tab ("+" menu, Mod+Shift+B, the Overview chip). */
 import type { ScopedThreadRef } from "@t3tools/contracts";
 import { LayoutDashboardIcon } from "lucide-react";
