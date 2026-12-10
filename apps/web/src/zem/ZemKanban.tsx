@@ -37,7 +37,13 @@ import {
 } from "./kanban";
 import { useOpenThread, openUrl } from "./ZemThreadChrome";
 import { zemOpenInTab } from "./ZemTitleTabs";
-import { useZemFlag, useZemStore, zemProjectGroup, zemProjectKey, type ZemFilterMode } from "./store";
+import {
+  useZemFlag,
+  useZemStore,
+  zemProjectGroup,
+  zemProjectKey,
+  type ZemFilterMode,
+} from "./store";
 
 export function zemToggleKanban(open?: boolean): void {
   const state = useZemStore.getState();
@@ -122,14 +128,14 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
   const config = { projectGroups, workPatterns };
   const needle = query.trim().toLowerCase();
   const board = zemBuildKanban(threads, now, (thread) => {
-      const key = `${thread.environmentId}:${thread.projectId}`;
-      if (hiddenProjects.includes(key)) return false;
-      const project = projectByKey.get(key);
-      if (filterMode !== "all" && project && zemProjectGroup(project, config) !== filterMode) {
-        return false;
-      }
-      if (!needle) return true;
-      return `${thread.title} ${project?.title ?? ""}`.toLowerCase().includes(needle);
+    const key = `${thread.environmentId}:${thread.projectId}`;
+    if (hiddenProjects.includes(key)) return false;
+    const project = projectByKey.get(key);
+    if (filterMode !== "all" && project && zemProjectGroup(project, config) !== filterMode) {
+      return false;
+    }
+    if (!needle) return true;
+    return `${thread.title} ${project?.title ?? ""}`.toLowerCase().includes(needle);
   });
   const total = ZEM_KANBAN_COLUMNS.reduce((sum, column) => sum + board[column.id].length, 0);
 
@@ -162,7 +168,8 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
               onClick={() => useZemStore.getState().update({ filterMode: mode })}
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs text-muted-foreground",
-                filterMode === mode && "bg-background text-foreground shadow-xs/10 dark:bg-input/72",
+                filterMode === mode &&
+                  "bg-background text-foreground shadow-xs/10 dark:bg-input/72",
               )}
             >
               {dot ? <span aria-hidden className={cn("size-1.5 rounded-full", dot)} /> : null}
@@ -211,9 +218,7 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
               data-zem-kanban-column={column.id}
               className="flex min-w-[250px] flex-1 flex-col rounded-xl border border-border/60 bg-muted/10"
             >
-              <div
-                className="flex h-11 shrink-0 items-center gap-2 border-b border-border/50 px-3"
-              >
+              <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/50 px-3">
                 <ColumnIcon column={column.id} />
                 <h2 className="text-sm font-medium">{column.title}</h2>
                 <span className="rounded-full bg-muted/70 px-1.5 text-xs tabular-nums text-muted-foreground">
@@ -257,9 +262,7 @@ function groupOf(
 function ColumnIcon({ column }: { column: ZemKanbanColumnId }) {
   switch (column) {
     case "working":
-      return (
-        <LoaderCircleIcon className="size-4 text-success motion-safe:animate-spin" />
-      );
+      return <LoaderCircleIcon className="size-4 text-success motion-safe:animate-spin" />;
     case "waiting":
       return <HandIcon className="size-4 text-warning" />;
     case "review":
@@ -374,9 +377,16 @@ function PrChip({ pr }: { pr: ZemKanbanPr }) {
           : pr.state === null
             ? CircleDotIcon
             : PullRequestGlyph.pullRequest;
-  const state = pr.state === null ? "linked" : pr.isDraft && pr.state === "open" ? "draft" : pr.state;
+  const state =
+    pr.state === null ? "linked" : pr.isDraft && pr.state === "open" ? "draft" : pr.state;
   const checks =
-    pr.checks === "passing" ? "✓" : pr.checks === "failing" ? "✗" : pr.checks === "pending" ? "…" : null;
+    pr.checks === "passing"
+      ? "✓"
+      : pr.checks === "failing"
+        ? "✗"
+        : pr.checks === "pending"
+          ? "…"
+          : null;
   return (
     <CardChip
       name="pr"
@@ -444,14 +454,14 @@ function ZemKanbanEntryButton({ open }: { open: boolean }) {
   const now = useMinuteClock();
   const byKey = new Map(projects.map((project) => [zemProjectKey(project), project]));
   const board = zemBuildKanban(threads, now, (thread) => {
-      const key = `${thread.environmentId}:${thread.projectId}`;
-      if (hiddenProjects.includes(key)) return false;
-      const project = byKey.get(key);
-      return (
-        filterMode === "all" ||
-        !project ||
-        zemProjectGroup(project, { projectGroups, workPatterns }) === filterMode
-      );
+    const key = `${thread.environmentId}:${thread.projectId}`;
+    if (hiddenProjects.includes(key)) return false;
+    const project = byKey.get(key);
+    return (
+      filterMode === "all" ||
+      !project ||
+      zemProjectGroup(project, { projectGroups, workPatterns }) === filterMode
+    );
   });
   const counts = { working: board.working.length, waiting: board.waiting.length };
   const shortcut = isMacPlatform(navigator.platform) ? "⌘⌥K" : "Ctrl+Alt+K";

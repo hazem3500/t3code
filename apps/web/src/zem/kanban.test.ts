@@ -180,9 +180,9 @@ describe("zemFindBoardLink", () => {
   });
 
   it("uses the configured Board host", () => {
-    expect(
-      zemFindBoardLink("see https://b.example.com/c/1 and", "https://b.example.com/oz"),
-    ).toBe("https://b.example.com/c/1");
+    expect(zemFindBoardLink("see https://b.example.com/c/1 and", "https://b.example.com/oz")).toBe(
+      "https://b.example.com/c/1",
+    );
     expect(zemFindBoardLink("no link here", "")).toBeNull();
   });
 });
