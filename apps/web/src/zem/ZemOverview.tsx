@@ -19,13 +19,13 @@ import {
   ExternalLinkIcon,
   FileDiffIcon,
   GitBranchIcon,
-  GitPullRequestIcon,
   KanbanSquareIcon,
   MessageCircleQuestionIcon,
   ShieldCheckIcon,
 } from "lucide-react";
 import type { ReactNode } from "react";
 
+import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
 import { RelativeTime } from "~/components/RelativeTime";
 import { openSideThread } from "~/lib/sideChatPane";
 import { cn } from "~/lib/utils";
@@ -83,9 +83,9 @@ function Pill(props: {
     <span
       className={cn(
         "shrink-0 rounded px-1 py-px text-2xs",
-        props.tone === "good" && "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
-        props.tone === "bad" && "bg-red-500/12 text-red-700 dark:text-red-300",
-        props.tone === "wait" && "bg-amber-500/14 text-amber-700 dark:text-amber-300",
+        props.tone === "good" && "bg-success/12 text-success",
+        props.tone === "bad" && "bg-destructive/12 text-destructive",
+        props.tone === "wait" && "bg-warning/14 text-warning",
         props.tone === "plain" && "bg-muted text-muted-foreground",
       )}
     >
@@ -124,7 +124,7 @@ function PullRequestRow(props: {
         })
       }
     >
-      <GitPullRequestIcon className="size-3.5 shrink-0 text-muted-foreground" />
+      <PullRequestGlyph.pullRequest className="size-3.5 shrink-0 text-muted-foreground" />
       <span className="min-w-0 flex-1 truncate">
         <span className="text-muted-foreground tabular-nums">#{link.number}</span>{" "}
         {pr?.title ?? link.repository}
@@ -213,11 +213,11 @@ export function ZemOverviewPanel(props: {
             className={cn(
               "size-2 shrink-0 rounded-full",
               status === "working" || status === "preparing"
-                ? "animate-pulse bg-sky-500"
+                ? "animate-pulse bg-info"
                 : status === "approval" || status === "input" || status === "request"
-                  ? "bg-amber-500"
+                  ? "bg-warning"
                   : status === "failed" || status === "limited"
-                    ? "bg-red-500"
+                    ? "bg-destructive"
                     : "bg-muted-foreground/40",
             )}
           />
@@ -250,7 +250,7 @@ export function ZemOverviewPanel(props: {
           </div>
         ) : null}
         {error && (status === "failed" || status === "limited") ? (
-          <p className="mt-1.5 flex gap-1 text-xs text-red-700 dark:text-red-300">
+          <p className="mt-1.5 flex gap-1 text-xs text-destructive">
             <CircleAlertIcon className="mt-px size-3.5 shrink-0" />
             <span className="line-clamp-2">{error}</span>
           </p>
@@ -270,9 +270,9 @@ export function ZemOverviewPanel(props: {
         {decisions.map((decision) => (
           <div key={decision.id} className="flex items-start gap-2 px-1.5 py-1 text-xs">
             {decision.kind === "approval" ? (
-              <ShieldCheckIcon className="mt-px size-3.5 shrink-0 text-amber-600" />
+              <ShieldCheckIcon className="mt-px size-3.5 shrink-0 text-warning" />
             ) : (
-              <MessageCircleQuestionIcon className="mt-px size-3.5 shrink-0 text-amber-600" />
+              <MessageCircleQuestionIcon className="mt-px size-3.5 shrink-0 text-warning" />
             )}
             <span className="min-w-0 flex-1 line-clamp-2">{decision.text}</span>
             <Pill tone="wait">{decision.kind === "approval" ? "approve" : "answer"} in chat</Pill>
@@ -361,7 +361,6 @@ export function ZemOverviewPanel(props: {
           {shell.worktreePath ? (
             <p
               className="truncate pl-5 font-mono text-2xs text-muted-foreground"
-              title={shell.worktreePath}
             >
               {shell.worktreePath}
             </p>
@@ -379,8 +378,8 @@ export function ZemOverviewPanel(props: {
             </span>
             {changes.files > 0 ? (
               <span className="font-mono text-2xs tabular-nums">
-                <span className="text-emerald-600 dark:text-emerald-400">+{changes.additions}</span>{" "}
-                <span className="text-red-600 dark:text-red-400">−{changes.deletions}</span>
+                <span className="text-success">+{changes.additions}</span>{" "}
+                <span className="text-destructive">−{changes.deletions}</span>
               </span>
             ) : null}
           </button>
