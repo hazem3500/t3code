@@ -17,6 +17,8 @@ export const ZEM_FLAGS = [
   "costHints",
   "sidebarFilter",
   "threadTabs",
+  "jumpPalette",
+  "threadLabels",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -49,6 +51,10 @@ export interface ZemConfig {
   readonly heavyTokens: number;
   /** Open thread tabs as `environmentId:threadId`. */
   readonly tabs: readonly string[];
+  /** Free-form labels per thread key (`environmentId:threadId`). */
+  readonly threadLabels: Readonly<Record<string, readonly string[]>>;
+  /** Sidebar shows only threads with this label; null shows all. */
+  readonly labelFilter: string | null;
 }
 
 export interface ZemState extends ZemConfig {
@@ -75,6 +81,8 @@ export const ZEM_DEFAULTS: ZemConfig = {
   priceOutputPerM: null,
   heavyTokens: 5_000_000,
   tabs: [],
+  threadLabels: {},
+  labelFilter: null,
 };
 
 const ALL_OFF = Object.fromEntries(ZEM_FLAGS.map((flag) => [flag, false])) as Record<
@@ -171,6 +179,10 @@ export function zemProjectVisible(
   if (config.hiddenProjects.includes(zemProjectKey(project))) return false;
   if (config.filterMode === "all") return true;
   return zemProjectGroup(project, config) === config.filterMode;
+}
+
+export function zemAllLabels(labels: Readonly<Record<string, readonly string[]>>): string[] {
+  return [...new Set(Object.values(labels).flat())].sort((a, b) => a.localeCompare(b));
 }
 
 // ── Workday guard ─────────────────────────────────────────────────────────────
