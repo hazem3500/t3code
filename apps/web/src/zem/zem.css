@@ -13,3 +13,46 @@
   box-shadow: inset 3px 0 0 var(--zem-personal);
   border-radius: 6px;
 }
+
+/* Spaces: one accent per space, and a soft tint down the sidebar. Accent and tint only, so the
+   upstream theme stays as it is. */
+:root {
+  --zem-color-purple: oklch(0.53 0.22 303);
+  --zem-color-teal: oklch(0.55 0.08 195);
+  --zem-color-blue: oklch(0.54 0.17 255);
+  --zem-color-amber: oklch(0.62 0.14 65);
+  --zem-color-rose: oklch(0.57 0.18 10);
+  --zem-color-green: oklch(0.56 0.12 150);
+}
+
+:root.dark {
+  --zem-color-purple: oklch(0.72 0.17 303);
+  --zem-color-teal: oklch(0.74 0.08 192);
+  --zem-color-blue: oklch(0.72 0.13 255);
+  --zem-color-amber: oklch(0.8 0.13 75);
+  --zem-color-rose: oklch(0.74 0.14 12);
+  --zem-color-green: oklch(0.76 0.12 150);
+}
+
+html[data-zem-space-color="purple"] { --zem-space-accent: var(--zem-color-purple); }
+html[data-zem-space-color="teal"] { --zem-space-accent: var(--zem-color-teal); }
+html[data-zem-space-color="blue"] { --zem-space-accent: var(--zem-color-blue); }
+html[data-zem-space-color="amber"] { --zem-space-accent: var(--zem-color-amber); }
+html[data-zem-space-color="rose"] { --zem-space-accent: var(--zem-color-rose); }
+html[data-zem-space-color="green"] { --zem-space-accent: var(--zem-color-green); }
+
+/* Doubled attribute so the accent wins over a picked app theme. */
+html[data-zem-space-color][data-zem-space-color] {
+  --primary: var(--zem-space-accent);
+  --ring: var(--zem-space-accent);
+}
+
+html[data-zem-space-color] [data-sidebar="sidebar"] {
+  background-image: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--zem-space-accent) 16%, transparent) 0%,
+    color-mix(in oklab, var(--zem-space-accent) 6%, transparent) 40%,
+    color-mix(in oklab, var(--zem-space-accent) 3%, transparent) 100%
+  );
+  transition: background-image 200ms ease-out;
+}

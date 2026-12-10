@@ -317,7 +317,9 @@ export function ZemTitleTabs(props: {
   fallback: ReactNode;
 }) {
   const enabled = useZemFlag("threadTabs");
-  if (!enabled || props.currentRef === null) return props.fallback;
+  // Spaces replace the tab strip: pins and the space badge do its job.
+  const spacesOn = useZemFlag("spaces");
+  if (!enabled || spacesOn || props.currentRef === null) return props.fallback;
   return <ZemTitleTabStrip {...props} currentRef={props.currentRef} />;
 }
 
