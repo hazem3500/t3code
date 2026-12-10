@@ -89,4 +89,10 @@ export const ZEM_SEARCH_ITEMS = [
     to: LABS,
     searchTerms: ["oz lab board url prices work hours"],
   },
+  {
+    id: "zem-kanban",
+    title: "Kanban",
+    to: LABS,
+    searchTerms: ["oz lab beta kanban board columns threads working review done"],
+  },
 ] as const satisfies ReadonlyArray<SettingsSearchItem>;
