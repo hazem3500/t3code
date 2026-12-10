@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 /**
  * Oz Lab: pure helpers behind the per-thread Overview tab. They read only what T3 already holds
  * for the thread (its shell and projection); nothing here talks to the Board.
