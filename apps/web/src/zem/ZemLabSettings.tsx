@@ -1,0 +1,378 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Zem lab is a personal, English-only fork layer */
+import { useState, type ReactNode } from "react";
+
+import { SettingsRow, SettingsSection } from "../components/settings/settingsLayout";
+import { Switch } from "../components/ui/switch";
+import { useProjects } from "../state/entities";
+import {
+  ZEM_DEFAULTS,
+  useZemStore,
+  zemProjectGroup,
+  zemProjectKey,
+  type ZemFlag,
+  type ZemGroup,
+} from "./store";
+
+const FLAG_COPY: ReadonlyArray<{ flag: ZemFlag; title: string; description: string }> = [
+  {
+    flag: "projectTint",
+    title: "Work / personal tint",
+    description:
+      "Colour stripe on sidebar threads (blue for Work, green for Personal) and a Work chip in the thread strip. Work is decided by the projects below.",
+  },
+  {
+    flag: "sidebarFilter",
+    title: "Sidebar filter",
+    description:
+      "All / Work / Personal switch above the thread list, per-project hide, and saved presets.",
+  },
+  {
+    flag: "workdayGuard",
+    title: "Day-off guard",
+    description: "On your days off, Work threads show a banner and ask before a message is sent.",
+  },
+  {
+    flag: "boardPanel",
+    title: "Board panel",
+    description:
+      "A Board drawer on the right. Toggle with Mod+Shift+B or the Board chip on a thread.",
+  },
+  {
+    flag: "originChip",
+    title: "Thread origin",
+    description:
+      "Shows who started a thread (a bot, another thread, an agent over MCP) and links its Board card when the first message has one.",
+  },
+  {
+    flag: "pingButtons",
+    title: "Ping and Board buttons",
+    description:
+      "One click adds a line to your next message asking the agent to ping you on Discord when done, or to use the Board for decisions.",
+  },
+  {
+    flag: "imagePreviews",
+    title: "Image link previews",
+    description:
+      "Image links in messages (screenshots, mockups, GitHub attachments) show a thumbnail. PR links already get upstream's preview card.",
+  },
+  {
+    flag: "costHints",
+    title: "Token and cost hints",
+    description:
+      "Token totals for the thread from the turns that report usage, with a $ estimate when prices are set below.",
+  },
+  {
+    flag: "threadTabs",
+    title: "Thread tabs",
+    description:
+      "Tab bar above the chat. Ctrl/Cmd+click a sidebar thread to open it in a tab. Mod+Alt+←/→ or 1–9 switches, Mod+Alt+W closes, drag to reorder.",
+  },
+];
+
+function FlagRows() {
+  const flags = useZemStore((state) => state.flags);
+  const setFlag = useZemStore((state) => state.setFlag);
+  return (
+    <>
+      {FLAG_COPY.map(({ flag, title, description }) => (
+        <SettingsRow
+          key={flag}
+          id={`zem-${flag}`}
+          data-zem-flag={flag}
+          title={title}
+          description={description}
+          devicePreference
+          control={
+            <Switch
+              checked={flags[flag]}
+              onCheckedChange={(checked) => setFlag(flag, Boolean(checked))}
+              aria-label={title}
+            />
+          }
+        />
+      ))}
+    </>
+  );
+}
+
+function Field(props: { label: string; children: ReactNode; hint?: string }) {
+  return (
+    <label className="flex flex-col gap-1 text-xs">
+      <span className="font-medium text-foreground">{props.label}</span>
+      {props.children}
+      {props.hint ? <span className="text-muted-foreground">{props.hint}</span> : null}
+    </label>
+  );
+}
+
+const inputClass =
+  "h-8 rounded-md border border-border bg-transparent px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
+function ProjectsRow() {
+  const projects = useProjects().filter((project) => !project.archivedAt);
+  const state = useZemStore();
+  const [presetName, setPresetName] = useState("");
+  return (
+    <SettingsRow
+      id="zem-projects"
+      title="Projects: Work, Personal, hidden"
+      devicePreference
+      description="Used by the tint, the sidebar filter and the day-off guard. Auto uses the patterns."
+    >
+      <div className="mt-3 flex flex-col gap-3">
+        <Field
+          label="Work patterns"
+          hint="Comma or newline separated. A project whose folder, repo or title contains one counts as Work."
+        >
+          <textarea
+            aria-label="Work patterns"
+            className={`${inputClass} h-16 py-1`}
+            placeholder="for example: ~/work/company, my-org/"
+            value={state.workPatterns}
+            onChange={(event) => state.update({ workPatterns: event.target.value })}
+          />
+        </Field>
+        <div className="overflow-hidden rounded-md border border-border">
+          <table className="w-full text-xs">
+            <thead className="bg-muted/50 text-muted-foreground">
+              <tr>
+                <th className="px-2 py-1 text-start font-medium">Project</th>
+                <th className="px-2 py-1 text-start font-medium">Group</th>
+                <th className="px-2 py-1 text-center font-medium">Show</th>
+              </tr>
+            </thead>
+            <tbody>
+              {projects.map((project) => {
+                const key = zemProjectKey(project);
+                const explicit = state.projectGroups[key];
+                const resolved = zemProjectGroup(project, state);
+                const hidden = state.hiddenProjects.includes(key);
+                return (
+                  <tr
+                    key={key}
+                    data-zem-project={project.title}
+                    className="border-t border-border/60"
+                  >
+                    <td className="max-w-0 truncate px-2 py-1">{project.title}</td>
+                    <td className="px-2 py-1">
+                      <select
+                        aria-label={`Group for ${project.title}`}
+                        className="h-6 rounded border border-border bg-transparent px-1"
+                        value={explicit ?? "auto"}
+                        onChange={(event) => {
+                          const value = event.target.value;
+                          const next = { ...state.projectGroups };
+                          if (value === "auto") delete next[key];
+                          else next[key] = value as ZemGroup;
+                          state.update({ projectGroups: next });
+                        }}
+                      >
+                        <option value="auto">
+                          Auto ({resolved === "work" ? "Work" : "Personal"})
+                        </option>
+                        <option value="work">Work</option>
+                        <option value="personal">Personal</option>
+                      </select>
+                    </td>
+                    <td className="px-2 py-1 text-center">
+                      <input
+                        type="checkbox"
+                        aria-label={`Show ${project.title}`}
+                        checked={!hidden}
+                        onChange={(event) =>
+                          state.update({
+                            hiddenProjects: event.target.checked
+                              ? state.hiddenProjects.filter((item) => item !== key)
+                              : [...state.hiddenProjects, key],
+                          })
+                        }
+                      />
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="flex flex-wrap items-end gap-2">
+          <Field label="Save the current filter as a preset">
+            <input
+              className={inputClass}
+              placeholder="Preset name"
+              value={presetName}
+              onChange={(event) => setPresetName(event.target.value)}
+            />
+          </Field>
+          <button
+            type="button"
+            className="h-8 rounded-md border border-border px-3 text-sm hover:bg-accent disabled:opacity-50"
+            disabled={presetName.trim().length === 0}
+            onClick={() => {
+              const name = presetName.trim();
+              state.update({
+                presets: [
+                  ...state.presets.filter((preset) => preset.name !== name),
+                  { name, mode: state.filterMode, hidden: [...state.hiddenProjects] },
+                ],
+              });
+              setPresetName("");
+            }}
+          >
+            Save preset
+          </button>
+          {state.presets.map((preset) => (
+            <span
+              key={preset.name}
+              className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-2 text-xs"
+            >
+              {preset.name}
+              <button
+                type="button"
+                aria-label={`Delete preset ${preset.name}`}
+                className="opacity-60 hover:opacity-100"
+                onClick={() =>
+                  state.update({
+                    presets: state.presets.filter((item) => item.name !== preset.name),
+                  })
+                }
+              >
+                ×
+              </button>
+            </span>
+          ))}
+        </div>
+      </div>
+    </SettingsRow>
+  );
+}
+
+const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function MoreRow() {
+  const state = useZemStore();
+  const parsePrice = (value: string) => (value.trim() === "" ? null : Number(value));
+  return (
+    <SettingsRow
+      id="zem-more"
+      title="Zem lab options"
+      devicePreference
+      description="Saved on this device."
+    >
+      <div className="mt-3 grid gap-3 sm:grid-cols-2">
+        <Field label="Days off (day-off guard)">
+          <div className="flex flex-wrap gap-1">
+            {DAY_NAMES.map((name, day) => {
+              const on = state.guardDays.includes(day);
+              return (
+                <button
+                  key={name}
+                  type="button"
+                  aria-pressed={on}
+                  className={`h-7 rounded-md border px-2 text-xs ${on ? "border-warning/60 bg-warning/10" : "border-border"}`}
+                  onClick={() =>
+                    state.update({
+                      guardDays: on
+                        ? state.guardDays.filter((item) => item !== day)
+                        : [...state.guardDays, day].sort(),
+                    })
+                  }
+                >
+                  {name}
+                </button>
+              );
+            })}
+          </div>
+        </Field>
+        <Field label="Time zone for days off">
+          <input
+            className={inputClass}
+            value={state.guardTimeZone}
+            onChange={(event) => state.update({ guardTimeZone: event.target.value })}
+          />
+        </Field>
+        <Field
+          label="Board URL"
+          hint="The page the Board drawer opens. Its links are also used by the origin chip."
+        >
+          <input
+            className={inputClass}
+            placeholder="https://"
+            value={state.boardUrl}
+            onChange={(event) => state.update({ boardUrl: event.target.value })}
+          />
+        </Field>
+        <Field label="Heavy thread warning (tokens)">
+          <input
+            className={inputClass}
+            type="number"
+            min={0}
+            value={state.heavyTokens}
+            onChange={(event) => state.update({ heavyTokens: Number(event.target.value) || 0 })}
+          />
+        </Field>
+        <Field label="Input price, $ per 1M tokens" hint="Leave empty for tokens only.">
+          <input
+            className={inputClass}
+            type="number"
+            min={0}
+            step="0.01"
+            value={state.priceInputPerM ?? ""}
+            onChange={(event) => state.update({ priceInputPerM: parsePrice(event.target.value) })}
+          />
+        </Field>
+        <Field label="Output price, $ per 1M tokens">
+          <input
+            className={inputClass}
+            type="number"
+            min={0}
+            step="0.01"
+            value={state.priceOutputPerM ?? ""}
+            onChange={(event) => state.update({ priceOutputPerM: parsePrice(event.target.value) })}
+          />
+        </Field>
+        <Field label="Ping me text">
+          <textarea
+            className={`${inputClass} h-16 py-1`}
+            value={state.pingText}
+            onChange={(event) => state.update({ pingText: event.target.value })}
+          />
+        </Field>
+        <Field label="Ask via Board text">
+          <textarea
+            className={`${inputClass} h-16 py-1`}
+            value={state.boardText}
+            onChange={(event) => state.update({ boardText: event.target.value })}
+          />
+        </Field>
+      </div>
+      <button
+        type="button"
+        className="mt-3 h-8 rounded-md border border-border px-3 text-sm hover:bg-accent"
+        onClick={() => {
+          const { tabs, projectGroups, hiddenProjects, presets, workPatterns } =
+            useZemStore.getState();
+          state.update({
+            ...ZEM_DEFAULTS,
+            tabs,
+            projectGroups,
+            hiddenProjects,
+            presets,
+            workPatterns,
+          });
+        }}
+      >
+        Reset options (keeps projects, presets and tabs)
+      </button>
+    </SettingsRow>
+  );
+}
+
+export function ZemLabSettings() {
+  return (
+    <SettingsSection id="zem-lab" title="Zem lab" data-zem="lab-settings">
+      <FlagRows />
+      <ProjectsRow />
+      <MoreRow />
+    </SettingsSection>
+  );
+}

@@ -29,6 +29,7 @@ import { firstManagedDenial, usePrimaryManagedPolicy } from "~/state/managedPoli
 import { hasDesktopNotifications, hasNotificationSound } from "~/threadNotifications";
 import { threadPopoutsSupported } from "~/threadPopoutStore";
 import { useNotificationMode } from "./useNotificationMode";
+import { ZemLabSettings } from "~/zem/ZemLabSettings";
 
 export function LabsSettingsPanel() {
   const subsection = useSettingsSubsection();
@@ -46,6 +47,7 @@ export function LabsSettingsPanel() {
         <DeleteOldToolCallsRow />
       </SettingsSection>
       <HiddenSettingsSection />
+      <ZemLabSettings />
     </SettingsPageContainer>
   );
 }
