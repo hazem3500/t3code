@@ -1,4 +1,4 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Zem lab is a personal, English-only fork layer */
+/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 import { useState, type ReactNode } from "react";
 
 import { SettingsRow, SettingsSection } from "../components/settings/settingsLayout";
@@ -266,7 +266,7 @@ function MoreRow() {
   return (
     <SettingsRow
       id="zem-more"
-      title="Zem lab options"
+      title="Oz Lab options"
       devicePreference
       description="Saved on this device."
     >
@@ -382,7 +382,7 @@ function MoreRow() {
 
 export function ZemLabSettings() {
   return (
-    <SettingsSection id="zem-lab" title="Zem lab" data-zem="lab-settings">
+    <SettingsSection id="zem-lab" title="Oz Lab" data-zem="lab-settings">
       <FlagRows />
       <ProjectsRow />
       <MoreRow />

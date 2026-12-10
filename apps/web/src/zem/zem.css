@@ -1,4 +1,4 @@
-/* Zem lab styles. Only active when a flag puts its data attribute on the page. */
+/* Oz Lab styles. Only active when a flag puts its data attribute on the page. */
 :root {
   --zem-work: oklch(0.68 0.14 235);
   --zem-personal: oklch(0.72 0.13 160);
