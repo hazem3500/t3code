@@ -7,7 +7,7 @@ export const ZEM_SPACE_ICONS = [
   "leaf",
   "home",
   "code",
-  "sparkles",
+  "star",
   "flask",
   "book",
 ] as const;
