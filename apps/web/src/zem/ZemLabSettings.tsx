@@ -67,6 +67,18 @@ const FLAG_COPY: ReadonlyArray<{ flag: ZemFlag; title: string; description: stri
     description:
       "Tab bar above the chat. Ctrl/Cmd+click a sidebar thread to open it in a tab. Mod+Alt+←/→ or 1–9 switches, Mod+Alt+W closes, drag to reorder.",
   },
+  {
+    flag: "jumpPalette",
+    title: "Jump palette",
+    description:
+      "Mod+Alt+J opens a quick switcher: recent threads first, type to match titles, projects, branches or labels, Enter to open. Idea from Orca's jump palette.",
+  },
+  {
+    flag: "threadLabels",
+    title: "Thread labels",
+    description:
+      "Add your own labels to a thread from the thread strip, then show one label at a time in the sidebar. Idea from Amp's thread labels.",
+  },
 ];
 
 function FlagRows() {
@@ -349,7 +361,7 @@ function MoreRow() {
         type="button"
         className="mt-3 h-8 rounded-md border border-border px-3 text-sm hover:bg-accent"
         onClick={() => {
-          const { tabs, projectGroups, hiddenProjects, presets, workPatterns } =
+          const { tabs, projectGroups, hiddenProjects, presets, workPatterns, threadLabels } =
             useZemStore.getState();
           state.update({
             ...ZEM_DEFAULTS,
@@ -358,10 +370,11 @@ function MoreRow() {
             hiddenProjects,
             presets,
             workPatterns,
+            threadLabels,
           });
         }}
       >
-        Reset options (keeps projects, presets and tabs)
+        Reset options (keeps projects, presets, tabs and labels)
       </button>
     </SettingsRow>
   );
