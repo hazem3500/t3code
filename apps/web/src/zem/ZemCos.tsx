@@ -1,0 +1,351 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
+/**
+ * Oz Lab: "Ask Chief of Staff", a right-panel tab that chats with the OpenMausBot Chief of Staff
+ * about the thread on screen. It goes through the bridge zem-web serves at /zem/omb, which keeps
+ * the pairing token; one OpenMausBot conversation per T3 thread.
+ */
+import type { ScopedThreadRef } from "@t3tools/contracts";
+import { ExternalLinkIcon, LoaderCircleIcon, MessagesSquareIcon, SendIcon } from "lucide-react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
+
+import { cn } from "../lib/utils";
+import { useRightPanelStore } from "../rightPanelStore";
+import { useThreadProjection, useThreadShell } from "../state/entities";
+import { useEnvironmentHttpBaseUrl } from "../state/environments";
+import {
+  type ZemFleetBot,
+  type ZemOmbChat,
+  type ZemOmbHealth,
+  zemBuildThreadContext,
+  zemComposeQuestion,
+  zemOmb,
+  zemOmbCandidates,
+  zemOmbFind,
+  zemStripContext,
+} from "./omb";
+import { useZemFlag, useZemStore } from "./store";
+import { openUrl } from "./ZemThreadChrome";
+
+export const ZEM_COS_LABEL = "Chief of Staff";
+export const ZEM_COS_DESCRIPTION = "Ask your OpenMausBot Chief of Staff about this thread.";
+export const ZemCosIcon = MessagesSquareIcon;
+
+/** The "+" menu action; undefined while the Chief of Staff flag is off. */
+export function useZemCosOpener(ref: ScopedThreadRef | null): (() => void) | undefined {
+  const enabled = useZemFlag("chiefOfStaff");
+  if (!enabled || !ref) return undefined;
+  return () => useRightPanelStore.getState().open(ref, "zem-cos");
+}
+
+// ── Finding the bridge ────────────────────────────────────────────────────────
+
+export interface ZemOmbBridgeState {
+  readonly status: "looking" | "missing" | "ready";
+  readonly base: string | null;
+  readonly health: ZemOmbHealth | null;
+  readonly refresh: () => void;
+}
+
+const found = new Map<string, Promise<{ base: string; health: ZemOmbHealth } | null>>();
+
+function pageOrigin(): string | null {
+  return typeof window === "undefined" ? null : window.location.origin;
+}
+
+/** Finds the Oz Lab server with the OpenMausBot bridge: the saved address, or one nearby. */
+export function useZemOmbBridge(
+  environmentUrls: readonly (string | null | undefined)[],
+): ZemOmbBridgeState {
+  const saved = useZemStore((state) => state.ombBridgeUrl);
+  const candidates = zemOmbCandidates({ saved, pageOrigin: pageOrigin(), environmentUrls });
+  const key = candidates.join(" ");
+  const [nonce, setNonce] = useState(0);
+  const [result, setResult] = useState<{
+    key: string;
+    value: { base: string; health: ZemOmbHealth } | null;
+  } | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- probes the bridge over the network when the candidates change
+  useEffect(() => {
+    let cancelled = false;
+    if (nonce > 0) found.delete(key);
+    let probe = found.get(key);
+    if (!probe) {
+      probe = zemOmbFind(key === "" ? [] : key.split(" "));
+      found.set(key, probe);
+    }
+    void probe.then((value) => {
+      if (value === null) found.delete(key);
+      if (!cancelled) setResult({ key, value });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [key, nonce]);
+  const refresh = () => setNonce((value) => value + 1);
+  if (!result || result.key !== key)
+    return { status: "looking", base: null, health: null, refresh };
+  if (!result.value) return { status: "missing", base: null, health: null, refresh };
+  return { status: "ready", base: result.value.base, health: result.value.health, refresh };
+}
+
+// ── Fleet strip ───────────────────────────────────────────────────────────────
+
+const STATE_DOT: Record<ZemFleetBot["state"], string> = {
+  working: "bg-info animate-pulse",
+  waiting: "bg-warning",
+  stuck: "bg-destructive",
+  done: "bg-success",
+  idle: "bg-muted-foreground/30",
+};
+
+export function ZemFleetStrip({ bots }: { bots: readonly ZemFleetBot[] }) {
+  const busy = bots.filter((bot) => bot.state !== "idle");
+  if (busy.length === 0) {
+    return <span className="text-2xs text-muted-foreground">Fleet is quiet</span>;
+  }
+  return (
+    <div data-zem="fleet-strip" className="flex min-w-0 flex-wrap items-center gap-1">
+      {busy.map((bot) => (
+        <span
+          key={bot.id}
+          aria-label={`${bot.name}: ${bot.state}`}
+          className="inline-flex items-center gap-1 rounded-full border border-border px-1.5 py-px text-2xs"
+        >
+          <span className={cn("size-1.5 rounded-full", STATE_DOT[bot.state])} aria-hidden />
+          <span className="max-w-24 truncate">{bot.name}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+// ── Panel ─────────────────────────────────────────────────────────────────────
+
+interface PendingLine {
+  readonly id: string;
+  readonly text: string;
+}
+
+export function ZemCosPanel(props: {
+  readonly threadRef: ScopedThreadRef;
+  readonly visible: boolean;
+  readonly pullRequest: { readonly number: number; readonly url: string } | null;
+}) {
+  const { threadRef, visible } = props;
+  const threadKey = `${threadRef.environmentId}:${threadRef.threadId}`;
+  const shell = useThreadShell(threadRef);
+  const projection = useThreadProjection(threadRef)?.projection ?? null;
+  const environmentUrl = useEnvironmentHttpBaseUrl(threadRef.environmentId);
+  const bridge = useZemOmbBridge([environmentUrl]);
+  const base = bridge.base;
+
+  const [saved, setChat] = useState<(ZemOmbChat & { key: string }) | null>(null);
+  const chat = saved?.key === threadKey ? saved : null;
+  const [fleet, setFleet] = useState<readonly ZemFleetBot[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [draft, setDraft] = useState("");
+  const [withContext, setWithContext] = useState(true);
+  const [pending, setPending] = useState<PendingLine | null>(null);
+  const [sending, setSending] = useState(false);
+  const listRef = useRef<HTMLDivElement>(null);
+
+  const scrollToEnd = () =>
+    requestAnimationFrame(() => listRef.current?.scrollTo({ top: listRef.current.scrollHeight }));
+
+  const load = async () => {
+    if (!base) return;
+    try {
+      const [nextChat, nextFleet] = await Promise.all([
+        zemOmb.chat(base, threadKey),
+        zemOmb.fleet(base).catch(() => ({ bots: [] as ZemFleetBot[] })),
+      ]);
+      if (nextChat.messages.length !== (chat?.messages.length ?? 0)) scrollToEnd();
+      setChat({ ...nextChat, key: threadKey });
+      setFleet(nextFleet.bots);
+      setError(null);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : String(cause));
+    }
+  };
+  const poll = useEffectEvent(() => void load());
+
+  const working = sending || chat?.working === true;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- polls OpenMausBot while the tab is visible; fast while Chief of Staff is working
+  useEffect(() => {
+    if (!visible || !base || bridge.health?.paired !== true) return;
+    const first = window.setTimeout(poll, 0);
+    const timer = window.setInterval(poll, working ? 2500 : 15000);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(timer);
+    };
+  }, [visible, base, bridge.health?.paired, working]);
+
+  const send = async () => {
+    const question = draft.trim();
+    if (!base || question === "" || sending) return;
+    const context = withContext
+      ? zemBuildThreadContext({
+          title: shell?.title,
+          branch: shell?.branch,
+          pullRequest: props.pullRequest,
+          messages: projection?.messages ?? [],
+        })
+      : null;
+    const sendId = `oz-lab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+    setSending(true);
+    setPending({ id: sendId, text: question });
+    scrollToEnd();
+    setDraft("");
+    try {
+      await zemOmb.send(base, {
+        thread: threadKey,
+        title: shell?.title ?? "Untitled thread",
+        text: zemComposeQuestion(question, context),
+        sendId,
+      });
+      setError(null);
+      await load();
+    } catch (cause) {
+      setDraft(question);
+      setError(cause instanceof Error ? cause.message : String(cause));
+    } finally {
+      setPending(null);
+      setSending(false);
+    }
+  };
+
+  if (bridge.status === "looking") {
+    return <PanelNote>Looking for the Oz Lab server…</PanelNote>;
+  }
+  if (bridge.status === "missing") {
+    return (
+      <PanelNote>
+        Couldn't reach the Oz Lab server with the OpenMausBot bridge. Set its address in Settings →
+        Labs → Oz Lab → Chief of Staff.{" "}
+        <button type="button" className="underline" onClick={bridge.refresh}>
+          Try again
+        </button>
+      </PanelNote>
+    );
+  }
+  if (bridge.health?.paired !== true) {
+    return (
+      <PanelNote>
+        Not paired with OpenMausBot yet. In OpenMausBot open Settings → Devices → Add a phone, copy
+        the pairing code, then paste it in Settings → Labs → Oz Lab → Chief of Staff.
+      </PanelNote>
+    );
+  }
+
+  const messages = chat?.messages ?? [];
+  return (
+    <div data-zem="cos-panel" className="flex h-full min-h-0 flex-col">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-2 text-xs">
+        <div className="min-w-0 flex-1 overflow-hidden">
+          <ZemFleetStrip bots={fleet} />
+        </div>
+        <button
+          type="button"
+          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 hover:bg-accent disabled:opacity-50"
+          disabled={!chat?.openUrl}
+          onClick={() => chat?.openUrl && openUrl(chat.openUrl)}
+        >
+          <ExternalLinkIcon className="size-3" /> Open in OpenMausBot
+        </button>
+      </div>
+      <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 text-sm">
+        {messages.length === 0 && !pending ? (
+          <p className="text-muted-foreground">
+            Ask {chat?.bot?.name ?? "Chief of Staff"} about this thread. The title, branch, PR and
+            the last few messages go along unless you untick the box.
+          </p>
+        ) : null}
+        {messages.map((line) => (
+          <ChatBubble
+            key={line.id}
+            mine={line.role === "user"}
+            text={line.role === "user" ? zemStripContext(line.text) : line.text}
+          />
+        ))}
+        {pending ? <ChatBubble mine text={pending.text} faded /> : null}
+        {working ? (
+          <p className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <LoaderCircleIcon className="size-3 animate-spin" />
+            {chat?.bot?.name ?? "Chief of Staff"} is working…
+          </p>
+        ) : chat?.waiting ? (
+          <p className="text-xs text-muted-foreground">Waiting on teammates…</p>
+        ) : null}
+      </div>
+      {error ? (
+        <p className="shrink-0 border-t border-border px-3 py-1.5 text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <form
+        className="shrink-0 space-y-1.5 border-t border-border p-2"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+      >
+        <textarea
+          value={draft}
+          rows={3}
+          placeholder="Ask Chief of Staff…"
+          aria-label="Question for Chief of Staff"
+          className="w-full resize-none rounded-md border border-border bg-background px-2 py-1.5 text-sm outline-none focus:border-ring"
+          onChange={(event) => setDraft(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void send();
+            }
+          }}
+        />
+        <div className="flex items-center gap-2 text-xs">
+          <label className="inline-flex flex-1 items-center gap-1.5 text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={withContext}
+              onChange={(event) => setWithContext(event.target.checked)}
+            />
+            Attach thread context
+          </label>
+          <button
+            type="submit"
+            disabled={sending || draft.trim() === ""}
+            className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-primary-foreground disabled:opacity-50"
+          >
+            <SendIcon className="size-3" /> Ask
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function PanelNote({ children }: { children: React.ReactNode }) {
+  return (
+    <div data-zem="cos-panel" className="p-4 text-sm text-muted-foreground">
+      {children}
+    </div>
+  );
+}
+
+function ChatBubble(props: { mine: boolean; text: string; faded?: boolean }) {
+  return (
+    <div className={cn("flex", props.mine ? "justify-end" : "justify-start")}>
+      <div
+        className={cn(
+          "max-w-[90%] whitespace-pre-wrap break-words rounded-lg px-2.5 py-1.5",
+          props.mine ? "bg-primary/10" : "bg-muted",
+          props.faded && "opacity-60",
+        )}
+      >
+        {props.text}
+      </div>
+    </div>
+  );
+}
