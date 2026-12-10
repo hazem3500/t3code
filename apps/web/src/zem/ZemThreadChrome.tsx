@@ -14,6 +14,7 @@ import {
   LinkIcon,
   PlusIcon,
   XIcon,
+  TagIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState, type DragEvent } from "react";
 
@@ -40,7 +41,7 @@ import {
 
 type ThreadStatusTone = "running" | "waiting" | "failed" | "idle";
 
-function threadTone(thread: ReturnType<typeof useThreadShell>): ThreadStatusTone {
+export function threadTone(thread: ReturnType<typeof useThreadShell>): ThreadStatusTone {
   if (!thread) return "idle";
   if (thread.hasPendingApprovals || thread.hasPendingUserInput || thread.pendingSubagentRequest)
     return "waiting";
@@ -69,7 +70,7 @@ export function ZemStatusDot({ tone }: { tone: ThreadStatusTone }) {
 
 // ── Tabs ──────────────────────────────────────────────────────────────────────
 
-function useOpenThread() {
+export function useOpenThread() {
   const navigate = useNavigate();
   return (ref: ScopedThreadRef) =>
     void navigate({ to: "/$environmentId/$threadId", params: buildThreadRouteParams(ref) });
@@ -386,6 +387,47 @@ export function openUrl(url: string) {
     .catch(() => window.open(url, "_blank", "noopener"));
 }
 
+function LabelChips({ threadKey }: { threadKey: string }) {
+  const labels = useZemStore((state) => state.threadLabels[threadKey]) ?? [];
+  const setLabels = (next: readonly string[]) => {
+    const all = { ...useZemStore.getState().threadLabels };
+    if (next.length === 0) delete all[threadKey];
+    else all[threadKey] = next;
+    useZemStore.getState().update({ threadLabels: all });
+  };
+  return (
+    <>
+      {labels.map((label) => (
+        <Chip
+          key={label}
+          name="label"
+          title={`Remove the label ${label}`}
+          onClick={() => setLabels(labels.filter((item) => item !== label))}
+        >
+          #{label}
+          <XIcon className="size-3 opacity-60" />
+        </Chip>
+      ))}
+      <Chip
+        name="label-add"
+        title="Add a label to this thread"
+        onClick={() => {
+          const raw = window.prompt("Label for this thread (comma separated for several)");
+          if (!raw) return;
+          const added = raw
+            .split(",")
+            .map((label) => label.trim().replace(/^#/, "").toLowerCase())
+            .filter((label) => label.length > 0 && label.length <= 32);
+          setLabels([...new Set([...labels, ...added])]);
+        }}
+      >
+        <TagIcon className="size-3" />
+        Label
+      </Chip>
+    </>
+  );
+}
+
 export function ZemThreadChrome(props: {
   environmentId: string | null;
   threadId: string | null;
@@ -421,6 +463,9 @@ export function ZemThreadChrome(props: {
     chips.push(
       <OriginChip key="origin" projection={props.projection} environmentId={props.environmentId} />,
     );
+  }
+  if (flags.threadLabels && currentKey) {
+    chips.push(<LabelChips key="labels" threadKey={currentKey} />);
   }
   if (flags.costHints && props.projection) {
     chips.push(<CostChip key="cost" projection={props.projection} />);
