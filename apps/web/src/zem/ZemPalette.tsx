@@ -42,7 +42,9 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
 
-  const projectTitle = new Map(projects.map((project) => [`${project.environmentId}:${project.id}`, project.title]));
+  const projectTitle = new Map(
+    projects.map((project) => [`${project.environmentId}:${project.id}`, project.title]),
+  );
   const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const rows = shells
     .filter((shell) => shell.archivedAt === null)
@@ -51,7 +53,9 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
       const key = scopedThreadKey(ref);
       const project = projectTitle.get(`${shell.environmentId}:${shell.projectId}`) ?? "";
       const threadLabels = labels[key] ?? [];
-      const haystack = [shell.title, project, shell.branch ?? "", ...threadLabels].join("\n").toLowerCase();
+      const haystack = [shell.title, project, shell.branch ?? "", ...threadLabels]
+        .join("\n")
+        .toLowerCase();
       const recency = shell.latestUserMessageAt ?? shell.updatedAt;
       return { shell, ref, key, project, threadLabels, haystack, recency };
     })
@@ -70,7 +74,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   return (
     <div
       data-zem="jump-palette"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-background/40 pt-[12vh]"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-background/40 pt-24"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -79,7 +83,6 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         <div className="flex items-center gap-2 border-b border-border px-3">
           <SearchIcon className="size-4 text-muted-foreground" />
           <input
-            // oxlint-disable-next-line jsx-a11y/no-autofocus -- a palette opened by its shortcut should take typing at once
             autoFocus
             aria-label="Jump to thread"
             placeholder="Jump to a thread: title, project, branch or label"
@@ -123,16 +126,22 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
               <ZemStatusDot tone={threadTone(row.shell)} />
               <span className="min-w-0 flex-1 truncate">{row.shell.title}</span>
               {row.threadLabels.map((label) => (
-                <span key={label} className="rounded-full border border-border px-1.5 text-2xs text-muted-foreground">
+                <span
+                  key={label}
+                  className="rounded-full border border-border px-1.5 text-2xs text-muted-foreground"
+                >
                   {label}
                 </span>
               ))}
-              <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground">{row.project}</span>
+              <span className="max-w-40 shrink-0 truncate text-xs text-muted-foreground">
+                {row.project}
+              </span>
             </li>
           ))}
         </ul>
         <div className="border-t border-border px-3 py-1 text-2xs text-muted-foreground">
-          ↑↓ to move, Enter to open, Esc to close. Empty search shows the {RECENT} most recent threads.
+          ↑↓ to move, Enter to open, Esc to close. Empty search shows the {RECENT} most recent
+          threads.
         </div>
       </div>
     </div>
