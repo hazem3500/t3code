@@ -10,6 +10,7 @@ import { useEnvironmentIdentities, usePrimaryEnvironmentId } from "../state/envi
 import { useDelegatedUnderParent, useProjects, useQuietThreadShells } from "../state/entities";
 import { legacyProjectCwdPreferenceKey, useUiStateStore } from "../uiStateStore";
 import { useClientSettings } from "./useSettings";
+import { useZemProjectFilter } from "../zem/ZemGlobal";
 
 export function useSidebarProjectGroups() {
   const projects = useProjects();
@@ -45,5 +46,12 @@ export function useSidebarProjectGroups() {
     },
     resolve,
   );
-  return sortSidebarV2ProjectGroups(unsortedGroups, threads, sortOrder, delegatedUnderParent);
+  const zemFilter = useZemProjectFilter();
+  const groups =
+    zemFilter === null
+      ? unsortedGroups
+      : unsortedGroups.filter((group) =>
+          group.memberProjectRefs.some((ref) => zemFilter(ref.environmentId, ref.projectId)),
+        );
+  return sortSidebarV2ProjectGroups(groups, threads, sortOrder, delegatedUnderParent);
 }
