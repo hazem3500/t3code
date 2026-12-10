@@ -20,6 +20,7 @@ export const ZEM_FLAGS = [
   "jumpPalette",
   "threadLabels",
   "kanban",
+  "chiefOfStaff",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -58,6 +59,8 @@ export interface ZemConfig {
   readonly labelFilter: string | null;
   /** Board card links seen on threads (`environmentId:threadId` → URL), newest last. */
   readonly boardLinks: Readonly<Record<string, string>>;
+  /** Oz Lab server that holds the OpenMausBot pairing; empty means find it automatically. */
+  readonly ombBridgeUrl: string;
 }
 
 export interface ZemState extends ZemConfig {
@@ -93,6 +96,7 @@ export const ZEM_DEFAULTS: ZemConfig = {
   threadLabels: {},
   labelFilter: null,
   boardLinks: {},
+  ombBridgeUrl: "",
 };
 
 /** Kept small: the newest links win. */
