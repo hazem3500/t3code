@@ -33,9 +33,9 @@ const FLAG_COPY: ReadonlyArray<{ flag: ZemFlag; title: string; description: stri
   },
   {
     flag: "boardPanel",
-    title: "Board panel",
+    title: "Thread overview",
     description:
-      "A Board drawer on the right. Toggle with Mod+Shift+B or the Board chip on a thread.",
+      "An Overview tab on the right: status, decisions, PRs, workers and changes for the thread. Toggle with Mod+Shift+B.",
   },
   {
     flag: "originChip",
@@ -304,7 +304,7 @@ function MoreRow() {
         </Field>
         <Field
           label="Board URL"
-          hint="The page the Board drawer opens. Its links are also used by the origin chip."
+          hint="Card links to this address show in a thread's Overview and open in the Board. Leave empty to hide them."
         >
           <input
             className={inputClass}
