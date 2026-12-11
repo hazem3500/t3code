@@ -44,3 +44,36 @@ describe("migrateZemConfig", () => {
     expect(migrateZemConfig({ workPatterns: "" }, 2).workPatterns).toBe("");
   });
 });
+
+describe("migrateZemConfig to v3 spaces", () => {
+  it("gives the Work space the Work patterns and the guard, and keeps hand-picked groups", () => {
+    const migrated = migrateZemConfig(
+      {
+        workPatterns: "acme",
+        projectGroups: { "e1:p1": "work", "e1:p2": "personal" },
+        spacePins: { work: ["e1:t1"] },
+      },
+      2,
+    );
+    const work = migrated.spaces.find((space) => space.id === "work")!;
+    const personal = migrated.spaces.find((space) => space.id === "personal")!;
+    expect(work).toMatchObject({ match: "acme", guard: true });
+    expect(personal.match).toBe("");
+    expect(migrated.projectSpaces).toEqual({ "e1:p1": "work", "e1:p2": "personal" });
+    expect(migrated.spacePins).toEqual({ work: ["e1:t1"] });
+    expect(migrated.pinsMigrated).toBe(false);
+  });
+
+  it("keeps custom spaces and their own patterns", () => {
+    const migrated = migrateZemConfig(
+      {
+        spaces: [
+          { id: "home", name: "Home", icon: "home", color: "teal", match: "personal" },
+          { id: "lab", name: "Lab", icon: "flask", color: "amber", match: "synth" },
+        ],
+      },
+      2,
+    );
+    expect(migrated.spaces.map((space) => space.match)).toEqual(["", "synth"]);
+  });
+});
