@@ -39,7 +39,7 @@ interface FlagGroup {
 const FLAG_GROUPS: readonly FlagGroup[] = [
   {
     id: "zem-lab",
-    title: "Oz Lab: Threads",
+    title: "Oz Lab",
     flags: [
       {
         flag: "threadTabs",
@@ -88,7 +88,7 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
   },
   {
     id: "zem-lab-sidebar",
-    title: "Oz Lab: Sidebar and spaces",
+    title: "Sidebar and spaces",
     flags: [
       {
         flag: "spaces",
@@ -118,7 +118,7 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
   },
   {
     id: "zem-lab-panels",
-    title: "Oz Lab: Panels",
+    title: "Panels",
     flags: [
       {
         flag: "boardPanel",
@@ -344,12 +344,7 @@ function MoreRow() {
   const state = useZemStore();
   const parsePrice = (value: string) => (value.trim() === "" ? null : Number(value));
   return (
-    <SettingsRow
-      id="zem-more"
-      title="Days off, Board and prices"
-      devicePreference
-      description="Saved on this device."
-    >
+    <SettingsRow id="zem-more" title="Days off, Board and prices" devicePreference>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field label="Days off (day-off guard)">
           <div className="flex flex-wrap gap-1">
@@ -360,7 +355,7 @@ function MoreRow() {
                   key={name}
                   type="button"
                   aria-pressed={on}
-                  className={`h-7 rounded-md border px-2 text-xs ${on ? "border-warning/60 bg-warning/10" : "border-border"}`}
+                  className={`h-7 rounded-md border px-2 text-xs ${on ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground"}`}
                   onClick={() =>
                     state.update({
                       guardDays: on
@@ -598,7 +593,7 @@ export function ZemLabSettings() {
         <FlagRows flags={panels!.flags} />
         <ChiefOfStaffRow />
       </SettingsSection>
-      <SettingsSection id="zem-lab-options" title="Oz Lab: Options">
+      <SettingsSection id="zem-lab-options" title="Options">
         <MoreRow />
       </SettingsSection>
       <ZemSpacesSettings />

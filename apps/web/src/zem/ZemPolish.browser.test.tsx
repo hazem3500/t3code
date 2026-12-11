@@ -91,6 +91,7 @@ const THREADS = [
   thread("garden-planner", 5, "Seed tray layout", {
     pullRequests: [pr(42, "open", { checksState: "passing" })],
   }),
+  thread("garden-planner", 7, "Compost timer", { runtime: running, blockedOnThreadWait: true }),
   thread("garden-planner", 6, "Reading list sync", {
     settledOverride: "settled",
     settledAt: hoursAgo(20),
@@ -157,6 +158,14 @@ it("shoots Kanban, Lab settings, palette and Chief of Staff at phone and desktop
         await frame();
         await page.screenshot({ path: `__screenshots__/polish-kanban-${size}-${theme}.png` });
       }
+      // Personal: its only Working thread waits on another thread, so nothing spins.
+      useZemStore.setState({ activeSpace: "personal", kanbanOpen: true });
+      {
+        await using screen = await render(<ZemKanban />);
+        await expect.element(screen.getByText("Compost timer")).toBeVisible();
+        await frame();
+        await page.screenshot({ path: `__screenshots__/polish-kanban-idle-${size}-${theme}.png` });
+      }
       useZemStore.setState({ activeSpace: "lab", kanbanOpen: true });
       {
         await using screen = await render(<ZemKanban />);
@@ -179,6 +188,8 @@ it("shoots Kanban, Lab settings, palette and Chief of Staff at phone and desktop
           { container },
         );
         await expect.element(screen.getByText(/Oz Lab/).first()).toBeVisible();
+        // Grow the page to the whole list, so nothing below the fold is cut from the shot.
+        await page.viewport(width, Math.ceil(container.getBoundingClientRect().height) + 40);
         await frame();
         await page.screenshot({
           path: `__screenshots__/polish-settings-${size}-${theme}.png`,

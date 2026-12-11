@@ -69,7 +69,7 @@ export function ZemStatusDot({ tone }: { tone: ThreadStatusTone }) {
         tone === "running" && "bg-success motion-safe:animate-pulse",
         tone === "waiting" && "bg-warning",
         tone === "failed" && "bg-destructive",
-        tone === "idle" && "bg-muted-foreground/30",
+        tone === "idle" && "bg-muted-foreground/70",
       )}
     />
   );
