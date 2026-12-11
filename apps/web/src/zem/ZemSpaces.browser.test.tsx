@@ -17,7 +17,7 @@ import { makeThreadFixture } from "../test-fixtures";
 import type { Project } from "../types";
 import type { ZemSpace } from "./spaceTypes";
 import { useZemStore } from "./store";
-import { zemSwitchSpace } from "./ZemSpaces";
+import { ZemSpaceBar, zemSwitchSpace } from "./ZemSpaces";
 import { ZemSpacesSettings } from "./ZemSpacesSettings";
 
 vi.mock("../state/assets", { spy: true });
@@ -209,6 +209,41 @@ it("shoots the real sidebar, All view, editor popover and Spaces settings", asyn
       await settled();
       await page.screenshot({ path: `__screenshots__/real-create-${theme}.png` });
       await userEvent.keyboard("{Escape}");
+    }
+    // The same popover on a phone: the switcher pinned to the bottom, as in the sidebar sheet.
+    {
+      await page.viewport(390, 844);
+      const container = document.createElement("div");
+      container.className = "bg-background text-foreground";
+      container.style.cssText = "width:390px;height:100vh;position:relative";
+      await using screen = await render(
+        <SidebarProvider>
+          <div className="absolute inset-x-0 bottom-0 p-2">
+            <ZemSpaceBar />
+          </div>
+        </SidebarProvider>,
+        { container },
+      );
+      await userEvent.click(screen.getByRole("button", { name: "New space" }));
+      const editor = page.getByRole("form", { name: "New space" });
+      await expect.element(editor).toBeVisible();
+      await settled();
+      await page.screenshot({ path: `__screenshots__/phone-create-empty-${theme}.png` });
+      await userEvent.keyboard("Reading");
+      await expect.element(editor.getByText("Reading", { exact: true })).toBeVisible();
+      await settled();
+      await page.screenshot({ path: `__screenshots__/phone-create-${theme}.png` });
+      // The keyboard up: the app asks for resizes-content, so the viewport shrinks by its height.
+      await page.viewport(390, 508);
+      await vi.waitFor(() => {
+        const form = document.querySelector('[data-zem="space-editor"]');
+        expect(form?.getBoundingClientRect().bottom ?? 999).toBeLessThan(508);
+        expect(document.getAnimations().filter((a) => a.playState === "running")).toHaveLength(0);
+      });
+      await page.screenshot({ path: `__screenshots__/phone-create-keyboard-${theme}.png` });
+      await userEvent.keyboard("{Escape}");
+      await expect.element(editor).not.toBeInTheDocument();
+      await page.viewport(1280, 800);
     }
     {
       const container = document.createElement("div");

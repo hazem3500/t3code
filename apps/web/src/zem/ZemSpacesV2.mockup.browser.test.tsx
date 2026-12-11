@@ -190,6 +190,7 @@ function Mock(props: { space: string; mode: Mode }) {
           <ZemSpaceEditorView
             draft={{ name: "Reading", icon: "📚", color: "rose" }}
             isNew
+            defaultName="Space 4"
             fallbackName={null}
             onChange={() => {}}
             onSave={() => {}}
@@ -204,6 +205,7 @@ function Mock(props: { space: string; mode: Mode }) {
           <ZemSpaceEditorView
             draft={{ name: "Side projects", icon: "rocket", color: "amber" }}
             isNew={false}
+            defaultName="Side projects"
             fallbackName="Work"
             onChange={() => {}}
             onSave={() => {}}

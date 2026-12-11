@@ -362,6 +362,14 @@ export function zemRemoveSpace(id: string) {
   state.update(zemDeleteSpace(state, id));
 }
 
+/** "Space 4": the first number no space is already called. */
+export function zemNextSpaceName(spaces: readonly ZemSpace[]): string {
+  const taken = new Set(spaces.map((space) => space.name.trim().toLowerCase()));
+  let n = spaces.length + 1;
+  while (taken.has(`space ${n}`)) n += 1;
+  return `Space ${n}`;
+}
+
 export function zemNewDraft(spaces: readonly ZemSpace[]): ZemSpaceDraft {
   return { name: "", icon: "star", color: zemNextSpaceColor(spaces) };
 }
@@ -371,12 +379,17 @@ export function ZemSpaceEditorPopover(props: {
   editing: ZemSpaceEditing | null;
   anchor: Element | null;
   side?: "top" | "bottom";
+  align?: "start" | "center" | "end";
   onChange: (editing: ZemSpaceEditing | null) => void;
   onSaved?: (id: string, isNew: boolean) => void;
 }) {
   const spaces = useZemStore((state) => state.spaces);
   const { editing } = props;
   const fallback = editing?.id ? zemDefaultSpace(spaces, editing.id) : null;
+  // A blank name still saves: a new space gets the next free number, an edit keeps its name.
+  const defaultName =
+    (editing?.id ? spaces.find((space) => space.id === editing.id)?.name : undefined) ??
+    zemNextSpaceName(spaces);
   return (
     <Popover
       open={editing !== null}
@@ -387,19 +400,22 @@ export function ZemSpaceEditorPopover(props: {
       <PopoverPopup
         anchor={props.anchor}
         side={props.side ?? "top"}
-        align="start"
+        align={props.align ?? "start"}
         padding="compact"
-        sideOffset={6}
+        sideOffset={8}
+        collisionPadding={16}
       >
         {editing ? (
           <ZemSpaceEditorView
             draft={editing.draft}
             isNew={editing.id === null}
+            defaultName={defaultName}
             fallbackName={fallback?.name ?? null}
             onChange={(draft) => props.onChange({ ...editing, draft })}
             onCancel={() => props.onChange(null)}
             onSave={() => {
-              const id = zemSaveSpace(editing.id, editing.draft);
+              const name = editing.draft.name.trim() || defaultName;
+              const id = zemSaveSpace(editing.id, { ...editing.draft, name });
               props.onChange(null);
               props.onSaved?.(id, editing.id === null);
             }}
@@ -430,7 +446,8 @@ function ZemSpaceBarLive(props: { active: string }) {
   const shells = useQuietThreadShells();
   const spaceOf = useZemSpaceOf();
   const [editing, setEditing] = useState<ZemSpaceEditing | null>(null);
-  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
+  // The popover grows out of what was clicked: the "+" for a new space, the space itself to edit.
+  const [anchor, setAnchor] = useState<{ el: HTMLElement; align: "start" | "end" } | null>(null);
   const waiting: Record<string, number> = {};
   for (const shell of shells) {
     if (shell.archivedAt != null || !isWaitingOnYou(shell)) continue;
@@ -439,17 +456,21 @@ function ZemSpaceBarLive(props: { active: string }) {
   }
   const keys = zemSpaceKeys();
   return (
-    <div ref={setAnchor} className="-mx-2 -mt-1">
+    <div className="-mx-2 -mt-1">
       <ZemSpaceSwitcherView
         spaces={spaces}
         active={props.active}
         waiting={waiting}
         keyLabel={keys.jump}
         onPick={zemSwitchSpace}
-        onAdd={() => setEditing({ id: null, draft: zemNewDraft(spaces) })}
-        onEdit={(id) => {
+        onAdd={(el) => {
+          setAnchor({ el, align: "end" });
+          setEditing({ id: null, draft: zemNewDraft(spaces) });
+        }}
+        onEdit={(id, el) => {
           const space = spaces.find((item) => item.id === id);
           if (space) {
+            setAnchor({ el, align: "start" });
             setEditing({
               id,
               draft: { name: space.name, icon: space.icon, color: space.color },
@@ -459,7 +480,8 @@ function ZemSpaceBarLive(props: { active: string }) {
       />
       <ZemSpaceEditorPopover
         editing={editing}
-        anchor={anchor}
+        anchor={anchor?.el ?? null}
+        align={anchor?.align ?? "start"}
         onChange={setEditing}
         onSaved={(id, isNew) => {
           if (isNew) zemSwitchSpace(id);
