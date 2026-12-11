@@ -17,7 +17,13 @@ import {
   SearchIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type ReactNode,
+} from "react";
 import { createPortal } from "react-dom";
 
 import { ProjectFavicon } from "../components/ProjectFavicon";
@@ -37,6 +43,8 @@ import {
 } from "./kanban";
 import { useOpenThread, openUrl } from "./ZemThreadChrome";
 import { zemOpenInTab } from "./ZemTitleTabs";
+import { useZemSpaceOf, zemSwitchSpace } from "./ZemSpaces";
+import { ZEM_ALL_SPACE, zemResolveSpace } from "./spaces";
 import {
   useZemFlag,
   useZemStore,
@@ -112,11 +120,70 @@ const SPACES: ReadonlyArray<{ mode: ZemFilterMode; label: string; dot: string | 
   { mode: "personal", label: "Personal", dot: "bg-emerald-500" },
 ];
 
+interface KanbanScopeOption {
+  readonly id: string;
+  readonly label: string;
+  readonly dot: string | null;
+  readonly color: string | null;
+}
+
+/**
+ * What the Kanban shows: with Spaces on, the active space (or All), switched together with the
+ * sidebar; otherwise the All / Work / Personal filter. Hidden projects never show.
+ */
+function useKanbanScope() {
+  const spacesOn = useZemFlag("spaces");
+  const spaces = useZemStore((state) => state.spaces);
+  const activeSpace = useZemStore((state) => state.activeSpace);
+  const filterMode = useZemStore((state) => state.filterMode);
+  const hiddenProjects = useZemStore((state) => state.hiddenProjects);
+  const projectGroups = useZemStore((state) => state.projectGroups);
+  const workPatterns = useZemStore((state) => state.workPatterns);
+  const projects = useProjects();
+  const spaceOf = useZemSpaceOf();
+  const byKey = new Map(projects.map((project) => [zemProjectKey(project), project]));
+  if (spacesOn) {
+    const active = zemResolveSpace(spaces, activeSpace);
+    const options: KanbanScopeOption[] = [
+      { id: ZEM_ALL_SPACE, label: "All", dot: null, color: null },
+      ...spaces.map((space) => ({ id: space.id, label: space.name, dot: null, color: space.color })),
+    ];
+    return {
+      options,
+      value: active,
+      pick: zemSwitchSpace,
+      includes: (thread: { environmentId: string; projectId: string; id: string }) =>
+        !hiddenProjects.includes(`${thread.environmentId}:${thread.projectId}`) &&
+        (active === ZEM_ALL_SPACE || spaceOf(thread) === active),
+    };
+  }
+  const options: KanbanScopeOption[] = SPACES.map((item) => ({
+    id: item.mode,
+    label: item.label,
+    dot: item.dot,
+    color: null,
+  }));
+  return {
+    options,
+    value: filterMode as string,
+    pick: (id: string) => useZemStore.getState().update({ filterMode: id as ZemFilterMode }),
+    includes: (thread: { environmentId: string; projectId: string; id: string }) => {
+      const key = `${thread.environmentId}:${thread.projectId}`;
+      if (hiddenProjects.includes(key)) return false;
+      const project = byKey.get(key);
+      return (
+        filterMode === "all" ||
+        !project ||
+        zemProjectGroup(project, { projectGroups, workPatterns }) === filterMode
+      );
+    },
+  };
+}
+
 function ZemKanbanView({ floating }: { floating: boolean }) {
   const threads = useThreadShells();
   const projects = useProjects();
-  const filterMode = useZemStore((state) => state.filterMode);
-  const hiddenProjects = useZemStore((state) => state.hiddenProjects);
+  const scope = useKanbanScope();
   const projectGroups = useZemStore((state) => state.projectGroups);
   const workPatterns = useZemStore((state) => state.workPatterns);
   const boardUrl = useZemStore((state) => state.boardUrl);
@@ -128,12 +195,8 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
   const config = { projectGroups, workPatterns };
   const needle = query.trim().toLowerCase();
   const board = zemBuildKanban(threads, now, (thread) => {
-    const key = `${thread.environmentId}:${thread.projectId}`;
-    if (hiddenProjects.includes(key)) return false;
-    const project = projectByKey.get(key);
-    if (filterMode !== "all" && project && zemProjectGroup(project, config) !== filterMode) {
-      return false;
-    }
+    if (!scope.includes(thread)) return false;
+    const project = projectByKey.get(`${thread.environmentId}:${thread.projectId}`);
     if (!needle) return true;
     return `${thread.title} ${project?.title ?? ""}`.toLowerCase().includes(needle);
   });
@@ -158,21 +221,29 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
           aria-label="Space"
           className="ms-2 flex items-center rounded-lg bg-muted/40 p-0.5"
         >
-          {SPACES.map(({ mode, label, dot }) => (
+          {scope.options.map(({ id, label, dot, color }) => (
             <button
-              key={mode}
+              key={id}
               type="button"
               role="radio"
-              aria-checked={filterMode === mode}
-              data-zem-kanban-space={mode}
-              onClick={() => useZemStore.getState().update({ filterMode: mode })}
+              aria-checked={scope.value === id}
+              data-zem-kanban-space={id}
+              onClick={() => scope.pick(id)}
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs text-muted-foreground",
-                filterMode === mode &&
+                scope.value === id &&
                   "bg-background text-foreground shadow-xs/10 dark:bg-input/72",
               )}
             >
               {dot ? <span aria-hidden className={cn("size-1.5 rounded-full", dot)} /> : null}
+              {color ? (
+                <span
+                  aria-hidden
+                  data-zem="space-dot-tag"
+                  style={{ "--zem-c": `var(--zem-color-${color})` } as CSSProperties}
+                  className="size-1.5 rounded-full"
+                />
+              ) : null}
               {label}
             </button>
           ))}
@@ -446,23 +517,9 @@ export function ZemKanbanEntry() {
 
 function ZemKanbanEntryButton({ open }: { open: boolean }) {
   const threads = useThreadShells();
-  const projects = useProjects();
-  const filterMode = useZemStore((state) => state.filterMode);
-  const hiddenProjects = useZemStore((state) => state.hiddenProjects);
-  const projectGroups = useZemStore((state) => state.projectGroups);
-  const workPatterns = useZemStore((state) => state.workPatterns);
+  const scope = useKanbanScope();
   const now = useMinuteClock();
-  const byKey = new Map(projects.map((project) => [zemProjectKey(project), project]));
-  const board = zemBuildKanban(threads, now, (thread) => {
-    const key = `${thread.environmentId}:${thread.projectId}`;
-    if (hiddenProjects.includes(key)) return false;
-    const project = byKey.get(key);
-    return (
-      filterMode === "all" ||
-      !project ||
-      zemProjectGroup(project, { projectGroups, workPatterns }) === filterMode
-    );
-  });
+  const board = zemBuildKanban(threads, now, scope.includes);
   const counts = { working: board.working.length, waiting: board.waiting.length };
   const shortcut = isMacPlatform(navigator.platform) ? "⌘⌥K" : "Ctrl+Alt+K";
   return (
