@@ -61,6 +61,7 @@ import {
 } from "./kanban";
 import { zemBacklogDedupe, zemBacklogFilter } from "./backlog";
 import { ZemKanbanBacklogColumn, useZemBacklog } from "./ZemKanbanBacklog";
+import { zemKanbanMove } from "./kanbanKeys";
 import { useOpenThread, openUrl } from "./ZemThreadChrome";
 import { zemOpenInTab } from "./ZemTitleTabs";
 import { useZemSpaceOf, zemSwitchSpace } from "./ZemSpaces";
@@ -118,6 +119,44 @@ function useMinuteClock(): Date {
     return () => window.clearInterval(id);
   }, []);
   return now;
+}
+
+const CARD_OPEN = "[data-zem-kanban-open]";
+
+/** Arrow keys walk the cards like a grid; Enter opens the one in focus. */
+function onColumnsKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  const target = event.target as HTMLElement;
+  if (!target.matches(CARD_OPEN)) return;
+  const columns = [
+    ...event.currentTarget.querySelectorAll<HTMLElement>("[data-zem-kanban-column]"),
+  ].map((column) => [...column.querySelectorAll<HTMLElement>(CARD_OPEN)]);
+  const column = columns.findIndex((cards) => cards.includes(target));
+  if (column < 0) return;
+  const next = zemKanbanMove(
+    columns.map((cards) => cards.length),
+    { column, row: columns[column]!.indexOf(target) },
+    event.key,
+  );
+  if (!next) return;
+  event.preventDefault();
+  const card = columns[next.column]![next.row]!;
+  card.focus();
+  card.scrollIntoView({ block: "nearest", inline: "nearest" });
+}
+
+/** On a wide screen the first card that needs you takes focus, so arrows work at once. */
+function focusFirstCard(columns: HTMLElement) {
+  if (!window.matchMedia("(min-width: 640px)").matches) return;
+  for (const id of ["waiting", "working", "review", "done"]) {
+    const card = columns.querySelector<HTMLElement>(
+      `[data-zem-kanban-column="${id}"] ${CARD_OPEN}`,
+    );
+    if (card) {
+      card.focus({ preventScroll: true });
+      return;
+    }
+  }
 }
 
 export function ZemKanban() {
@@ -237,8 +276,10 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
   // On a phone the Backlog sits off to the left: open on Working, one swipe away from it.
   const landed = useRef(false);
   const landOnWorking = (node: HTMLDivElement | null) => {
-    if (!node || landed.current || !backlogOn) return;
+    if (!node || landed.current) return;
     landed.current = true;
+    if (!searchOpen) focusFirstCard(node);
+    if (!backlogOn) return;
     if (!window.matchMedia("(max-width: 639px)").matches) return;
     const working = node.querySelector<HTMLElement>('[data-zem-kanban-column="working"]');
     if (working) {
@@ -391,6 +432,8 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
           ref={landOnWorking}
           className="flex min-h-0 flex-1 snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain p-4 sm:snap-none"
           aria-label="Kanban columns"
+          aria-keyshortcuts="ArrowUp ArrowDown ArrowLeft ArrowRight"
+          onKeyDown={onColumnsKeyDown}
         >
           {backlogOn ? (
             <ZemKanbanBacklogColumn state={backlog} cards={backlogCards} onStarted={close} />
@@ -538,6 +581,7 @@ function KanbanCard(props: {
     >
       <button
         type="button"
+        data-zem-kanban-open=""
         onClick={open}
         aria-label={`Open ${card.thread.title}`}
         className="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
