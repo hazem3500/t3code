@@ -183,6 +183,12 @@ it("shoots the real sidebar, All view, editor popover and Spaces settings", asyn
       );
       await expect.element(screen.getByText("Invoices: CSV export").first()).toBeVisible();
       await expect.element(screen.getByText("Frost dates per region")).not.toBeInTheDocument();
+      // Pinned rows get a hairline divider under them while Spaces is on.
+      await vi.waitFor(() => {
+        const divider = document.querySelector('[data-testid="sidebar-pinned-divider"]');
+        expect(divider?.getBoundingClientRect().height).toBe(13);
+        expect(getComputedStyle(divider!, "::after").height).toBe("1px");
+      });
       await shootSidebar(`__screenshots__/real-sidebar-${theme}.png`);
 
       await userEvent.click(screen.getByRole("tab", { name: /^All/ }));
