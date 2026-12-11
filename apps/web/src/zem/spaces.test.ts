@@ -138,7 +138,7 @@ describe("editing spaces", () => {
 });
 
 it("collects the older per-space pins once each", () => {
-  expect(zemLegacyPinnedThreads({ work: ["env:1", "env:2"], personal: ["env:2", "env:3"] })).toEqual(
-    ["env:1", "env:2", "env:3"],
-  );
+  expect(
+    zemLegacyPinnedThreads({ work: ["env:1", "env:2"], personal: ["env:2", "env:3"] }),
+  ).toEqual(["env:1", "env:2", "env:3"]);
 });

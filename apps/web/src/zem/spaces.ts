@@ -1,10 +1,6 @@
 /**
- * Oz Lab spaces: Arc-style sidebar spaces you make yourself. Pure helpers; the store keeps the
- * list, the active space and the per-project and per-thread assignments.
- *
- * Where a thread lives: its own assignment (dragged onto a space, or "Move to space"), else its
- * project's space. Where a project lives: its own assignment, else the first space whose match
- * rules hit its folder, repo or title, else the default space.
+ * Oz Lab spaces, pure helpers. A thread lives in its own assigned space, else its project's; a
+ * project in its assigned space, else the first space whose rules match, else the default space.
  */
 import type { ZemPins, ZemProjectLike, ZemSpace, ZemSpaceColor } from "./spaceTypes";
 import { ZEM_SPACE_COLORS, parseZemPatterns, zemProjectKey } from "./spaceTypes";
