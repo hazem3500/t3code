@@ -402,4 +402,4 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
   return true;
 }
 
-module.exports = { handle, config, conversationKey, stateOf, projectBot, chatMessages, refuse };
+module.exports = { handle, config, conversationKey, stateOf, projectBot, chatMessages, refuse, reply, corsHeaders };

@@ -139,6 +139,11 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
         ],
       },
       {
+        flag: "kanbanBacklog",
+        title: "Kanban backlog",
+        description: "A Backlog column with Board cards nobody has started, and Start on each.",
+      },
+      {
         flag: "chiefOfStaff",
         title: "Ask Chief of Staff",
         description: "Ask Chief of Staff about the thread from a side tab. Pair it below.",
