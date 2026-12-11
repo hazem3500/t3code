@@ -67,10 +67,10 @@ function Section(props: {
 }) {
   return (
     <section className="border-b border-border px-3 py-2.5 last:border-b-0">
-      <h3 className="mb-1.5 flex items-center gap-1.5 text-2xs font-medium uppercase tracking-wide text-muted-foreground">
+      <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {props.title}
         {props.count !== undefined && props.count > 0 ? (
-          <span className="rounded-full bg-muted px-1.5 text-2xs tabular-nums">{props.count}</span>
+          <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{props.count}</span>
         ) : null}
       </h3>
       {props.children}
@@ -89,7 +89,7 @@ function Pill(props: {
   return (
     <span
       className={cn(
-        "shrink-0 rounded px-1 py-px text-2xs",
+        "shrink-0 rounded px-1 py-px text-xs",
         props.tone === "good" && "bg-success/12 text-success",
         props.tone === "bad" && "bg-destructive/12 text-destructive",
         props.tone === "wait" && "bg-warning/14 text-warning",
@@ -300,7 +300,7 @@ export function ZemOverviewView(props: ZemOverviewModel) {
             className={cn(
               "size-2 shrink-0 rounded-full",
               status === "working" || status === "preparing"
-                ? "animate-pulse bg-info"
+                ? "bg-info motion-safe:animate-pulse"
                 : status === "approval" || status === "input" || status === "request"
                   ? "bg-warning"
                   : status === "failed" || status === "limited"
@@ -322,7 +322,7 @@ export function ZemOverviewView(props: ZemOverviewModel) {
         ) : null}
         {progress ? (
           <div className="mt-1.5">
-            <div className="flex justify-between text-2xs text-muted-foreground">
+            <div className="flex justify-between text-xs text-muted-foreground">
               <span className="truncate">{progress.current ?? "All steps done"}</span>
               <span className="tabular-nums">
                 {progress.done}/{progress.total}
@@ -374,13 +374,13 @@ export function ZemOverviewView(props: ZemOverviewModel) {
           >
             <KanbanSquareIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate">Board card {card.card}</span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-2xs text-muted-foreground">
+            <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
               Open in Board <ExternalLinkIcon className="size-3" />
             </span>
           </button>
         ))}
         {mentions.length > 0 ? (
-          <p className="mt-1 px-1.5 text-2xs text-muted-foreground">
+          <p className="mt-1 px-1.5 text-xs text-muted-foreground">
             Mentions:{" "}
             {mentions.map((card, index) => (
               <span key={card.card}>
@@ -404,7 +404,7 @@ export function ZemOverviewView(props: ZemOverviewModel) {
           >
             <KanbanSquareIcon className="size-3.5 shrink-0" />
             <span className="flex-1">No Board card in this thread</span>
-            <span className="inline-flex items-center gap-1 text-2xs">
+            <span className="inline-flex items-center gap-1 text-xs">
               Open Board <ExternalLinkIcon className="size-3" />
             </span>
           </button>
@@ -436,10 +436,10 @@ export function ZemOverviewView(props: ZemOverviewModel) {
         <div className="space-y-1 text-xs">
           <p className="flex items-center gap-1.5">
             <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate font-mono text-2xs">{props.branch ?? "No branch"}</span>
+            <span className="truncate font-mono text-xs">{props.branch ?? "No branch"}</span>
           </p>
           {props.worktreePath ? (
-            <p className="truncate pl-5 font-mono text-2xs text-muted-foreground">
+            <p className="truncate pl-5 font-mono text-xs text-muted-foreground">
               {props.worktreePath}
             </p>
           ) : null}
@@ -451,7 +451,7 @@ export function ZemOverviewView(props: ZemOverviewModel) {
                 : `${changes.files} file${changes.files === 1 ? "" : "s"} edited`}
             </span>
             {changes.files > 0 ? (
-              <span className="font-mono text-2xs tabular-nums">
+              <span className="font-mono text-xs tabular-nums">
                 <span className="text-success">+{changes.additions}</span>{" "}
                 <span className="text-destructive">−{changes.deletions}</span>
               </span>

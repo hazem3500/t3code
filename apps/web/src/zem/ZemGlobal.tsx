@@ -2,6 +2,13 @@
 import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
 import { cn } from "../lib/utils";
 import { useProjects, useQuietThreadShells } from "../state/entities";
 import { ZemKanban, ZemKanbanEntry } from "./ZemKanban";
@@ -102,7 +109,7 @@ function ZemFilterSegments(props: {
               <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", dot)} />
             ) : null}
             <span className="truncate">{label}</span>
-            <span className="text-2xs text-muted-foreground tabular-nums font-normal">
+            <span className="text-xs text-muted-foreground tabular-nums font-normal">
               {props.counts[mode]}
             </span>
           </button>
@@ -122,6 +129,9 @@ export function ZemSidebarFilterBar() {
   );
 }
 
+/** Select value for "no label" / "no preset"; Base UI needs a non-empty value. */
+const ANY = "__any";
+
 function ZemSidebarFilters() {
   const filterOn = useZemFlag("sidebarFilter");
   const spacesOn = useZemFlag("spaces");
@@ -133,22 +143,34 @@ function ZemSidebarFilters() {
   const allLabels = zemAllLabels(threadLabels);
   const labelSelect =
     labelsOn && (allLabels.length > 0 || labelFilter !== null) ? (
-      <select
-        aria-label="Show threads with label"
-        data-zem="label-filter"
-        className="h-6 min-w-0 max-w-28 rounded-md border border-border bg-transparent px-1 text-xs"
-        value={labelFilter ?? ""}
-        onChange={(event) =>
-          useZemStore.getState().update({ labelFilter: event.target.value || null })
+      <Select
+        modal={false}
+        value={labelFilter ?? ANY}
+        items={[
+          { value: ANY, label: "Any label" },
+          ...allLabels.map((label) => ({ value: label, label: `#${label}` })),
+        ]}
+        onValueChange={(value: string | null) =>
+          useZemStore.getState().update({ labelFilter: !value || value === ANY ? null : value })
         }
       >
-        <option value="">Any label</option>
-        {allLabels.map((label) => (
-          <option key={label} value={label}>
-            #{label}
-          </option>
-        ))}
-      </select>
+        <SelectTrigger
+          size="xs"
+          aria-label="Show threads with label"
+          data-zem="label-filter"
+          className="w-auto min-w-0 max-w-32"
+        >
+          <SelectValue />
+        </SelectTrigger>
+        <SelectPopup alignItemWithTrigger={false}>
+          <SelectItem value={ANY}>Any label</SelectItem>
+          {allLabels.map((label) => (
+            <SelectItem key={label} value={label}>
+              #{label}
+            </SelectItem>
+          ))}
+        </SelectPopup>
+      </Select>
     ) : null;
   const filterMode = useZemStore((state) => state.filterMode);
   const hidden = useZemStore((state) => state.hiddenProjects);
@@ -186,26 +208,33 @@ function ZemSidebarFilters() {
       {extras ? (
         <div className="flex items-center gap-1 px-2">
           {presets.length > 0 ? (
-            <select
-              aria-label="Filter preset"
-              className="h-6 min-w-0 flex-1 rounded-md border border-border bg-transparent px-1 text-xs"
-              value={activePreset?.name ?? ""}
-              onChange={(event) => {
-                const preset = presets.find((item) => item.name === event.target.value);
+            <Select
+              modal={false}
+              value={activePreset?.name ?? ANY}
+              items={[
+                { value: ANY, label: "Preset…" },
+                ...presets.map((preset) => ({ value: preset.name, label: preset.name })),
+              ]}
+              onValueChange={(value: string | null) => {
+                const preset = presets.find((item) => item.name === value);
                 if (preset) update({ filterMode: preset.mode, hiddenProjects: [...preset.hidden] });
               }}
             >
-              <option value="">Preset…</option>
-              {presets.map((preset) => (
-                <option key={preset.name} value={preset.name}>
-                  {preset.name}
-                </option>
-              ))}
-            </select>
+              <SelectTrigger size="xs" aria-label="Filter preset" className="w-auto min-w-0 flex-1">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectPopup alignItemWithTrigger={false}>
+                {presets.map((preset) => (
+                  <SelectItem key={preset.name} value={preset.name}>
+                    {preset.name}
+                  </SelectItem>
+                ))}
+              </SelectPopup>
+            </Select>
           ) : null}
           {labelSelect}
           {hidden.length > 0 ? (
-            <span className="ms-auto text-2xs text-muted-foreground">{hidden.length} hidden</span>
+            <span className="ms-auto text-xs text-muted-foreground">{hidden.length} hidden</span>
           ) : null}
         </div>
       ) : null}
