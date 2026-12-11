@@ -524,13 +524,13 @@ export function ZemLabSettings() {
   const spaces = useZemFlag("spaces");
   return (
     <>
-    <SettingsSection id="zem-lab" title="Oz Lab" data-zem="lab-settings">
-      <FlagRows />
-      {spaces ? null : <ProjectsRow />}
-      <MoreRow />
-      <ChiefOfStaffRow />
-    </SettingsSection>
-    <ZemSpacesSettings />
+      <SettingsSection id="zem-lab" title="Oz Lab" data-zem="lab-settings">
+        <FlagRows />
+        {spaces ? null : <ProjectsRow />}
+        <MoreRow />
+        <ChiefOfStaffRow />
+      </SettingsSection>
+      <ZemSpacesSettings />
     </>
   );
 }
