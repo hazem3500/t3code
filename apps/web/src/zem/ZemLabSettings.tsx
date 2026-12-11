@@ -132,7 +132,8 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
       {
         flag: "kanban",
         title: "Kanban",
-        description: "Your threads in columns by state. Decisions stay on the Board.",
+        description:
+          "Your threads in columns by state. Arrow keys move between cards, Enter opens one.",
         keys: [
           ["⌘", "⌥", "K"],
           ["Ctrl", "Alt", "K"],
