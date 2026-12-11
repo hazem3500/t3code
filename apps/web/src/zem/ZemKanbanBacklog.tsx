@@ -190,19 +190,60 @@ function BacklogCard(props: {
   const where = project?.title ?? card.project ?? card.repo?.split("/").at(-1) ?? "Board";
   const cue = card.priority ? PRIORITY_CUE[card.priority] : undefined;
   const blocked = Boolean(card.blockedBy);
+  const actions = (place: "phone" | "desktop") => (
+    <>
+      {blocked ? null : (
+        <Button
+          size="sm-touch"
+          variant={card.priority === "Now" ? "outline" : "ghost"}
+          data-zem="kanban-backlog-start"
+          disabled={!props.canStart}
+          aria-label={`Start a thread for ${card.title}${project ? ` in ${project.title}` : ""}`}
+          onClick={props.onStart}
+          className={place === "phone" ? "-ms-1" : undefined}
+        >
+          <PlayIcon />
+          Start
+        </Button>
+      )}
+      {card.url ? (
+        <Button
+          size="sm-touch"
+          variant="ghost-muted"
+          aria-label={`Open ${card.repo ?? "the card"}${card.number ? ` #${card.number}` : ""}`}
+          onClick={() => openUrl(card.url ?? "")}
+          className={place === "phone" && blocked ? "-ms-2.5" : undefined}
+        >
+          {card.number ? `#${card.number}` : "Open"}
+          <ExternalLinkIcon />
+        </Button>
+      ) : null}
+    </>
+  );
   return (
     <article
       data-zem-kanban-backlog-card={card.id}
-      className="group relative rounded-lg border border-border/70 bg-card p-2.5 shadow-xs/5 transition-colors hover:border-border"
+      className="group rounded-lg border border-border/70 bg-card p-2.5 shadow-xs/5 transition-colors hover:border-border"
     >
-      <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-xs text-muted-foreground sm:h-7 sm:-mt-1">
         {project ? <ProjectFavicon project={project} className="size-3.5" defer /> : null}
         <span className="min-w-0 truncate">{where}</span>
         {cue === undefined ? null : (
-          <span className={`ms-auto shrink-0 ${cue}`}>{card.priority}</span>
+          <span
+            className={`ms-auto shrink-0 sm:group-focus-within:hidden sm:group-hover:hidden ${cue}`}
+          >
+            {card.priority}
+          </span>
         )}
+        {/* Desktop: the actions take the priority's place on hover, so nothing is covered. */}
+        <div
+          data-zem="kanban-backlog-actions"
+          className="ms-auto hidden shrink-0 items-center gap-1 sm:group-focus-within:flex sm:group-hover:flex"
+        >
+          {actions("desktop")}
+        </div>
       </div>
-      <h3 className="mt-1 line-clamp-2 text-sm leading-snug font-medium text-balance">
+      <h3 className="mt-1 line-clamp-2 text-sm leading-snug font-medium text-balance sm:mt-0">
         {card.title}
       </h3>
       {blocked ? (
@@ -214,35 +255,7 @@ function BacklogCard(props: {
           Blocked by another card
         </p>
       ) : null}
-      <div
-        data-zem="kanban-backlog-actions"
-        className="mt-2 flex items-center gap-2 transition-opacity sm:absolute sm:end-1.5 sm:top-1.5 sm:mt-0 sm:gap-1 sm:rounded-md sm:bg-card sm:opacity-0 sm:shadow-sm sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
-      >
-        {blocked ? null : (
-          <Button
-            size="sm-touch"
-            variant="outline"
-            data-zem="kanban-backlog-start"
-            disabled={!props.canStart}
-            aria-label={`Start a thread for ${card.title}${project ? ` in ${project.title}` : ""}`}
-            onClick={props.onStart}
-          >
-            <PlayIcon />
-            Start
-          </Button>
-        )}
-        {card.url ? (
-          <Button
-            size="sm-touch"
-            variant="ghost-muted"
-            aria-label={`Open ${card.repo ?? "the card"}${card.number ? ` #${card.number}` : ""}`}
-            onClick={() => openUrl(card.url ?? "")}
-          >
-            {card.number ? `#${card.number}` : "Open"}
-            <ExternalLinkIcon />
-          </Button>
-        ) : null}
-      </div>
+      <div className="mt-2 flex items-center gap-2 sm:hidden">{actions("phone")}</div>
     </article>
   );
 }
