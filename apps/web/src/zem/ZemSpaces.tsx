@@ -403,6 +403,7 @@ export function ZemSpaceEditorPopover(props: {
         align={props.align ?? "start"}
         padding="compact"
         sideOffset={8}
+        collisionPadding={16}
       >
         {editing ? (
           <ZemSpaceEditorView
