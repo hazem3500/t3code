@@ -71,15 +71,17 @@ const TITLES: Record<string, string[]> = {
   "pixel-font": ["Pixel font kerning"],
   dotfiles: [],
 };
+const PINNED = new Set(["Invoices: CSV export", "Weekly release notes", "Frost dates per region"]);
 const THREADS = PROJECTS.flatMap((item) =>
-  (TITLES[item.id] ?? []).map((title, index) =>
-    makeThreadFixture({
+  (TITLES[item.id] ?? []).map((title, index) => {
+    const thread = makeThreadFixture({
       environmentId: ENV,
       id: ThreadId.make(`${item.id}-${index}`),
       projectId: item.id as ProjectId,
       title,
-    }),
-  ),
+    });
+    return PINNED.has(title) ? { ...thread, pinnedAt: thread.createdAt } : thread;
+  }),
 );
 
 const SPACES: ZemSpace[] = [
@@ -116,6 +118,26 @@ function seed() {
   });
 }
 
+/** What ZemSpaceEffects does in the app: the active space's colour on <html>. */
+function mirrorSpaceColor() {
+  const paint = () => {
+    const { activeSpace, spaces } = useZemStore.getState();
+    document.documentElement.dataset.zemSpaceColor =
+      spaces.find((space) => space.id === activeSpace)?.color ?? "slate";
+  };
+  paint();
+  const stop = useZemStore.subscribe(paint);
+  return () => {
+    stop();
+    delete document.documentElement.dataset.zemSpaceColor;
+  };
+}
+
+/** The whole page, so the sidebar's footer switcher is in it; cropped to the sidebar afterwards. */
+async function shootSidebar(path: string) {
+  await page.screenshot({ path });
+}
+
 function setTheme(theme: "light" | "dark") {
   document.documentElement.classList.toggle("dark", theme === "dark");
 }
@@ -129,6 +151,7 @@ it("shoots the real sidebar, All view, editor popover and Spaces settings", asyn
   stack.defer(() => document.documentElement.classList.remove("dark"));
   await page.viewport(1280, 800);
   seed();
+  stack.defer(mirrorSpaceColor());
 
   for (const theme of ["light", "dark"] as const) {
     setTheme(theme);
@@ -142,14 +165,13 @@ it("shoots the real sidebar, All view, editor popover and Spaces settings", asyn
         </SidebarProvider>,
         { container },
       );
-      const shell = container.querySelector<HTMLElement>('[data-sidebar="sidebar"]') ?? container;
       await expect.element(screen.getByText("Invoices: CSV export").first()).toBeVisible();
       await expect.element(screen.getByText("Frost dates per region")).not.toBeInTheDocument();
-      await page.screenshot({ path: `__screenshots__/real-sidebar-${theme}.png`, element: shell });
+      await shootSidebar(`__screenshots__/real-sidebar-${theme}.png`);
 
       await userEvent.click(screen.getByRole("tab", { name: /^All/ }));
       await expect.element(screen.getByText("Frost dates per region").first()).toBeVisible();
-      await page.screenshot({ path: `__screenshots__/real-all-${theme}.png`, element: shell });
+      await shootSidebar(`__screenshots__/real-all-${theme}.png`);
 
       await userEvent.click(screen.getByRole("button", { name: "New space" }));
       const editor = page.getByRole("form", { name: "New space" });
