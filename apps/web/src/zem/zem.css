@@ -55,15 +55,38 @@
   --zem-color2-slate: oklch(0.7 0.04 210);
 }
 
-
-html[data-zem-space-color="purple"] { --zem-space-accent: var(--zem-color-purple); --zem-space-accent2: var(--zem-color2-purple); }
-html[data-zem-space-color="teal"] { --zem-space-accent: var(--zem-color-teal); --zem-space-accent2: var(--zem-color2-teal); }
-html[data-zem-space-color="blue"] { --zem-space-accent: var(--zem-color-blue); --zem-space-accent2: var(--zem-color2-blue); }
-html[data-zem-space-color="amber"] { --zem-space-accent: var(--zem-color-amber); --zem-space-accent2: var(--zem-color2-amber); }
-html[data-zem-space-color="rose"] { --zem-space-accent: var(--zem-color-rose); --zem-space-accent2: var(--zem-color2-rose); }
-html[data-zem-space-color="green"] { --zem-space-accent: var(--zem-color-green); --zem-space-accent2: var(--zem-color2-green); }
-html[data-zem-space-color="indigo"] { --zem-space-accent: var(--zem-color-indigo); --zem-space-accent2: var(--zem-color2-indigo); }
-html[data-zem-space-color="slate"] { --zem-space-accent: var(--zem-color-slate); --zem-space-accent2: var(--zem-color2-slate); }
+html[data-zem-space-color="purple"] {
+  --zem-space-accent: var(--zem-color-purple);
+  --zem-space-accent2: var(--zem-color2-purple);
+}
+html[data-zem-space-color="teal"] {
+  --zem-space-accent: var(--zem-color-teal);
+  --zem-space-accent2: var(--zem-color2-teal);
+}
+html[data-zem-space-color="blue"] {
+  --zem-space-accent: var(--zem-color-blue);
+  --zem-space-accent2: var(--zem-color2-blue);
+}
+html[data-zem-space-color="amber"] {
+  --zem-space-accent: var(--zem-color-amber);
+  --zem-space-accent2: var(--zem-color2-amber);
+}
+html[data-zem-space-color="rose"] {
+  --zem-space-accent: var(--zem-color-rose);
+  --zem-space-accent2: var(--zem-color2-rose);
+}
+html[data-zem-space-color="green"] {
+  --zem-space-accent: var(--zem-color-green);
+  --zem-space-accent2: var(--zem-color2-green);
+}
+html[data-zem-space-color="indigo"] {
+  --zem-space-accent: var(--zem-color-indigo);
+  --zem-space-accent2: var(--zem-color2-indigo);
+}
+html[data-zem-space-color="slate"] {
+  --zem-space-accent: var(--zem-color-slate);
+  --zem-space-accent2: var(--zem-color2-slate);
+}
 
 /* Doubled attribute so the accent wins over a picked app theme. */
 html[data-zem-space-color][data-zem-space-color] {
@@ -120,7 +143,9 @@ html[data-zem-space-color] [data-sidebar="sidebar"] {
 [data-zem="space-flash"] {
   opacity: 0;
   transform: translateY(4px) scale(0.98);
-  transition: opacity 160ms ease-out, transform 160ms ease-out;
+  transition:
+    opacity 160ms ease-out,
+    transform 160ms ease-out;
 }
 [data-zem="space-flash"][data-visible="true"] {
   opacity: 1;
