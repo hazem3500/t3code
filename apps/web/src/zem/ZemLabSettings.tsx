@@ -505,7 +505,9 @@ function ChiefOfStaffRow() {
     bridge.status === "looking"
       ? "Looking for the Oz Lab server…"
       : bridge.status === "missing"
-        ? "No Oz Lab server with the OpenMausBot bridge found. Set its address."
+        ? bridge.overridden
+          ? "The saved address isn't answering. Clear it to search automatically."
+          : "The OpenMausBot bridge isn't answering right now."
         : bridge.health?.paired
           ? `Paired through ${bridge.base}.`
           : `Found ${bridge.base}, not paired yet.`;
@@ -519,7 +521,7 @@ function ChiefOfStaffRow() {
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field
           label="Oz Lab server"
-          hint="Leave empty to find it on this page's server or your connected machines."
+          hint="Optional. Leave empty to find it automatically (oz-box first)."
         >
           <input
             className={inputClass}
