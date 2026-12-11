@@ -62,6 +62,7 @@ import {
 import { zemBacklogDedupe, zemBacklogFilter } from "./backlog";
 import { ZemKanbanBacklogColumn, useZemBacklog } from "./ZemKanbanBacklog";
 import { zemKanbanMove } from "./kanbanKeys";
+import { ZemKanbanPrBlock } from "./ZemKanbanPr";
 import { useOpenThread, openUrl } from "./ZemThreadChrome";
 import { zemOpenInTab } from "./ZemTitleTabs";
 import { useZemSpaceOf, zemSwitchSpace } from "./ZemSpaces";
@@ -568,6 +569,9 @@ function KanbanCard(props: {
         null)
       : null;
   const ref = scopeThreadRef(card.thread.environmentId, card.thread.id) as ScopedThreadRef;
+  // With the flag on, an open PR shows inside the card and its statuses replace the reason line.
+  const prInline = useZemFlag("kanbanPr");
+  const inlinePr = prInline && card.pr?.state === "open" ? card.pr : null;
   const open = (event: React.MouseEvent) => {
     const mod = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
     if (mod && useZemStore.getState().flags.threadTabs) zemOpenInTab(ref);
@@ -596,18 +600,31 @@ function KanbanCard(props: {
       <h3 className="pointer-events-none relative mt-1 line-clamp-2 text-sm leading-snug font-medium">
         {card.thread.title || "Untitled thread"}
       </h3>
-      <p
-        data-zem="kanban-reason"
-        className={cn(
-          "pointer-events-none relative mt-1 text-xs",
-          card.pr?.checks === "failing" ? "text-destructive" : "text-muted-foreground",
-        )}
-      >
-        {card.reason}
-      </p>
-      {card.pr || card.workers > 0 || boardLink ? (
+      {inlinePr && card.column === "review" ? null : (
+        <p
+          data-zem="kanban-reason"
+          className={cn(
+            "pointer-events-none relative mt-1 text-xs",
+            card.pr?.checks === "failing" ? "text-destructive" : "text-muted-foreground",
+          )}
+        >
+          {card.reason}
+        </p>
+      )}
+      {inlinePr ? (
+        <ZemKanbanPrBlock
+          pr={inlinePr}
+          threadRef={ref}
+          threadTitle={card.thread.title}
+          onOpened={() => {
+            openThread(ref);
+            zemToggleKanban(false);
+          }}
+        />
+      ) : null}
+      {(card.pr && !inlinePr) || card.workers > 0 || boardLink ? (
         <div className="pointer-events-none relative mt-2 flex flex-wrap items-center gap-1">
-          {card.pr ? <PrChip pr={card.pr} /> : null}
+          {card.pr && !inlinePr ? <PrChip pr={card.pr} /> : null}
           {card.workers > 0 ? (
             <CardChip name="workers">
               <BotIcon className="size-3" />
