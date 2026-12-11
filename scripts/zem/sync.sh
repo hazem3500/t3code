@@ -32,10 +32,17 @@ tag_sha=$(git rev-parse "$newest^{commit}")
 git fetch -q fork zem/base zem/frontend
 base_sha=$(git rev-parse fork/zem/base)
 if [ "$tag_sha" = "$base_sha" ]; then
-  log "already on $newest, nothing to do"
-  exit 0
+  # zem/base moves before the build, so a failed build would otherwise never be retried.
+  published=$(gh release view zem-latest -R "$FORK" --json name -q .name 2>/dev/null || true)
+  if [ "${published#*(}" = "$newest)" ]; then
+    log "already on $newest, nothing to do"
+    exit 0
+  fi
+  log "on $newest but zem-latest says '${published:-none}', rebuilding and publishing"
+  git checkout -q -B zem/frontend fork/zem/frontend
+  RETRY_PUBLISH=1
 fi
-log "new nightly $newest (${tag_sha:0:8}), base was ${base_sha:0:8}"
+[ -z "${RETRY_PUBLISH:-}" ] && log "new nightly $newest (${tag_sha:0:8}), base was ${base_sha:0:8}"
 
 build_and_publish() {
   cp scripts/zem/box.sh "$RUNNER_DIR/box.sh"
@@ -52,6 +59,10 @@ move_base() {
   git fetch -q fork zem/base
 }
 
+if [ -n "${RETRY_PUBLISH:-}" ]; then
+  build_and_publish
+  exit 0
+fi
 git checkout -q -B zem/frontend fork/zem/frontend
 if git merge-base --is-ancestor "$tag_sha" fork/zem/frontend; then
   log "zem/frontend is already rebased onto $newest, moving zem/base and publishing"
