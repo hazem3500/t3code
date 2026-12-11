@@ -4,6 +4,7 @@ import {
   zemBuildKanban,
   zemFindBoardLink,
   zemKanbanColumn,
+  zemKanbanIsRunning,
   zemPrimaryPr,
   type ZemKanbanThread,
 } from "./kanban";
@@ -97,7 +98,7 @@ describe("zemKanbanColumn", () => {
         thread({ settledOverride: "settled", settledAt: "2026-12-09T12:00:00Z" }),
         NOW,
       ),
-    ).toMatchObject({ column: "done", reason: "Settled" });
+    ).toMatchObject({ column: "done", reason: "Marked done" });
     expect(
       zemKanbanColumn(
         thread({ pullRequests: [pr("merged", { mergedAt: "2026-12-10T09:00:00Z" })] }),
@@ -190,5 +191,17 @@ describe("zemFindBoardLink", () => {
       zemFindBoardLink("see https://b.example.com/settings", "https://b.example.com"),
     ).toBeNull();
     expect(zemFindBoardLink("see https://b.example.com/?card=1", "")).toBeNull();
+  });
+});
+
+describe("zemKanbanIsRunning", () => {
+  it("is true only for a working card whose agent runs", () => {
+    expect(zemKanbanIsRunning({ column: "working", reason: "Agent running" })).toBe(true);
+    expect(zemKanbanIsRunning({ column: "working", reason: "Starting up" })).toBe(true);
+    expect(zemKanbanIsRunning({ column: "working", reason: "Waiting on another thread" })).toBe(
+      false,
+    );
+    expect(zemKanbanIsRunning({ column: "working", reason: "Reconnecting" })).toBe(false);
+    expect(zemKanbanIsRunning({ column: "done", reason: "Agent running" })).toBe(false);
   });
 });

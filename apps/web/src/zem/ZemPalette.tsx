@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 
 import { cn, isMacPlatform } from "../lib/utils";
 import { useProjects, useThreadShells } from "../state/entities";
+import { Kbd } from "../components/ui/kbd";
 import { ZemStatusDot, threadTone, useOpenThread } from "./ZemThreadChrome";
 import { useZemFlag, useZemStore } from "./store";
 
@@ -74,7 +75,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
   return (
     <div
       data-zem="jump-palette"
-      className="fixed inset-0 z-50 flex items-start justify-center bg-background/40 pt-24"
+      className="fixed inset-0 z-50 flex items-start justify-center bg-background/40 px-3 pt-16 sm:pt-24"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -128,7 +129,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
               {row.threadLabels.map((label) => (
                 <span
                   key={label}
-                  className="rounded-full border border-border px-1.5 text-2xs text-muted-foreground"
+                  className="rounded-full border border-border px-1.5 text-xs text-muted-foreground"
                 >
                   {label}
                 </span>
@@ -139,9 +140,19 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
             </li>
           ))}
         </ul>
-        <div className="border-t border-border px-3 py-1 text-2xs text-muted-foreground">
-          ↑↓ to move, Enter to open, Esc to close. Empty search shows the {RECENT} most recent
-          threads.
+        <div
+          data-zem="palette-hints"
+          className="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted-foreground"
+        >
+          <span className="inline-flex items-center gap-1">
+            <Kbd>↑↓</Kbd> Move
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Kbd>↵</Kbd> Open
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Kbd>Esc</Kbd> Close
+          </span>
         </div>
       </div>
     </div>

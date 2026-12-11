@@ -15,12 +15,25 @@ export type ZemKanbanColumnId = "working" | "waiting" | "review" | "done";
 export const ZEM_KANBAN_COLUMNS: ReadonlyArray<{
   readonly id: ZemKanbanColumnId;
   readonly title: string;
+  /** What the column holds, for its tooltip. */
   readonly hint: string;
+  /** Shown when the column is empty: says plainly that nothing is there. */
+  readonly empty: string;
 }> = [
-  { id: "working", title: "Working", hint: "An agent is running" },
-  { id: "waiting", title: "Waiting on you", hint: "Needs a reply, an approval or a look" },
-  { id: "review", title: "In review", hint: "A pull request is open" },
-  { id: "done", title: "Done", hint: "Settled or merged in the last week" },
+  { id: "working", title: "Working", hint: "Agents running now", empty: "Nothing running" },
+  {
+    id: "waiting",
+    title: "Waiting on you",
+    hint: "Needs a reply, an approval or a look",
+    empty: "Nothing waiting on you",
+  },
+  { id: "review", title: "In review", hint: "Open pull requests", empty: "No open PRs" },
+  {
+    id: "done",
+    title: "Done",
+    hint: "Marked done or merged in the last 7 days",
+    empty: "Nothing done this week",
+  },
 ];
 
 /** Done only keeps what finished recently, so the column stays a glance and not an archive. */
@@ -78,6 +91,14 @@ export interface ZemKanbanCard {
   readonly pr: ZemKanbanPr | null;
   readonly workers: number;
   readonly sortAt: string;
+}
+
+/** Reasons that mean an agent is actually running right now (not waiting or reconnecting). */
+const RUNNING_REASONS = new Set(["Agent running", "Starting up"]);
+
+/** True while a card's agent is running, so motion only shows for real work. */
+export function zemKanbanIsRunning(card: Pick<ZemKanbanCard, "column" | "reason">): boolean {
+  return card.column === "working" && RUNNING_REASONS.has(card.reason);
 }
 
 export function zemThreadKey(thread: Pick<ZemKanbanThread, "environmentId" | "id">): string {
@@ -163,7 +184,7 @@ export function zemKanbanColumn(
     const ageMs = now.getTime() - Date.parse(doneAt);
     if (Number.isFinite(ageMs) && ageMs > ZEM_KANBAN_DONE_DAYS * 86_400_000) return null;
     const reason =
-      pr?.state === "merged" ? "PR merged" : pr?.state === "closed" ? "PR closed" : "Settled";
+      pr?.state === "merged" ? "PR merged" : pr?.state === "closed" ? "PR closed" : "Marked done";
     return { column: "done", reason, pr, sortAt: doneAt };
   }
   if (pr !== null && (pr.state === "open" || pr.state === null)) {

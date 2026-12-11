@@ -148,7 +148,22 @@ export function migrateZemConfig(persisted: unknown, version: number): ZemState 
     saved = { ...saved, workPatterns: ZEM_DEFAULT_WORK_PATTERNS };
   }
   if (version < 3) saved = migrateSpacesV3(saved);
+  if (version < 4) saved = migrateSpaceColorsV4(saved);
   return saved as ZemState;
+}
+
+/**
+ * v4: the default Work space moves from purple to blue and Personal from teal to green, matching
+ * the tint. Only spaces still on the old default colour change; a colour picked by hand stays.
+ */
+function migrateSpaceColorsV4(saved: Partial<ZemState>): Partial<ZemState> {
+  if (!saved.spaces) return saved;
+  const spaces = saved.spaces.map((space): ZemSpace => {
+    if (space.id === "work" && space.color === "purple") return { ...space, color: "blue" };
+    if (space.id === "personal" && space.color === "teal") return { ...space, color: "green" };
+    return space;
+  });
+  return { ...saved, spaces };
 }
 
 /**
@@ -203,7 +218,7 @@ export const useZemStore = create<ZemState>()(
     }),
     {
       name: "zem-lab:v1",
-      version: 3,
+      version: 4,
       migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
       partialize: ({

@@ -3,7 +3,7 @@
 A personal build of the T3 Code web UI with extra beta features. Use it in T3 Code Desktop
 through the custom frontend hot-swap (see `docs/user/custom-frontends.md`), or in the browser
 next to a `t3 serve` server (below). Every feature sits behind its own switch in
-**Settings → Labs → Oz Lab** and starts off. With everything off it behaves like the stock UI
+**Settings → Labs → Oz Lab** (grouped as Threads, Sidebar and spaces, Panels) and starts off. With everything off it behaves like the stock UI
 of the nightly it is based on.
 
 ## Swap it in (T3 Code Desktop)
@@ -63,10 +63,10 @@ Fallback: open the server's own address (stock UI). To remove it, stop the servi
 
 | Flag | What it does |
 | --- | --- |
-| Work / personal tint | Coloured stripe on sidebar threads and a Work chip on the thread. |
+| Work and Personal tint | Blue stripe on Work threads and green on Personal in the sidebar, and a Work chip on the thread. |
 | Sidebar filter | All / Work / Personal switch, per-project hide, saved presets. |
 | Day-off guard | On chosen days off, Work threads show a banner and ask before sending. |
-| Board panel | A drawer with your board page (Mod+Shift+B). If its sign-in refuses to load in a frame, use **Own window**. |
+| Thread overview | An Overview tab in the right panel: status, decisions, PRs, workers and changes for the thread. Open it from the "+" menu or Mod+Shift+B (toggles it). |
 | Thread origin | Chip showing who started a thread (bot, another thread, an agent) and a link to its card. |
 | Ping and Board buttons | One click adds a "ping me when done" or "use the board for decisions" line to the next message. Both texts are editable. |
 | Image link previews | Thumbnails under image links in messages. PR links keep upstream's preview card. |
@@ -74,7 +74,9 @@ Fallback: open the server's own address (stock UI). To remove it, stop the servi
 | Thread tabs | Tab bar above the chat. Ctrl/Cmd+click a sidebar thread to open a tab. Mod+Alt+←/→ or 1–9 to switch, Mod+Alt+W to close, drag to reorder. |
 | Jump palette | Mod+Alt+J: recent threads first, type to match title, project, branch or label. Idea from Orca's jump palette. |
 | Thread labels | Your own labels per thread (thread strip), and a label picker in the sidebar. Idea from Amp's thread labels. |
-| Kanban | Threads in four columns by live state: Working, Waiting on you, In review (open PR), Done (settled or merged in the last week). Follows the All / Work / Personal space. Sidebar entry or Mod+Alt+K, Esc closes. Cards show project, PR state and checks, running workers, and on Waiting cards a read-only link to the thread's Board card. A view only: nothing is dragged or stored, the Board stays the to-do list. Layout idea from [t3kanban](https://github.com/what1f/t3kanban). |
+| Kanban | Threads in four columns by live state: Working, Waiting on you, In review (open PR), Done (marked done or merged in the last week). Follows the All / Work / Personal space. Sidebar entry or Mod+Alt+K, Esc closes. Cards show project, PR state and checks, running workers, and on Waiting cards a read-only link to the thread's Board card. A view only: nothing is dragged or stored, the Board stays the to-do list. Layout idea from [t3kanban](https://github.com/what1f/t3kanban). |
+| Spaces | Arc-style spaces you make yourself, each with its own projects, colour and icon. Switch at the foot of the sidebar, with a sideways swipe, Ctrl+1–9 (Alt+Shift+1–9 off Mac) or Ctrl+0 for All. Work defaults to blue and Personal to green. |
+| Ask Chief of Staff | A right-panel tab that asks your OpenMausBot Chief of Staff about the thread. Pair it in Settings → Labs → Oz Lab: Panels. |
 
 Work vs Personal comes from config only: a list of patterns matched against each project's
 folder, repo and title, plus a per-project override table. Nothing is hardcoded.

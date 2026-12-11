@@ -530,7 +530,7 @@ function ZemSpaceHeaderLive(props: { active: string }) {
           <button
             key={space.id}
             type="button"
-            className="flex items-center gap-1 rounded text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            className="flex items-center gap-1 rounded text-xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
             onClick={() => zemSwitchSpace(space.id)}
           >
             <span

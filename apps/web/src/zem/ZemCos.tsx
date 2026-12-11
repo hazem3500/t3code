@@ -8,6 +8,8 @@ import type { ScopedThreadRef } from "@t3tools/contracts";
 import { ExternalLinkIcon, LoaderCircleIcon, MessagesSquareIcon, SendIcon } from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
+import { Button } from "../components/ui/button";
+import { Switch } from "../components/ui/switch";
 import { cn } from "../lib/utils";
 import { useRightPanelStore } from "../rightPanelStore";
 import { useThreadProjection, useThreadShell } from "../state/entities";
@@ -90,29 +92,36 @@ export function useZemOmbBridge(
 
 // ── Fleet strip ───────────────────────────────────────────────────────────────
 
-const STATE_DOT: Record<ZemFleetBot["state"], string> = {
-  working: "bg-info animate-pulse",
-  waiting: "bg-warning",
-  stuck: "bg-destructive",
-  done: "bg-success",
-  idle: "bg-muted-foreground/30",
+/** Each bot's state in words, so no colour has to be decoded. */
+const STATE_WORD: Record<ZemFleetBot["state"], string> = {
+  working: "working",
+  waiting: "waiting on you",
+  stuck: "stuck",
+  done: "done",
+  idle: "idle",
 };
 
 export function ZemFleetStrip({ bots }: { bots: readonly ZemFleetBot[] }) {
   const busy = bots.filter((bot) => bot.state !== "idle");
   if (busy.length === 0) {
-    return <span className="text-2xs text-muted-foreground">Fleet is quiet</span>;
+    return <span className="text-xs text-muted-foreground">No bots busy right now</span>;
   }
   return (
-    <div data-zem="fleet-strip" className="flex min-w-0 flex-wrap items-center gap-1">
+    <div
+      data-zem="fleet-strip"
+      className="flex min-w-0 items-center gap-1 overflow-x-auto pe-4 [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)] [scrollbar-width:none] [&>*]:shrink-0"
+    >
       {busy.map((bot) => (
         <span
           key={bot.id}
-          aria-label={`${bot.name}: ${bot.state}`}
-          className="inline-flex items-center gap-1 rounded-full border border-border px-1.5 py-px text-2xs"
+          data-zem-fleet-state={bot.state}
+          className={cn(
+            "inline-flex max-w-full items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs",
+            bot.state === "stuck" && "border-destructive/40",
+          )}
         >
-          <span className={cn("size-1.5 rounded-full", STATE_DOT[bot.state])} aria-hidden />
-          <span className="max-w-24 truncate">{bot.name}</span>
+          <span className="max-w-28 truncate text-foreground">{bot.name}</span>
+          <span className="text-muted-foreground">{STATE_WORD[bot.state]}</span>
         </span>
       ))}
     </div>
@@ -245,20 +254,23 @@ export function ZemCosPanel(props: {
         <div className="min-w-0 flex-1 overflow-hidden">
           <ZemFleetStrip bots={fleet} />
         </div>
-        <button
-          type="button"
-          className="inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-1 hover:bg-accent disabled:opacity-50"
+        <Button
+          variant="ghost-muted"
+          size="xs"
           disabled={!chat?.openUrl}
+          aria-label="Open in OpenMausBot"
+          title="Open in OpenMausBot"
           onClick={() => chat?.openUrl && openUrl(chat.openUrl)}
         >
-          <ExternalLinkIcon className="size-3" /> Open in OpenMausBot
-        </button>
+          <ExternalLinkIcon />
+          <span className="hidden sm:inline">Open in OpenMausBot</span>
+        </Button>
       </div>
       <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 text-sm">
         {messages.length === 0 && !pending ? (
           <p className="text-muted-foreground">
             Ask {chat?.bot?.name ?? "Chief of Staff"} about this thread. The title, branch, PR and
-            the last few messages go along unless you untick the box.
+            the last few messages go along while Include this thread is on.
           </p>
         ) : null}
         {messages.map((line) => (
@@ -305,21 +317,17 @@ export function ZemCosPanel(props: {
           }}
         />
         <div className="flex items-center gap-2 text-xs">
-          <label className="inline-flex flex-1 items-center gap-1.5 text-muted-foreground">
-            <input
-              type="checkbox"
+          <label className="inline-flex flex-1 cursor-pointer items-center gap-2 text-muted-foreground">
+            <Switch
+              data-zem="cos-context"
               checked={withContext}
-              onChange={(event) => setWithContext(event.target.checked)}
+              onCheckedChange={(checked) => setWithContext(Boolean(checked))}
             />
-            Attach thread context
+            Include this thread
           </label>
-          <button
-            type="submit"
-            disabled={sending || draft.trim() === ""}
-            className="inline-flex items-center gap-1 rounded-md bg-primary px-2 py-1 text-primary-foreground disabled:opacity-50"
-          >
-            <SendIcon className="size-3" /> Ask
-          </button>
+          <Button type="submit" size="sm" disabled={sending || draft.trim() === ""}>
+            <SendIcon /> Ask
+          </Button>
         </div>
       </form>
     </div>
