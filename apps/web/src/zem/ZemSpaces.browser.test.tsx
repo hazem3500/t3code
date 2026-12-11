@@ -133,8 +133,22 @@ function mirrorSpaceColor() {
   };
 }
 
+/** Until the switch flash has faded and every popup has finished fading in. */
+async function settled() {
+  await vi.waitFor(() => {
+    const flash = document.querySelector<HTMLElement>('[data-zem="space-flash"]');
+    expect(flash?.dataset.visible ?? "false").toBe("false");
+    for (const form of document.querySelectorAll('[data-zem="space-editor"]')) {
+      for (let node: Element | null = form; node; node = node.parentElement) {
+        expect(getComputedStyle(node).opacity).toBe("1");
+      }
+    }
+  });
+}
+
 /** The whole page, so the sidebar's footer switcher is in it; cropped to the sidebar afterwards. */
 async function shootSidebar(path: string) {
+  await settled();
   await page.screenshot({ path });
 }
 
@@ -186,6 +200,7 @@ it("shoots the real sidebar, All view, editor popover and Spaces settings", asyn
       await expect.element(editor).toBeVisible();
       await userEvent.keyboard("Reading");
       await expect.element(editor.getByText("Reading", { exact: true })).toBeVisible();
+      await settled();
       await page.screenshot({ path: `__screenshots__/real-create-${theme}.png` });
       await userEvent.keyboard("{Escape}");
     }
