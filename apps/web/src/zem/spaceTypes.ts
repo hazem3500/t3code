@@ -32,13 +32,54 @@ export interface ZemSpace {
   /** A named icon from ZEM_SPACE_ICONS, or an emoji the person typed. */
   readonly icon: ZemSpaceIcon | (string & {});
   readonly color: ZemSpaceColor;
-  /** "work" or "personal" follow the Projects grouping; any other text is the space's own patterns. */
+  /**
+   * The space's match rules: comma separated text matched against a project's folder, repo and
+   * title. Older saves hold "work" or "personal", which follow the Work / Personal grouping.
+   */
   readonly match: string;
+  /** Threads here ask before sending on your days off (the day-off guard). */
+  readonly guard?: boolean;
 }
 
+/** Matched against folder, repo and title; edit it in Settings → Labs → Oz Lab. */
+export const ZEM_DEFAULT_WORK_PATTERNS = "toggl";
+
 export const ZEM_DEFAULT_SPACES: readonly ZemSpace[] = [
-  { id: "work", name: "Work", icon: "briefcase", color: "purple", match: "work" },
-  { id: "personal", name: "Personal", icon: "leaf", color: "teal", match: "personal" },
+  {
+    id: "work",
+    name: "Work",
+    icon: "briefcase",
+    color: "purple",
+    match: ZEM_DEFAULT_WORK_PATTERNS,
+    guard: true,
+  },
+  { id: "personal", name: "Personal", icon: "leaf", color: "teal", match: "" },
 ];
 
 export type ZemPins = Readonly<Record<string, readonly string[]>>;
+
+export interface ZemProjectLike {
+  readonly id: string;
+  readonly environmentId: string;
+  readonly title: string;
+  readonly workspaceRoot: string;
+  readonly repositoryIdentity?:
+    | {
+        readonly canonicalKey?: string | undefined;
+        readonly owner?: string | undefined;
+        readonly name?: string | undefined;
+      }
+    | null
+    | undefined;
+}
+
+export function zemProjectKey(project: Pick<ZemProjectLike, "environmentId" | "id">): string {
+  return `${project.environmentId}:${project.id}`;
+}
+
+export function parseZemPatterns(raw: string): string[] {
+  return raw
+    .split(/[\n,]/)
+    .map((pattern) => pattern.trim().toLowerCase())
+    .filter((pattern) => pattern.length > 0);
+}

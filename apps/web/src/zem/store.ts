@@ -7,7 +7,18 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
-import { ZEM_DEFAULT_SPACES, type ZemPins, type ZemSpace } from "./spaceTypes";
+import { zemProjectSpace } from "./spaces";
+import {
+  ZEM_DEFAULT_SPACES,
+  ZEM_DEFAULT_WORK_PATTERNS,
+  parseZemPatterns,
+  zemProjectKey,
+  type ZemPins,
+  type ZemProjectLike,
+  type ZemSpace,
+} from "./spaceTypes";
+
+export { ZEM_DEFAULT_WORK_PATTERNS, parseZemPatterns, zemProjectKey, type ZemProjectLike };
 
 export const ZEM_FLAGS = [
   "projectTint",
@@ -66,10 +77,20 @@ export interface ZemConfig {
   readonly ombBridgeUrl: string;
   /** Sidebar spaces, in switch order (Ctrl+1, Ctrl+2…). */
   readonly spaces: readonly ZemSpace[];
-  /** The space on screen, or "all" for the hidden every-project view. */
+  /** The space on screen, or "all" for the every-space view. */
   readonly activeSpace: string;
-  /** Pinned thread keys per space id, in ⌘1–⌘9 order. */
+  /** Project key → space id, set by hand; wins over the space rules. */
+  readonly projectSpaces: Readonly<Record<string, string>>;
+  /** Thread key → space id, set by dragging a thread onto a space or "Move to space". */
+  readonly threadSpaces: Readonly<Record<string, string>>;
+  /**
+   * Pins from the first Spaces pass, per space. They are turned into native T3 pins once
+   * (pinsMigrated) and then emptied.
+   */
   readonly spacePins: ZemPins;
+  readonly pinsMigrated: boolean;
+  /** The calm sidebar setup (Done folded away) ran once, the first time Spaces was on. */
+  readonly spacesIntroduced: boolean;
 }
 
 export interface ZemState extends ZemConfig {
@@ -82,9 +103,6 @@ export interface ZemState extends ZemConfig {
   setKanbanOpen: (open: boolean) => void;
   rememberBoardLink: (threadKey: string, url: string) => void;
 }
-
-/** Matched against folder, repo and title; edit it in Settings → Labs → Oz Lab → Projects. */
-export const ZEM_DEFAULT_WORK_PATTERNS = "toggl";
 
 export const ZEM_DEFAULTS: ZemConfig = {
   workPatterns: ZEM_DEFAULT_WORK_PATTERNS,
@@ -108,7 +126,11 @@ export const ZEM_DEFAULTS: ZemConfig = {
   ombBridgeUrl: "",
   spaces: ZEM_DEFAULT_SPACES,
   activeSpace: "work",
+  projectSpaces: {},
+  threadSpaces: {},
   spacePins: {},
+  pinsMigrated: false,
+  spacesIntroduced: false,
 };
 
 /** Kept small: the newest links win. */
@@ -120,11 +142,43 @@ const ALL_OFF = Object.fromEntries(ZEM_FLAGS.map((flag) => [flag, false])) as Re
 >;
 
 export function migrateZemConfig(persisted: unknown, version: number): ZemState {
-  const saved = { ...(persisted as Partial<ZemState> | null) };
+  let saved = { ...(persisted as Partial<ZemState> | null) };
+  // v1 saved an empty pattern list by default, which put every project in Personal.
   if (version < 2 && (saved.workPatterns ?? "").trim() === "") {
-    return { ...saved, workPatterns: ZEM_DEFAULT_WORK_PATTERNS } as ZemState;
+    saved = { ...saved, workPatterns: ZEM_DEFAULT_WORK_PATTERNS };
   }
+  if (version < 3) saved = migrateSpacesV3(saved);
   return saved as ZemState;
+}
+
+/**
+ * v3: spaces carry their own rules. A space that followed Work takes the Work patterns and the
+ * day-off guard; one that followed Personal becomes the catch-all; Work / Personal choices made
+ * by hand become project assignments. Pins are kept and turned into native pins on first load.
+ */
+function migrateSpacesV3(saved: Partial<ZemState>): Partial<ZemState> {
+  const workPatterns = saved.workPatterns ?? ZEM_DEFAULT_WORK_PATTERNS;
+  // Spaces never saved means the old defaults, which followed the Work / Personal groups.
+  const oldSpaces = saved.spaces ?? ZEM_DEFAULT_SPACES.map((space) => ({ ...space, match: space.id }));
+  const groupSpace: Partial<Record<ZemGroup, string>> = {};
+  const spaces = oldSpaces.map((space): ZemSpace => {
+    const group = space.match.trim().toLowerCase();
+    if (group === "work") {
+      groupSpace.work ??= space.id;
+      return { ...space, match: workPatterns, guard: true };
+    }
+    if (group === "personal") {
+      groupSpace.personal ??= space.id;
+      return { ...space, match: "" };
+    }
+    return space;
+  });
+  const projectSpaces: Record<string, string> = {};
+  for (const [key, group] of Object.entries(saved.projectGroups ?? {})) {
+    const space = groupSpace[group];
+    if (space) projectSpaces[key] = space;
+  }
+  return { ...saved, spaces, projectSpaces, threadSpaces: {}, pinsMigrated: false };
 }
 
 export const useZemStore = create<ZemState>()(
@@ -148,8 +202,7 @@ export const useZemStore = create<ZemState>()(
     }),
     {
       name: "zem-lab:v1",
-      version: 2,
-      // v1 saved an empty pattern list by default, which put every project in Personal.
+      version: 3,
       migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
       partialize: ({
@@ -182,32 +235,6 @@ export function useZemFlag(flag: ZemFlag): boolean {
 }
 
 // ── Projects: Work or Personal ────────────────────────────────────────────────
-
-export interface ZemProjectLike {
-  readonly id: string;
-  readonly environmentId: string;
-  readonly title: string;
-  readonly workspaceRoot: string;
-  readonly repositoryIdentity?:
-    | {
-        readonly canonicalKey?: string | undefined;
-        readonly owner?: string | undefined;
-        readonly name?: string | undefined;
-      }
-    | null
-    | undefined;
-}
-
-export function zemProjectKey(project: Pick<ZemProjectLike, "environmentId" | "id">): string {
-  return `${project.environmentId}:${project.id}`;
-}
-
-export function parseZemPatterns(raw: string): string[] {
-  return raw
-    .split(/[\n,]/)
-    .map((pattern) => pattern.trim().toLowerCase())
-    .filter((pattern) => pattern.length > 0);
-}
 
 export function zemProjectGroup(
   project: ZemProjectLike,
@@ -268,11 +295,23 @@ export function zemIsGuardedDay(now: Date, config: Pick<ZemConfig, "guardDays" |
   return { guarded: config.guardDays.includes(day), dayName: name };
 }
 
+/**
+ * Whether the day-off guard covers a project: with Spaces on, its space's guard switch decides;
+ * otherwise Work projects are covered.
+ */
+export function zemProjectGuarded(project: ZemProjectLike, state: ZemState): boolean {
+  if (state.flags.spaces) {
+    const id = zemProjectSpace(project, state.spaces, state);
+    return state.spaces.find((space) => space.id === id)?.guard === true;
+  }
+  return zemProjectGroup(project, state) === "work";
+}
+
 /** True when the send may go ahead. Reads the store directly so ChatView needs no new state. */
 export function zemConfirmSend(project: ZemProjectLike | null | undefined): boolean {
   const state = useZemStore.getState();
   if (!state.flags.workdayGuard || !project) return true;
-  if (zemProjectGroup(project, state) !== "work") return true;
+  if (!zemProjectGuarded(project, state)) return true;
   const { guarded, dayName } = zemIsGuardedDay(new Date(), state);
   if (!guarded) return true;
   return window.confirm(`It's ${dayName}, a day off from work projects. Send this anyway?`);

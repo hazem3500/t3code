@@ -1,70 +1,81 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 /**
- * Oz Lab spaces: Arc-style space icons at the foot of the sidebar, a pinned section per space,
- * and the space's accent and sidebar tint. Everything renders nothing while the flag is off.
+ * Oz Lab spaces, wired into the real sidebar: the Arc-style switcher (All, your spaces, "+") with
+ * its editor, the flash on switch, keys and the following swipe, the space header and the All
+ * view's colour stripes, drag-to-space, and the one-time move of older pins to native T3 pins.
+ * Everything renders nothing while the Spaces flag is off.
  */
-import {
-  parseScopedThreadKey,
-  scopeThreadRef,
-  scopedThreadKey,
-} from "@t3tools/client-runtime/environment";
-import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
-import {
-  BookOpenIcon,
-  BriefcaseIcon,
-  CodeIcon,
-  FlaskConicalIcon,
-  HouseIcon,
-  LeafIcon,
-  PinIcon,
-  PinOffIcon,
-  StarIcon,
-  type LucideIcon,
-} from "lucide-react";
-import { useEffect, useState, type CSSProperties } from "react";
+import { parseScopedThreadKey, scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { Schema } from "effect";
+import { useEffect, useRef, useState, type CSSProperties } from "react";
+import { create } from "zustand";
 
-import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
-import { cn, isMacPlatform } from "../lib/utils";
+import { Popover, PopoverPopup } from "../components/ui/popover";
+import { useThreadActions } from "../hooks/useThreadActions";
+import { writeLocalStorageValue } from "../hooks/useLocalStorage";
+import { isMacPlatform } from "../lib/utils";
 import { useProjects, useQuietThreadShells } from "../state/entities";
 import { isWaitingOnYou } from "./overview";
-import type { ZemSpace, ZemSpaceIcon } from "./spaceTypes";
 import {
   ZEM_ALL_SPACE,
-  ZEM_MAX_PINS,
-  zemCountBySpace,
-  zemLivePins,
-  zemMovePin,
+  zemDefaultSpace,
+  zemDeleteSpace,
+  zemLegacyPinnedThreads,
+  zemNewSpaceId,
+  zemNextSpaceColor,
   zemResolveSpace,
-  zemSpaceFilterMode,
+  zemSpaceResolver,
   zemStepSpace,
-  zemTogglePin,
 } from "./spaces";
-import { useOpenThread } from "./ZemThreadChrome";
+import type { ZemSpace } from "./spaceTypes";
 import { useZemFlag, useZemStore } from "./store";
+import {
+  ZemSpaceEditorView,
+  ZemSpaceFlashView,
+  ZemSpaceHeaderView,
+  ZemSpaceSwitcherView,
+  type ZemSpaceDraft,
+} from "./ZemSpacesV2";
 
-const ICONS: Record<ZemSpaceIcon, LucideIcon> = {
-  briefcase: BriefcaseIcon,
-  leaf: LeafIcon,
-  home: HouseIcon,
-  code: CodeIcon,
-  star: StarIcon,
-  flask: FlaskConicalIcon,
-  book: BookOpenIcon,
-};
+export { ZemSpaceIconView } from "./ZemSpacesV2";
 
-export function ZemSpaceGlyph(props: { icon: ZemSpaceIcon; className?: string }) {
-  const Icon = ICONS[props.icon] ?? BriefcaseIcon;
-  return <Icon aria-hidden className={props.className} />;
+// ── State helpers ─────────────────────────────────────────────────────────────
+
+interface FlashState {
+  readonly flash: { readonly name: string; readonly icon: string | null } | null;
+  readonly seq: number;
+}
+const useFlashStore = create<FlashState>()(() => ({ flash: null, seq: 0 }));
+
+/** Switch the sidebar to a space (or All) and name it briefly over the sidebar. */
+export function zemSwitchSpace(id: string) {
+  const { spaces, activeSpace, update } = useZemStore.getState();
+  const next = zemResolveSpace(spaces, id);
+  if (next === activeSpace) return;
+  update({ activeSpace: next });
+  const space = spaces.find((item) => item.id === next);
+  useFlashStore.setState((state) => ({
+    flash: space ? { name: space.name, icon: space.icon } : { name: "All spaces", icon: null },
+    seq: state.seq + 1,
+  }));
 }
 
-/** Switch the sidebar to a space; the Kanban's Work / Personal filter follows it. */
-export function zemSwitchSpace(id: string) {
-  const { spaces } = useZemStore.getState();
-  const active = zemResolveSpace(spaces, id);
-  useZemStore.getState().update({
-    activeSpace: active,
-    filterMode: zemSpaceFilterMode(spaces, active),
-  });
+export function zemStepActiveSpace(step: 1 | -1) {
+  const { spaces, activeSpace } = useZemStore.getState();
+  const next = zemStepSpace(spaces, activeSpace, step);
+  if (next !== null) zemSwitchSpace(next);
+}
+
+/** The space for Ctrl+N: 0 is All, 1… are the spaces in order. */
+export function zemSwitchToIndex(index: number): boolean {
+  if (index === 0) {
+    zemSwitchSpace(ZEM_ALL_SPACE);
+    return true;
+  }
+  const space = useZemStore.getState().spaces[index - 1];
+  if (!space) return false;
+  zemSwitchSpace(space.id);
+  return true;
 }
 
 /** The active space id while spaces are on, else null. */
@@ -75,19 +86,151 @@ export function useZemActiveSpace(): string | null {
   return on ? zemResolveSpace(spaces, active) : null;
 }
 
-// ── Theme, keys and swipe ─────────────────────────────────────────────────────
+/** Thread → space for the current projects and assignments. */
+export function useZemSpaceOf() {
+  const spaces = useZemStore((state) => state.spaces);
+  const projectSpaces = useZemStore((state) => state.projectSpaces);
+  const threadSpaces = useZemStore((state) => state.threadSpaces);
+  const projects = useProjects();
+  return zemSpaceResolver(projects, spaces, { projectSpaces, threadSpaces });
+}
 
-const SWIPE_DISTANCE = 90;
-const SWIPE_REST_MS = 450;
+/** Put a thread in a space by hand; null hands it back to its project's space. */
+export function zemAssignThread(threadKey: string, spaceId: string | null) {
+  const { threadSpaces, update } = useZemStore.getState();
+  const { [threadKey]: _old, ...rest } = threadSpaces;
+  update({ threadSpaces: spaceId === null ? rest : { ...rest, [threadKey]: spaceId } });
+}
+
+// ── Shortcuts ─────────────────────────────────────────────────────────────────
+
+const isMac = () => typeof navigator !== "undefined" && isMacPlatform(navigator.platform);
+
+/** Shortcut labels, as shown in the switcher, the palette and Keyboard settings. */
+export function zemSpaceKeys() {
+  const mac = isMac();
+  return {
+    jump: (index: number) => (mac ? `⌃${index}` : `Alt+Shift+${index}`),
+    next: mac ? "⌘⌥→" : "Ctrl+Alt+→",
+    previous: mac ? "⌘⌥←" : "Ctrl+Alt+←",
+    cycle: mac ? "⌃Tab" : "Ctrl+Tab",
+    cycleBack: mac ? "⌃⇧Tab" : "Ctrl+Shift+Tab",
+  };
+}
+
+function inTerminal(target: EventTarget | null): boolean {
+  return target instanceof Element && target.closest(".xterm") !== null;
+}
+
+/** Window shortcuts. ⌘1–⌘9 stay the pinned-thread jumps; these never use ⌘ with a digit. */
+function onSpaceKeyDown(event: KeyboardEvent) {
+  if (event.defaultPrevented || event.repeat) return;
+  const mac = isMac();
+  const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
+  if (digit !== undefined) {
+    const held = mac
+      ? event.ctrlKey && !event.metaKey && !event.altKey && !event.shiftKey
+      : event.altKey && event.shiftKey && !event.ctrlKey && !event.metaKey;
+    if (!held || inTerminal(event.target)) return;
+    if (zemSwitchToIndex(Number(digit))) event.preventDefault();
+    return;
+  }
+  if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
+    const held = mac
+      ? event.metaKey && event.altKey && !event.ctrlKey && !event.shiftKey
+      : event.ctrlKey && event.altKey && !event.metaKey && !event.shiftKey;
+    if (!held) return;
+    event.preventDefault();
+    zemStepActiveSpace(event.key === "ArrowRight" ? 1 : -1);
+    return;
+  }
+  if (event.key === "Tab" && event.ctrlKey && !event.metaKey && !event.altKey) {
+    if (inTerminal(event.target)) return;
+    event.preventDefault();
+    zemStepActiveSpace(event.shiftKey ? -1 : 1);
+  }
+}
+
+// ── Swipe that follows the fingers ────────────────────────────────────────────
+
+const SWIPE_COMMIT = 80;
+const SWIPE_MAX = 120;
+const SWIPE_REST_MS = 110;
+const SWIPE_LOCK_MS = 450;
+
+function swipeTarget(): HTMLElement | null {
+  return document.querySelector<HTMLElement>('[data-sidebar="sidebar"] [data-sidebar="content"]');
+}
+
+function reducedMotion() {
+  return window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+}
+
+function installSwipe(): () => void {
+  let travelled = 0;
+  let restTimer: number | undefined;
+  let lockedUntil = 0;
+  const paint = (offset: number, animate: boolean) => {
+    const node = swipeTarget();
+    if (!node) return;
+    node.style.transition = animate ? "transform 220ms ease-out, opacity 220ms ease-out" : "none";
+    node.style.transform = offset === 0 ? "" : `translateX(${offset}px)`;
+    node.style.opacity = offset === 0 ? "" : String(1 - Math.min(Math.abs(offset) / 300, 0.35));
+  };
+  const settle = () => {
+    restTimer = undefined;
+    const direction = travelled > 0 ? 1 : -1;
+    const commit = Math.abs(travelled) >= SWIPE_COMMIT;
+    travelled = 0;
+    if (!commit) {
+      paint(0, true);
+      return;
+    }
+    lockedUntil = performance.now() + SWIPE_LOCK_MS;
+    zemStepActiveSpace(direction);
+    if (reducedMotion()) {
+      paint(0, false);
+      return;
+    }
+    // The new space slides in from the side the fingers came from.
+    paint(direction * 48, false);
+    requestAnimationFrame(() => requestAnimationFrame(() => paint(0, true)));
+  };
+  const onWheel = (event: WheelEvent) => {
+    if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    const target = event.target as Element | null;
+    if (!target?.closest?.('[data-sidebar="sidebar"]')) return;
+    if (performance.now() < lockedUntil) return;
+    travelled = Math.max(-SWIPE_MAX * 2, Math.min(SWIPE_MAX * 2, travelled + event.deltaX));
+    if (!reducedMotion()) {
+      paint(-Math.sign(travelled) * Math.min(Math.abs(travelled) * 0.5, SWIPE_MAX), false);
+    }
+    window.clearTimeout(restTimer);
+    restTimer = window.setTimeout(settle, SWIPE_REST_MS);
+  };
+  window.addEventListener("wheel", onWheel, { passive: true });
+  return () => {
+    window.removeEventListener("wheel", onWheel);
+    window.clearTimeout(restTimer);
+    paint(0, false);
+  };
+}
+
+// ── Effects ───────────────────────────────────────────────────────────────────
+
+/** Mirrors upstream's settled shelf key: Done starts folded the first time Spaces is on. */
+const SETTLED_SHELF_EXPANDED_KEY = "t3code:sidebar:settled-expanded";
 
 /** Puts the active space's colour on the page and listens for space switches. */
 export function ZemSpaceEffects() {
   const active = useZemActiveSpace();
   const spaces = useZemStore((state) => state.spaces);
   const color =
-    active === null || active === ZEM_ALL_SPACE
+    active === null
       ? null
-      : (spaces.find((space) => space.id === active)?.color ?? null);
+      : active === ZEM_ALL_SPACE
+        ? "slate"
+        : (spaces.find((space) => space.id === active)?.color ?? null);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- mirrors the space colour onto <html> for the CSS tint
   useEffect(() => {
@@ -100,137 +243,158 @@ export function ZemSpaceEffects() {
   }, [color]);
 
   const on = active !== null;
-  // Ctrl+1…9 on Mac (⌘ digits stay the thread jumps), Alt+1…9 elsewhere; 0 is the hidden All view.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window keydown listener while spaces are on
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window key and wheel listeners while spaces are on
   useEffect(() => {
     if (!on) return;
-    const mac = isMacPlatform(navigator.platform);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.shiftKey || event.metaKey) return;
-      const held = mac ? event.ctrlKey && !event.altKey : event.altKey && !event.ctrlKey;
-      if (!held) return;
-      const digit = /^Digit([0-9])$/.exec(event.code)?.[1];
-      if (digit === undefined) return;
-      const { spaces: list } = useZemStore.getState();
-      const target = digit === "0" ? ZEM_ALL_SPACE : list[Number(digit) - 1]?.id;
-      if (target === undefined) return;
-      event.preventDefault();
-      zemSwitchSpace(target);
+    window.addEventListener("keydown", onSpaceKeyDown);
+    const removeSwipe = installSwipe();
+    return () => {
+      window.removeEventListener("keydown", onSpaceKeyDown);
+      removeSwipe();
     };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
   }, [on]);
 
-  // A sideways two-finger swipe over the sidebar steps through the spaces, like Arc.
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- wheel listener while spaces are on
+  const introduced = useZemStore((state) => state.spacesIntroduced);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one-time calm setup the first time Spaces is on
   useEffect(() => {
-    if (!on) return;
-    let travelled = 0;
-    let restUntil = 0;
-    const onWheel = (event: WheelEvent) => {
-      if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
-      const target = event.target as Element | null;
-      if (!target?.closest?.('[data-sidebar="sidebar"]')) return;
-      if (event.timeStamp < restUntil) return;
-      travelled += event.deltaX;
-      if (Math.abs(travelled) < SWIPE_DISTANCE) return;
-      const { spaces: list, activeSpace } = useZemStore.getState();
-      const next = zemStepSpace(list, activeSpace, travelled > 0 ? 1 : -1);
-      travelled = 0;
-      restUntil = event.timeStamp + SWIPE_REST_MS;
-      if (next !== null) zemSwitchSpace(next);
-    };
-    window.addEventListener("wheel", onWheel, { passive: true });
-    return () => window.removeEventListener("wheel", onWheel);
-  }, [on]);
+    if (!on || introduced) return;
+    writeLocalStorageValue(SETTLED_SHELF_EXPANDED_KEY, false, false, Schema.Boolean);
+    useZemStore.getState().update({ spacesIntroduced: true });
+  }, [on, introduced]);
+
+  return on ? <ZemPinMigration /> : null;
+}
+
+/**
+ * The first Spaces pass kept its own pins per space. They become native T3 pins once, so each
+ * space's Pinned section (the list is filtered by space) shows them, and ⌘1–⌘9 reach them.
+ */
+function ZemPinMigration() {
+  const migrated = useZemStore((state) => state.pinsMigrated);
+  const spacePins = useZemStore((state) => state.spacePins);
+  const shells = useQuietThreadShells();
+  const { pinThread } = useThreadActions();
+  const started = useRef(false);
+  const ready = shells.length > 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one-time migration of older pins to server pins once threads load
+  useEffect(() => {
+    if (migrated || started.current || !ready) return;
+    started.current = true;
+    const pinned = new Set(
+      shells
+        .filter((shell) => shell.pinnedAt != null)
+        .map((shell) => scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id))),
+    );
+    const known = new Set(
+      shells.map((shell) => scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id))),
+    );
+    const todo = zemLegacyPinnedThreads(spacePins).filter(
+      (key) => known.has(key) && !pinned.has(key),
+    );
+    void (async () => {
+      let failed = false;
+      for (const key of todo) {
+        const ref = parseScopedThreadKey(key);
+        if (!ref) continue;
+        const result = await pinThread(ref);
+        if (result._tag === "Failure") failed = true;
+      }
+      // Keep the old pins if the server said no, so nothing is lost; try again next launch.
+      if (!failed) useZemStore.getState().update({ pinsMigrated: true, spacePins: {} });
+    })();
+  }, [migrated, ready, shells, spacePins, pinThread]);
   return null;
 }
 
-// ── Space bar ─────────────────────────────────────────────────────────────────
+// ── Switcher, editor and flash (sidebar footer) ───────────────────────────────
 
-export interface ZemSpaceBarProps {
-  readonly spaces: readonly ZemSpace[];
-  readonly active: string;
-  /** Threads waiting on you, per space id. Shown on the spaces you are not in. */
-  readonly waiting: Readonly<Record<string, number>>;
-  readonly onPick: (id: string) => void;
+export type ZemSpaceEditing = { readonly id: string | null; readonly draft: ZemSpaceDraft };
+
+/** Save a new or edited space; returns the space id. */
+export function zemSaveSpace(id: string | null, draft: ZemSpaceDraft): string {
+  const { spaces, update } = useZemStore.getState();
+  const name = draft.name.trim();
+  if (id === null) {
+    const created: ZemSpace = {
+      id: zemNewSpaceId(name, spaces),
+      name,
+      icon: draft.icon,
+      color: draft.color,
+      match: "",
+    };
+    update({ spaces: [...spaces, created] });
+    return created.id;
+  }
+  update({
+    spaces: spaces.map((space) =>
+      space.id === id ? { ...space, name, icon: draft.icon, color: draft.color } : space,
+    ),
+  });
+  return id;
 }
 
-const SHORTCUT_PREFIX = () =>
-  typeof navigator !== "undefined" && isMacPlatform(navigator.platform) ? "⌃" : "Alt+";
+export function zemRemoveSpace(id: string) {
+  const state = useZemStore.getState();
+  state.update(zemDeleteSpace(state, id));
+}
 
-export function ZemSpaceBarView(props: ZemSpaceBarProps) {
-  const [touchX, setTouchX] = useState<number | null>(null);
-  const step = (direction: 1 | -1) => {
-    const next = zemStepSpace(props.spaces, props.active, direction);
-    if (next !== null) props.onPick(next);
-  };
+export function zemNewDraft(spaces: readonly ZemSpace[]): ZemSpaceDraft {
+  return { name: "", icon: "star", color: zemNextSpaceColor(spaces) };
+}
+
+/** The editor in a T3 popover, shared by the switcher and Settings. */
+export function ZemSpaceEditorPopover(props: {
+  editing: ZemSpaceEditing | null;
+  anchor: Element | null;
+  side?: "top" | "bottom";
+  onChange: (editing: ZemSpaceEditing | null) => void;
+  onSaved?: (id: string, isNew: boolean) => void;
+}) {
+  const spaces = useZemStore((state) => state.spaces);
+  const { editing } = props;
+  const fallback = editing?.id ? zemDefaultSpace(spaces, editing.id) : null;
   return (
-    <div
-      role="tablist"
-      aria-label="Spaces"
-      data-zem="space-bar"
-      className="flex items-center justify-center gap-1 px-1 pt-1"
-      onPointerDown={(event) => setTouchX(event.pointerType === "touch" ? event.clientX : null)}
-      onPointerUp={(event) => {
-        if (touchX === null) return;
-        const distance = event.clientX - touchX;
-        setTouchX(null);
-        if (Math.abs(distance) > 40) step(distance < 0 ? 1 : -1);
+    <Popover
+      open={editing !== null}
+      onOpenChange={(open) => {
+        if (!open) props.onChange(null);
       }}
     >
-      {props.spaces.map((space, index) => {
-        const selected = space.id === props.active;
-        const waiting = selected ? 0 : (props.waiting[space.id] ?? 0);
-        const label = `${space.name} (${SHORTCUT_PREFIX()}${index + 1})${
-          waiting > 0 ? `, ${waiting} waiting on you` : ""
-        }`;
-        return (
-          <SharedTooltipTrigger
-            key={space.id}
-            label={label}
-            render={
-              <button
-                type="button"
-                role="tab"
-                aria-selected={selected}
-                aria-label={label}
-                data-zem-space={space.id}
-                style={{ "--zem-c": `var(--zem-color-${space.color})` } as CSSProperties}
-                className={cn(
-                  "relative flex size-8 items-center justify-center rounded-lg outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
-                  // The selected space's colour comes from zem.css ([data-zem-space][aria-selected]).
-                  selected ? null : "text-muted-foreground hover:bg-accent hover:text-foreground",
-                )}
-                onClick={() => props.onPick(space.id)}
-              />
+      <PopoverPopup
+        anchor={props.anchor}
+        side={props.side ?? "top"}
+        align="start"
+        padding="compact"
+        sideOffset={6}
+      >
+        {editing ? (
+          <ZemSpaceEditorView
+            draft={editing.draft}
+            isNew={editing.id === null}
+            fallbackName={fallback?.name ?? null}
+            onChange={(draft) => props.onChange({ ...editing, draft })}
+            onCancel={() => props.onChange(null)}
+            onSave={() => {
+              const id = zemSaveSpace(editing.id, editing.draft);
+              props.onChange(null);
+              props.onSaved?.(id, editing.id === null);
+            }}
+            onDelete={
+              editing.id !== null && spaces.length > 1
+                ? () => {
+                    zemRemoveSpace(editing.id!);
+                    props.onChange(null);
+                  }
+                : null
             }
-          >
-            <ZemSpaceGlyph icon={space.icon} className="size-4" />
-            {selected ? (
-              <span
-                aria-hidden
-                data-zem="space-dot"
-                className="absolute -bottom-0.5 h-0.5 w-3 rounded-full"
-              />
-            ) : null}
-            {waiting > 0 ? (
-              <span
-                aria-hidden
-                data-zem="space-badge"
-                className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-3xs leading-none font-semibold tabular-nums"
-              >
-                {waiting > 9 ? "9+" : waiting}
-              </span>
-            ) : null}
-          </SharedTooltipTrigger>
-        );
-      })}
-    </div>
+          />
+        ) : null}
+      </PopoverPopup>
+    </Popover>
   );
 }
 
-/** Space icons in the sidebar footer. Renders nothing while the flag is off. */
+/** The switcher in the sidebar footer. Renders nothing while the flag is off. */
 export function ZemSpaceBar() {
   const active = useZemActiveSpace();
   if (active === null) return null;
@@ -239,216 +403,213 @@ export function ZemSpaceBar() {
 
 function ZemSpaceBarLive(props: { active: string }) {
   const spaces = useZemStore((state) => state.spaces);
-  const projectGroups = useZemStore((state) => state.projectGroups);
-  const workPatterns = useZemStore((state) => state.workPatterns);
-  const projects = useProjects();
   const shells = useQuietThreadShells();
-  const waiting = zemCountBySpace(shells.filter(isWaitingOnYou), projects, spaces, {
-    projectGroups,
-    workPatterns,
-  });
+  const spaceOf = useZemSpaceOf();
+  const [editing, setEditing] = useState<ZemSpaceEditing | null>(null);
+  const [anchor, setAnchor] = useState<HTMLDivElement | null>(null);
+  const waiting: Record<string, number> = {};
+  for (const shell of shells) {
+    if (shell.archivedAt != null || !isWaitingOnYou(shell)) continue;
+    const space = spaceOf(shell);
+    if (space !== null) waiting[space] = (waiting[space] ?? 0) + 1;
+  }
+  const keys = zemSpaceKeys();
   return (
-    <ZemSpaceBarView
-      spaces={spaces}
-      active={props.active}
-      waiting={waiting}
-      onPick={zemSwitchSpace}
-    />
+    <div ref={setAnchor} className="-mx-2 -mt-1">
+      <ZemSpaceSwitcherView
+        spaces={spaces}
+        active={props.active}
+        waiting={waiting}
+        keyLabel={keys.jump}
+        onPick={zemSwitchSpace}
+        onAdd={() => setEditing({ id: null, draft: zemNewDraft(spaces) })}
+        onEdit={(id) => {
+          const space = spaces.find((item) => item.id === id);
+          if (space) {
+            setEditing({
+              id,
+              draft: { name: space.name, icon: space.icon, color: space.color },
+            });
+          }
+        }}
+      />
+      <ZemSpaceEditorPopover
+        editing={editing}
+        anchor={anchor}
+        onChange={setEditing}
+        onSaved={(id, isNew) => {
+          if (isNew) zemSwitchSpace(id);
+        }}
+      />
+      <ZemSpaceFlash />
+    </div>
   );
 }
 
-// ── Pinned threads ────────────────────────────────────────────────────────────
+const FLASH_MS = 700;
 
-export type ZemPinTone = "running" | "waiting" | "failed" | "idle";
-
-export interface ZemPinRow {
-  readonly key: string;
-  readonly title: string;
-  readonly tone: ZemPinTone;
-  readonly jumpLabel: string | null;
+/** The landed-in space's name over the sidebar for a moment. */
+function ZemSpaceFlash() {
+  const flash = useFlashStore((state) => state.flash);
+  const seq = useFlashStore((state) => state.seq);
+  const [box, setBox] = useState<CSSProperties | null>(null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- positions the flash over the sidebar and hides it after a moment
+  useEffect(() => {
+    if (seq === 0) return;
+    const rect = document.querySelector('[data-sidebar="sidebar"]')?.getBoundingClientRect();
+    if (!rect) return;
+    setBox({ position: "fixed", left: rect.left, top: rect.top, width: rect.width, height: rect.height });
+    const timer = window.setTimeout(() => setBox(null), FLASH_MS);
+    return () => window.clearTimeout(timer);
+  }, [seq]);
+  if (!flash) return null;
+  return (
+    <div aria-hidden={box === null} className="pointer-events-none z-30" style={box ?? { display: "none" }}>
+      <div className="relative size-full">
+        <ZemSpaceFlashView name={flash.name} icon={flash.icon} visible={box !== null} />
+      </div>
+    </div>
+  );
 }
 
-export interface ZemPinnedProps {
-  readonly spaceName: string;
-  readonly rows: readonly ZemPinRow[];
-  readonly currentKey: string | null;
-  /** Shown when the thread on screen is not pinned yet and there is room. */
-  readonly canPinCurrent: boolean;
-  readonly onOpen: (key: string) => void;
-  readonly onUnpin: (key: string) => void;
-  readonly onMove: (from: number, to: number) => void;
-  readonly onPinCurrent: () => void;
+// ── Header and All view (top of the thread list) ──────────────────────────────
+
+/** The space's name and thread count, and in All a legend and colour stripes per row. */
+export function ZemSpaceHeader() {
+  const active = useZemActiveSpace();
+  if (active === null) return null;
+  return <ZemSpaceHeaderLive active={active} />;
 }
 
-const TONE_DOT: Record<ZemPinTone, string> = {
-  running: "bg-info animate-pulse motion-reduce:animate-none",
-  waiting: "bg-warning",
-  failed: "bg-destructive",
-  idle: "bg-muted-foreground/40",
+function ZemSpaceHeaderLive(props: { active: string }) {
+  const spaces = useZemStore((state) => state.spaces);
+  const shells = useQuietThreadShells();
+  const spaceOf = useZemSpaceOf();
+  const live = shells.filter((shell) => shell.archivedAt == null);
+  if (props.active !== ZEM_ALL_SPACE) {
+    const space = spaces.find((item) => item.id === props.active);
+    const count = live.filter((shell) => spaceOf(shell) === props.active).length;
+    return <ZemSpaceHeaderView name={space?.name ?? "Space"} icon={space?.icon ?? null} count={count} />;
+  }
+  const colorBySpace = new Map(spaces.map((space) => [space.id, space.color]));
+  const rules = live
+    .map((shell) => {
+      const color = colorBySpace.get(spaceOf(shell) ?? "");
+      if (!color) return null;
+      const key = CSS.escape(scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)));
+      return `[data-thread-item="${key}"]{box-shadow:inset 2px 0 0 var(--zem-color-${color})}`;
+    })
+    .filter((rule) => rule !== null)
+    .join("\n");
+  return (
+    <>
+      <ZemSpaceHeaderView name="All spaces" icon={null} count={live.length} />
+      <div data-zem="space-legend" className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3 pb-1.5">
+        {spaces.map((space) => (
+          <button
+            key={space.id}
+            type="button"
+            className="flex items-center gap-1 rounded text-2xs text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            onClick={() => zemSwitchSpace(space.id)}
+          >
+            <span
+              aria-hidden
+              data-zem="space-dot-tag"
+              style={{ "--zem-c": `var(--zem-color-${space.color})` } as CSSProperties}
+              className="size-1.5 rounded-full"
+            />
+            {space.name}
+          </button>
+        ))}
+      </div>
+      <style>{rules}</style>
+    </>
+  );
+}
+
+// ── Drag a thread onto a space, or move it from the thread menu ───────────────
+
+interface DragEndLike {
+  readonly active: { readonly id: string | number };
+  readonly activatorEvent: Event | null;
+  readonly delta: { readonly x: number; readonly y: number };
+}
+
+/** True when the drop landed on a space in the switcher (and the thread moved there). */
+export function zemDropOnSpace(event: DragEndLike): boolean {
+  if (!useZemStore.getState().flags.spaces) return false;
+  const start = event.activatorEvent as (Event & { clientX?: number; clientY?: number }) | null;
+  if (typeof start?.clientX !== "number" || typeof start.clientY !== "number") return false;
+  const x = start.clientX + event.delta.x;
+  const y = start.clientY + event.delta.y;
+  const tab = document
+    .elementsFromPoint(x, y)
+    .map((element) => element.closest<HTMLElement>("[data-zem-switch]"))
+    .find((element) => element !== null);
+  const id = tab?.dataset.zemSwitch;
+  if (!id || id === ZEM_ALL_SPACE) return false;
+  zemAssignThread(String(event.active.id), id);
+  const space = useZemStore.getState().spaces.find((item) => item.id === id);
+  if (space) {
+    useFlashStore.setState((state) => ({
+      flash: { name: `Moved to ${space.name}`, icon: space.icon },
+      seq: state.seq + 1,
+    }));
+  }
+  return true;
+}
+
+const MENU_PREFIX = "zem-space:";
+const MENU_FOLLOW = "zem-space-follow";
+
+/** "Move to space" for the thread menu; empty while the flag is off. */
+export function zemSpaceMenuItems(threadKey: string) {
+  const { flags, spaces, threadSpaces } = useZemStore.getState();
+  if (!flags.spaces) return [];
+  const own = threadSpaces[threadKey];
+  const children = spaces.map((space) => ({
+    id: `${MENU_PREFIX}${space.id}`,
+    label: space.name,
+    checked: own === space.id,
+  }));
+  if (own) children.push({ id: MENU_FOLLOW, label: "Follow its project", checked: false });
+  return [{ id: "zem-space-menu", label: "Move to space", separatorBefore: true, children }];
+}
+
+/** Handles a "Move to space" pick; false for any other menu item. */
+export function zemHandleSpaceMenu(clicked: string, threadKey: string): boolean {
+  if (clicked === MENU_FOLLOW) {
+    zemAssignThread(threadKey, null);
+    return true;
+  }
+  if (!clicked.startsWith(MENU_PREFIX)) return false;
+  zemAssignThread(threadKey, clicked.slice(MENU_PREFIX.length));
+  return true;
+}
+
+// ── Calm rows ─────────────────────────────────────────────────────────────────
+
+/**
+ * One line per thread with Spaces on: project icon, title and the time-or-status glyph. Every item
+ * is listed, since items a layout leaves out fall back to their default line.
+ */
+export const ZEM_CALM_ROW_LAYOUT = {
+  top: ["projectIcon", "title", "spacer", "time"],
+  middle: [],
+  bottom: [],
+  hidden: [
+    "projectName",
+    "environment:wide",
+    "branch:wide",
+    "terminals",
+    "subagents",
+    "pullRequest",
+    "issues",
+    "agents",
+  ],
 };
 
-export function ZemPinnedView(props: ZemPinnedProps) {
-  const [dragFrom, setDragFrom] = useState<number | null>(null);
-  if (props.rows.length === 0 && !props.canPinCurrent) return null;
-  return (
-    <section data-zem="space-pins" aria-label={`${props.spaceName} pins`} className="px-2 pb-2">
-      <div className="flex h-6 items-center gap-1 px-1 text-2xs font-medium tracking-wide text-muted-foreground uppercase">
-        <PinIcon aria-hidden className="size-3" />
-        <span>Pinned</span>
-        {props.canPinCurrent ? (
-          <button
-            type="button"
-            data-zem="pin-current"
-            className="ms-auto rounded px-1 font-normal tracking-normal normal-case hover:bg-accent hover:text-foreground"
-            onClick={props.onPinCurrent}
-          >
-            Pin this thread
-          </button>
-        ) : null}
-      </div>
-      <ul className="flex flex-col gap-px">
-        {props.rows.map((row, index) => (
-          <li
-            key={row.key}
-            draggable
-            onDragStart={(event) => {
-              setDragFrom(index);
-              event.dataTransfer.effectAllowed = "move";
-            }}
-            onDragOver={(event) => {
-              if (dragFrom !== null) event.preventDefault();
-            }}
-            onDrop={(event) => {
-              event.preventDefault();
-              if (dragFrom !== null) props.onMove(dragFrom, index);
-              setDragFrom(null);
-            }}
-            onDragEnd={() => setDragFrom(null)}
-            className="group/pin relative"
-          >
-            <button
-              type="button"
-              data-zem-pin={row.key}
-              aria-current={row.key === props.currentKey ? "page" : undefined}
-              className={cn(
-                "flex h-7 w-full min-w-0 items-center gap-2 rounded-md ps-2 pe-7 text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                row.key === props.currentKey
-                  ? "bg-accent text-foreground"
-                  : "text-foreground/90 hover:bg-accent/60",
-              )}
-              onClick={() => props.onOpen(row.key)}
-            >
-              <span
-                aria-hidden
-                className={cn("size-1.5 shrink-0 rounded-full", TONE_DOT[row.tone])}
-              />
-              <span className="min-w-0 flex-1 truncate">{row.title}</span>
-              {row.jumpLabel ? (
-                <span className="shrink-0 text-2xs text-muted-foreground tabular-nums group-hover/pin:invisible">
-                  {row.jumpLabel}
-                </span>
-              ) : null}
-            </button>
-            <button
-              type="button"
-              aria-label={`Unpin ${row.title}`}
-              className="absolute inset-y-0 end-1 my-auto hidden size-5 items-center justify-center rounded text-muted-foreground group-hover/pin:flex hover:bg-background hover:text-foreground focus-visible:flex"
-              onClick={() => props.onUnpin(row.key)}
-            >
-              <PinOffIcon aria-hidden className="size-3" />
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
-
-function toneOf(shell: EnvironmentThreadShell | undefined): ZemPinTone {
-  if (!shell) return "idle";
-  if (isWaitingOnYou(shell)) return "waiting";
-  const status = shell.runtime?.status ?? shell.latestRun?.status;
-  if (
-    status === "running" ||
-    status === "starting" ||
-    status === "queued" ||
-    status === "preparing" ||
-    status === "waiting"
-  )
-    return "running";
-  if (status === "failed") return "failed";
-  return "idle";
-}
-
-/** Live pinned keys for the active space, for the sidebar's ⌘1–⌘9. Empty while off. */
-export function useZemPinnedKeys(known: (key: string) => boolean): string[] {
-  const active = useZemActiveSpace();
-  const pins = useZemStore((state) => state.spacePins);
-  if (active === null || active === ZEM_ALL_SPACE) return [];
-  return zemLivePins(pins, active, known);
-}
-
-/** The pinned section above the thread list. */
-export function ZemPinned(props: {
-  readonly pinnedKeys: readonly string[];
-  readonly currentKey: string | null;
-  readonly jumpLabels: ReadonlyMap<string, string>;
-}) {
-  const active = useZemActiveSpace();
-  const spaces = useZemStore((state) => state.spaces);
-  const spacePins = useZemStore((state) => state.spacePins);
-  const shells = useQuietThreadShells();
-  const open = useOpenThread();
-  if (active === null || active === ZEM_ALL_SPACE) return null;
-  const space = spaces.find((item) => item.id === active);
-  const byKey = new Map<string, EnvironmentThreadShell>();
-  for (const shell of shells) {
-    byKey.set(scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)), shell);
-  }
-  const allPins = spacePins[active] ?? [];
-  const update = (next: typeof allPins) =>
-    useZemStore.getState().update({
-      spacePins: { ...useZemStore.getState().spacePins, [active]: next },
-    });
-  const rows = props.pinnedKeys.map((key) => ({
-    key,
-    title: byKey.get(key)?.title ?? "Thread",
-    tone: toneOf(byKey.get(key)),
-    jumpLabel: props.jumpLabels.get(key) ?? null,
-  }));
-  const current = props.currentKey;
-  return (
-    <ZemPinnedView
-      spaceName={space?.name ?? "Space"}
-      rows={rows}
-      currentKey={current}
-      canPinCurrent={
-        current !== null &&
-        byKey.has(current) &&
-        !allPins.includes(current) &&
-        allPins.length < ZEM_MAX_PINS
-      }
-      onOpen={(key) => {
-        const ref = parseScopedThreadKey(key);
-        if (ref) open(ref);
-      }}
-      onUnpin={(key) => update(allPins.filter((item) => item !== key))}
-      onMove={(from, to) => {
-        const fromKey = props.pinnedKeys[from];
-        const toKey = props.pinnedKeys[to];
-        if (fromKey === undefined || toKey === undefined) return;
-        const moved = zemMovePin(
-          { [active]: allPins },
-          active,
-          allPins.indexOf(fromKey),
-          allPins.indexOf(toKey),
-        );
-        update(moved[active] ?? allPins);
-      }}
-      onPinCurrent={() => {
-        if (current === null) return;
-        update(zemTogglePin({ [active]: allPins }, active, current)[active] ?? allPins);
-      }}
-    />
-  );
+/** True while Spaces is on: rows are slim and single-line. */
+export function useZemCalmRows(): boolean {
+  return useZemFlag("spaces");
 }
