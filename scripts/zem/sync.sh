@@ -3,7 +3,9 @@
 #   - no new nightly tag: does nothing
 #   - clean rebase: moves zem/base to the tag, force-pushes zem/frontend, builds on a remote box
 #     and republishes the zem-latest release tarball
-#   - conflicts: leaves both branches alone and opens a draft PR that shows the conflicts
+#   - zem/frontend already rebased onto the tag by hand (after a conflict): moves zem/base, builds, publishes
+#   - conflicts: leaves both branches alone, lists the files and exits 3 so whoever runs it resolves
+#     them (rebase by hand, push zem/frontend, run this again). ZEM_OPEN_CONFLICT_PR=1 also opens a draft PR.
 #
 # Needs: a checkout of the fork with remotes `origin` (upstream) and `fork`, gh signed in with
 # repo + workflow scopes, and ZEM_RUNNER_DIR pointing at a small folder the build command can use.
@@ -35,14 +37,7 @@ if [ "$tag_sha" = "$base_sha" ]; then
 fi
 log "new nightly $newest (${tag_sha:0:8}), base was ${base_sha:0:8}"
 
-git checkout -q -B zem/frontend fork/zem/frontend
-if git rebase -q --onto "$tag_sha" "$base_sha" zem/frontend; then
-  # Move zem/base through the API: upstream commits never pass through a local push.
-  gh api -X PATCH "repos/$FORK/git/refs/heads/zem/base" -f sha="$tag_sha" -F force=true >/dev/null
-  git fetch -q fork zem/base
-  git push -q --force-with-lease=zem/frontend:"$(git rev-parse fork/zem/frontend)" fork zem/frontend
-  log "rebased onto $newest and pushed"
-
+build_and_publish() {
   cp scripts/zem/box.sh "$RUNNER_DIR/box.sh"
   rm -f "$RUNNER_DIR/out/zem-dist.tgz"
   (cd "$RUNNER_DIR" && eval "$BUILD_CMD")
@@ -50,19 +45,56 @@ if git rebase -q --onto "$tag_sha" "$base_sha" zem/frontend; then
   notes="Built from zem/frontend $(git rev-parse --short HEAD) on top of $newest. Install with scripts/zem/update-frontend.sh."
   ZEM_FORK="$FORK" "$REPO_DIR/scripts/zem/publish.sh" "$RUNNER_DIR/out/zem-dist.tgz" "Oz Lab frontend ($newest)" "$notes"
   log "published zem-latest for $newest"
+}
+move_base() {
+  # Move zem/base through the API: upstream commits never pass through a local push.
+  gh api -X PATCH "repos/$FORK/git/refs/heads/zem/base" -f sha="$tag_sha" -F force=true >/dev/null
+  git fetch -q fork zem/base
+}
+
+git checkout -q -B zem/frontend fork/zem/frontend
+if git merge-base --is-ancestor "$tag_sha" fork/zem/frontend; then
+  log "zem/frontend is already rebased onto $newest, moving zem/base and publishing"
+  move_base
+  build_and_publish
+  exit 0
+fi
+if git rebase -q --onto "$tag_sha" "$base_sha" zem/frontend; then
+  move_base
+  git push -q --force-with-lease=zem/frontend:"$(git rev-parse fork/zem/frontend)" fork zem/frontend
+  log "rebased onto $newest and pushed"
+  build_and_publish
   exit 0
 fi
 
 conflicts=$(git diff --name-only --diff-filter=U | sed 's/^/- /')
 git rebase --abort
-sync_branch="zem/sync/$newest"
-if gh pr list -R "$FORK" --head zem/frontend --base "$sync_branch" --state open --json number -q '.[0].number' | grep -q .; then
-  log "conflict PR for $newest already open"
-  exit 0
+log "CONFLICT rebasing onto $newest ($tag_sha), base ${base_sha:0:8}. Conflicting files:"
+printf '%s\n' "$conflicts"
+log "resolve: git rebase --onto $newest $base_sha zem/frontend, fix, push zem/frontend, run sync again"
+if [ "${ZEM_OPEN_CONFLICT_PR:-0}" = 1 ]; then
+  sync_branch="zem/sync/$newest"
+  if gh pr list -R "$FORK" --head zem/frontend --base "$sync_branch" --state open --json number -q '.[0].number' | grep -q .; then
+    log "conflict PR for $newest already open"
+  else
+    gh api -X POST "repos/$FORK/git/refs" -f ref="refs/heads/$sync_branch" -f sha="$tag_sha" >/dev/null 2>&1 ||
+      gh api -X PATCH "repos/$FORK/git/refs/heads/$sync_branch" -f sha="$tag_sha" -F force=true >/dev/null
+    body=$(cat <<BODY
+## Summary
+zem/frontend does not rebase cleanly onto $newest. zem-latest stays on the previous build until this is fixed.
+
+Conflicting files:
+$conflicts
+
+## Testing
+1. Run \`git rebase --onto $newest $base_sha zem/frontend\`, resolve the files above and finish the rebase. Expected: \`git status\` shows no conflicts.
+2. Push zem/frontend to the fork and run \`./box.sh check\` on Boat. Expected: no \`error TS\` lines, 0 lint errors, format check passes.
+3. Run \`scripts/zem/sync.sh\` again. Expected: it logs "already rebased onto $newest" and "published zem-latest for $newest".
+BODY
+)
+    gh pr create -R "$FORK" --draft --head zem/frontend --base "$sync_branch" \
+      --title "Sync conflicts with $newest" --body "$body"
+    log "opened a draft conflict PR"
+  fi
 fi
-gh api -X POST "repos/$FORK/git/refs" -f ref="refs/heads/$sync_branch" -f sha="$tag_sha" >/dev/null 2>&1 ||
-  gh api -X PATCH "repos/$FORK/git/refs/heads/$sync_branch" -f sha="$tag_sha" -F force=true >/dev/null
-body=$(printf 'zem/frontend does not rebase cleanly onto %s.\n\nConflicting files:\n%s\n\nFix: rebase zem/frontend onto %s locally, push, then move zem/base to the tag. zem-latest stays on the previous build until then.\n' "$newest" "$conflicts" "$newest")
-gh pr create -R "$FORK" --draft --head zem/frontend --base "$sync_branch" \
-  --title "Sync conflicts with $newest" --body "$body"
-log "conflicts with $newest, opened a draft PR"
+exit 3
