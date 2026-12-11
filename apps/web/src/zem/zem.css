@@ -23,6 +23,17 @@
   --zem-color-amber: oklch(0.62 0.14 65);
   --zem-color-rose: oklch(0.57 0.18 10);
   --zem-color-green: oklch(0.56 0.12 150);
+  --zem-color-indigo: oklch(0.5 0.2 275);
+  --zem-color-slate: oklch(0.5 0.03 250);
+  /* Second gradient stop per theme: a neighbouring hue, like Arc's two-colour spaces. */
+  --zem-color2-purple: oklch(0.6 0.17 340);
+  --zem-color2-teal: oklch(0.6 0.1 230);
+  --zem-color2-blue: oklch(0.6 0.14 210);
+  --zem-color2-amber: oklch(0.65 0.15 35);
+  --zem-color2-rose: oklch(0.6 0.15 340);
+  --zem-color2-green: oklch(0.6 0.1 185);
+  --zem-color2-indigo: oklch(0.58 0.16 300);
+  --zem-color2-slate: oklch(0.55 0.04 210);
 }
 
 :root.dark {
@@ -32,26 +43,27 @@
   --zem-color-amber: oklch(0.8 0.13 75);
   --zem-color-rose: oklch(0.74 0.14 12);
   --zem-color-green: oklch(0.76 0.12 150);
+  --zem-color-indigo: oklch(0.72 0.14 275);
+  --zem-color-slate: oklch(0.72 0.03 250);
+  --zem-color2-purple: oklch(0.7 0.14 340);
+  --zem-color2-teal: oklch(0.72 0.08 230);
+  --zem-color2-blue: oklch(0.72 0.11 210);
+  --zem-color2-amber: oklch(0.76 0.13 40);
+  --zem-color2-rose: oklch(0.72 0.12 340);
+  --zem-color2-green: oklch(0.74 0.09 185);
+  --zem-color2-indigo: oklch(0.7 0.13 300);
+  --zem-color2-slate: oklch(0.7 0.04 210);
 }
 
-html[data-zem-space-color="purple"] {
-  --zem-space-accent: var(--zem-color-purple);
-}
-html[data-zem-space-color="teal"] {
-  --zem-space-accent: var(--zem-color-teal);
-}
-html[data-zem-space-color="blue"] {
-  --zem-space-accent: var(--zem-color-blue);
-}
-html[data-zem-space-color="amber"] {
-  --zem-space-accent: var(--zem-color-amber);
-}
-html[data-zem-space-color="rose"] {
-  --zem-space-accent: var(--zem-color-rose);
-}
-html[data-zem-space-color="green"] {
-  --zem-space-accent: var(--zem-color-green);
-}
+
+html[data-zem-space-color="purple"] { --zem-space-accent: var(--zem-color-purple); --zem-space-accent2: var(--zem-color2-purple); }
+html[data-zem-space-color="teal"] { --zem-space-accent: var(--zem-color-teal); --zem-space-accent2: var(--zem-color2-teal); }
+html[data-zem-space-color="blue"] { --zem-space-accent: var(--zem-color-blue); --zem-space-accent2: var(--zem-color2-blue); }
+html[data-zem-space-color="amber"] { --zem-space-accent: var(--zem-color-amber); --zem-space-accent2: var(--zem-color2-amber); }
+html[data-zem-space-color="rose"] { --zem-space-accent: var(--zem-color-rose); --zem-space-accent2: var(--zem-color2-rose); }
+html[data-zem-space-color="green"] { --zem-space-accent: var(--zem-color-green); --zem-space-accent2: var(--zem-color2-green); }
+html[data-zem-space-color="indigo"] { --zem-space-accent: var(--zem-color-indigo); --zem-space-accent2: var(--zem-color2-indigo); }
+html[data-zem-space-color="slate"] { --zem-space-accent: var(--zem-color-slate); --zem-space-accent2: var(--zem-color2-slate); }
 
 /* Doubled attribute so the accent wins over a picked app theme. */
 html[data-zem-space-color][data-zem-space-color] {
@@ -59,16 +71,27 @@ html[data-zem-space-color][data-zem-space-color] {
   --ring: var(--zem-space-accent);
 }
 
+/* One smooth, opaque gradient for the whole sidebar. Mixed into --background (never transparent)
+   so rows that paint on their own layers (content-visibility) can't show bands through it. */
 html[data-zem-space-color] [data-sidebar="sidebar"] {
+  background-color: var(--background);
   background-image: linear-gradient(
-    180deg,
-    color-mix(in oklab, var(--zem-space-accent) 16%, transparent) 0%,
-    color-mix(in oklab, var(--zem-space-accent) 6%, transparent) 40%,
-    color-mix(in oklab, var(--zem-space-accent) 3%, transparent) 100%
+    170deg,
+    color-mix(in oklab, var(--zem-space-accent) 20%, var(--background)) 0%,
+    color-mix(in oklab, var(--zem-space-accent2) 10%, var(--background)) 55%,
+    color-mix(in oklab, var(--zem-space-accent2) 6%, var(--background)) 100%
   );
-  transition: background-image 200ms ease-out;
+}
+:root.dark[data-zem-space-color] [data-sidebar="sidebar"] {
+  background-image: linear-gradient(
+    170deg,
+    color-mix(in oklab, var(--zem-space-accent) 18%, var(--background)) 0%,
+    color-mix(in oklab, var(--zem-space-accent2) 8%, var(--background)) 55%,
+    color-mix(in oklab, var(--zem-space-accent2) 4%, var(--background)) 100%
+  );
 }
 
+[data-zem-switch][aria-selected="true"],
 [data-zem-space][aria-selected="true"] {
   background-color: color-mix(in oklab, var(--zem-c) 18%, transparent);
   color: var(--zem-c);
@@ -81,4 +104,40 @@ html[data-zem-space-color] [data-sidebar="sidebar"] {
 /* Dark text on the amber badge reads in both themes. */
 [data-zem="space-badge"] {
   color: oklch(0.22 0.03 60);
+}
+
+[data-zem="space-swatch"],
+[data-zem="space-editor-preview"] {
+  background-image: linear-gradient(135deg, var(--zem-c), var(--zem-c2));
+}
+[data-zem="space-editor-preview"] {
+  color: white;
+}
+[data-zem="space-header-icon"] {
+  background-color: color-mix(in oklab, var(--zem-space-accent, var(--primary)) 22%, transparent);
+  color: var(--zem-space-accent, var(--primary));
+}
+[data-zem="space-flash"] {
+  opacity: 0;
+  transform: translateY(4px) scale(0.98);
+  transition: opacity 160ms ease-out, transform 160ms ease-out;
+}
+[data-zem="space-flash"][data-visible="true"] {
+  opacity: 1;
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-zem="space-flash"] {
+    transition: none;
+  }
+}
+/* The pinned tray: one soft surface, rows inside stay flat. */
+[data-zem="pinned-tray"] {
+  background-color: color-mix(in oklab, var(--background) 55%, transparent);
+}
+:root.dark [data-zem="pinned-tray"] {
+  background-color: color-mix(in oklab, var(--foreground) 5%, transparent);
+}
+[data-zem="space-dot-tag"] {
+  background-color: var(--zem-c);
 }
