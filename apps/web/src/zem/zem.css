@@ -95,18 +95,25 @@ html[data-zem-space-color][data-zem-space-color] {
 }
 
 /* One smooth, opaque gradient for the whole sidebar. Mixed into --background (never transparent)
-   so rows that paint on their own layers (content-visibility) can't show bands through it. */
+   so rows that paint on their own layers (content-visibility) can't show bands through it.
+   Upstream's surface-grain stays on top; the gradient gets its own full-size, unrepeated layer
+   (the grain utility's 256px tile size would otherwise repeat the gradient in 256px bands). */
 html[data-zem-space-color] [data-sidebar="sidebar"] {
-  background-color: var(--background);
-  background-image: linear-gradient(
+  --zem-sidebar-gradient: linear-gradient(
     170deg,
     color-mix(in oklab, var(--zem-space-accent) 20%, var(--background)) 0%,
     color-mix(in oklab, var(--zem-space-accent2) 10%, var(--background)) 55%,
     color-mix(in oklab, var(--zem-space-accent2) 6%, var(--background)) 100%
   );
+  background-color: var(--background);
+  background-image: var(--surface-grain), var(--zem-sidebar-gradient);
+  background-size:
+    var(--surface-grain-size),
+    100% 100%;
+  background-repeat: repeat, no-repeat;
 }
 :root.dark[data-zem-space-color] [data-sidebar="sidebar"] {
-  background-image: linear-gradient(
+  --zem-sidebar-gradient: linear-gradient(
     170deg,
     color-mix(in oklab, var(--zem-space-accent) 18%, var(--background)) 0%,
     color-mix(in oklab, var(--zem-space-accent2) 8%, var(--background)) 55%,
