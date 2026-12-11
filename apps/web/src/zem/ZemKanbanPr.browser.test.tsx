@@ -87,9 +87,10 @@ const THREADS = [
   thread("acme-billing", 2, "Billing retries on 5xx", { hasPendingApprovals: true }),
   thread("acme-billing", 3, "Flaky export test", {
     pullRequests: [
-      pr(41, "Stabilise the export test", {
+      pr(41, "Stabilise the export test by pinning the clock and seeding every fixture", {
         checksState: "failing",
         mergeability: "conflicting",
+        reviewDecision: "changes-requested",
         additions: 1240,
         deletions: 318,
       }),
@@ -188,7 +189,10 @@ it("shows open PRs inside their cards and opens them in the app", async () => {
         // One block per open PR, the worst news first, and the size of the change.
         expect(document.querySelectorAll('[data-zem="kanban-pr"]')).toHaveLength(4);
         const flaky = screen.getByRole("button", { name: /Read pull request #41/ });
-        await expect.element(flaky).toHaveAccessibleName(/Conflicts, Checks fail/);
+        await expect.element(flaky).toHaveAccessibleName(/Conflicts, Checks fail, Changes asked/);
+        await expect
+          .element(screen.getByRole("button", { name: /Read pull request #43/ }))
+          .toHaveAccessibleName(/Draft/);
         expect(flaky.element().textContent).toContain("+1.2k −318");
         // The reason line steps aside in review; Working keeps "Agent running".
         expect(screen.getByText("Agent running").elements()).toHaveLength(1);
