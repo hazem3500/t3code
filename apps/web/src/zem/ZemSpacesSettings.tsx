@@ -19,7 +19,13 @@ import { useState, type CSSProperties } from "react";
 import { SettingsRow, SettingsSection } from "../components/settings/settingsLayout";
 import { Button } from "../components/ui/button";
 import { Input } from "../components/ui/input";
-import { Select, SelectItem, SelectPopup, SelectTrigger, SelectValue } from "../components/ui/select";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
 import { Switch } from "../components/ui/switch";
 import { cn } from "../lib/utils";
 import { useProjects } from "../state/entities";
@@ -40,7 +46,9 @@ const dot = (space: Pick<ZemSpace, "color">): CSSProperties =>
 
 function SpaceLabel(props: { space: ZemSpace; muted?: boolean }) {
   return (
-    <span className={cn("flex min-w-0 items-center gap-1.5", props.muted && "text-muted-foreground")}>
+    <span
+      className={cn("flex min-w-0 items-center gap-1.5", props.muted && "text-muted-foreground")}
+    >
       <span
         aria-hidden
         data-zem="space-dot-tag"
@@ -253,9 +261,7 @@ function ProjectsRow(props: { spaces: readonly ZemSpace[]; projects: readonly Pr
   const needle = query.trim().toLowerCase();
   const pinned = (project: Project) => {
     const key = zemProjectKey(project);
-    return (
-      spaces.some((space) => space.id === projectSpaces[key]) || hiddenProjects.includes(key)
-    );
+    return spaces.some((space) => space.id === projectSpaces[key]) || hiddenProjects.includes(key);
   };
   const matching = needle
     ? projects.filter((project) => project.title.toLowerCase().includes(needle))
@@ -280,7 +286,10 @@ function ProjectsRow(props: { spaces: readonly ZemSpace[]; projects: readonly Pr
         />
       }
     >
-      <div className="mt-3 overflow-hidden rounded-lg border border-border" data-zem="space-projects">
+      <div
+        className="mt-3 overflow-hidden rounded-lg border border-border"
+        data-zem="space-projects"
+      >
         {byHand.length > 0 ? (
           <ul className="divide-y divide-border/60">
             {byHand.map((project) => (

@@ -159,7 +159,8 @@ export function migrateZemConfig(persisted: unknown, version: number): ZemState 
 function migrateSpacesV3(saved: Partial<ZemState>): Partial<ZemState> {
   const workPatterns = saved.workPatterns ?? ZEM_DEFAULT_WORK_PATTERNS;
   // Spaces never saved means the old defaults, which followed the Work / Personal groups.
-  const oldSpaces = saved.spaces ?? ZEM_DEFAULT_SPACES.map((space) => ({ ...space, match: space.id }));
+  const oldSpaces =
+    saved.spaces ?? ZEM_DEFAULT_SPACES.map((space) => ({ ...space, match: space.id }));
   const groupSpace: Partial<Record<ZemGroup, string>> = {};
   const spaces = oldSpaces.map((space): ZemSpace => {
     const group = space.match.trim().toLowerCase();

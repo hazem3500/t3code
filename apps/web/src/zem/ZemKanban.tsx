@@ -146,7 +146,12 @@ function useKanbanScope() {
     const active = zemResolveSpace(spaces, activeSpace);
     const options: KanbanScopeOption[] = [
       { id: ZEM_ALL_SPACE, label: "All", dot: null, color: null },
-      ...spaces.map((space) => ({ id: space.id, label: space.name, dot: null, color: space.color })),
+      ...spaces.map((space) => ({
+        id: space.id,
+        label: space.name,
+        dot: null,
+        color: space.color,
+      })),
     ];
     return {
       options,
@@ -231,8 +236,7 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
               onClick={() => scope.pick(id)}
               className={cn(
                 "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs text-muted-foreground",
-                scope.value === id &&
-                  "bg-background text-foreground shadow-xs/10 dark:bg-input/72",
+                scope.value === id && "bg-background text-foreground shadow-xs/10 dark:bg-input/72",
               )}
             >
               {dot ? <span aria-hidden className={cn("size-1.5 rounded-full", dot)} /> : null}
