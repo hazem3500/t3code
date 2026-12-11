@@ -34,6 +34,7 @@ export const ZEM_FLAGS = [
   "threadLabels",
   "kanban",
   "kanbanBacklog",
+  "kanbanPr",
   "chiefOfStaff",
   "spaces",
 ] as const;
