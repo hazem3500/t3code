@@ -215,7 +215,7 @@ it("shoots the real sidebar, All view, editor popover and Spaces settings", asyn
       await page.viewport(390, 844);
       const container = document.createElement("div");
       container.className = "bg-background text-foreground";
-      container.style.cssText = "width:390px;height:844px;position:relative";
+      container.style.cssText = "width:390px;height:100vh;position:relative";
       await using screen = await render(
         <SidebarProvider>
           <div className="absolute inset-x-0 bottom-0 p-2">
@@ -233,6 +233,14 @@ it("shoots the real sidebar, All view, editor popover and Spaces settings", asyn
       await expect.element(editor.getByText("Reading", { exact: true })).toBeVisible();
       await settled();
       await page.screenshot({ path: `__screenshots__/phone-create-${theme}.png` });
+      // The keyboard up: the app asks for resizes-content, so the viewport shrinks by its height.
+      await page.viewport(390, 508);
+      await vi.waitFor(() => {
+        const form = document.querySelector('[data-zem="space-editor"]');
+        expect(form?.getBoundingClientRect().bottom ?? 999).toBeLessThan(508);
+        expect(document.getAnimations().filter((a) => a.playState === "running")).toHaveLength(0);
+      });
+      await page.screenshot({ path: `__screenshots__/phone-create-keyboard-${theme}.png` });
       await userEvent.keyboard("{Escape}");
       await expect.element(editor).not.toBeInTheDocument();
       await page.viewport(1280, 800);

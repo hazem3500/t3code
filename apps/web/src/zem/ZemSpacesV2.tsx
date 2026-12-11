@@ -240,7 +240,8 @@ export function ZemSpaceEditorView(props: {
       data-zem="space-editor"
       aria-label={props.isNew ? "New space" : `Edit ${draft.name}`}
       className={cn(
-        "flex w-80 max-w-[calc(100vw-2rem)] flex-col gap-4 text-popover-foreground",
+        // On a phone it spans the screen less a 16px inset each side (26px is the popover's own padding and border).
+        "flex w-[calc(100vw-2rem-26px)] flex-col sm:w-80 gap-4 text-popover-foreground",
         props.framed && "rounded-xl bg-popover p-3 shadow-xl ring-1 ring-border",
         !props.framed && "px-1 py-1",
       )}
@@ -260,12 +261,7 @@ export function ZemSpaceEditorView(props: {
         >
           <ZemSpaceIconView icon={draft.icon} className="size-5 text-xl" />
         </span>
-        <span
-          className={cn(
-            "min-w-0 truncate text-base font-semibold",
-            draft.name.trim() === "" && "opacity-70",
-          )}
-        >
+        <span className="min-w-0 truncate text-base font-semibold">
           {draft.name.trim() || props.defaultName}
         </span>
       </div>
