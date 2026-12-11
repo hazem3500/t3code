@@ -86,7 +86,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
           <input
             autoFocus
             aria-label="Jump to thread"
-            placeholder="Jump to a thread: title, project, branch or label"
+            placeholder="Jump to a thread"
             className="h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
             value={query}
             onChange={(event) => {
@@ -142,7 +142,7 @@ function PaletteDialog({ onClose }: { onClose: () => void }) {
         </ul>
         <div
           data-zem="palette-hints"
-          className="flex items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted-foreground"
+          className="hidden items-center gap-3 border-t border-border px-3 py-1.5 text-xs text-muted-foreground sm:flex pointer-coarse:hidden"
         >
           <span className="inline-flex items-center gap-1">
             <Kbd>↑↓</Kbd> Move
