@@ -5,7 +5,13 @@
  * the pairing token; one OpenMausBot conversation per T3 thread.
  */
 import type { ScopedThreadRef } from "@t3tools/contracts";
-import { ExternalLinkIcon, LoaderCircleIcon, MessagesSquareIcon, SendIcon } from "lucide-react";
+import {
+  CloudOffIcon,
+  ExternalLinkIcon,
+  LoaderCircleIcon,
+  MessagesSquareIcon,
+  SendIcon,
+} from "lucide-react";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Button } from "../components/ui/button";
@@ -362,28 +368,33 @@ function ZemCosMissing({ bridge }: { bridge: ZemOmbBridgeState }) {
     setFailed(!ok);
   };
   return (
-    <PanelNote>
-      <p className="font-medium text-foreground">Can't reach Chief of Staff right now</p>
-      <p className="mt-1">
+    <div data-zem="cos-panel" className="flex flex-col items-center px-6 pt-10 pb-6 text-center">
+      <span className="flex size-10 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <CloudOffIcon className="size-5" aria-hidden />
+      </span>
+      <h3 className="mt-3 text-base font-semibold text-foreground">
+        Can't reach Chief of Staff right now
+      </h3>
+      <p className="mt-1 max-w-xs text-sm text-muted-foreground">
         {bridge.overridden
           ? "The bridge address saved in Settings isn't answering."
           : "The OpenMausBot bridge on oz-box isn't answering."}
       </p>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <Button size="sm" disabled={fixing} onClick={() => void runFix()}>
+      <div className="mt-4 flex flex-wrap justify-center gap-2">
+        <Button size="sm-touch" disabled={fixing} onClick={() => void runFix()}>
           {fixing ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : null}
-          Fix automatically
+          {fixing ? "Fixing…" : "Fix automatically"}
         </Button>
-        <Button size="sm" variant="ghost" disabled={fixing} onClick={bridge.refresh}>
-          Try again
+        <Button size="sm-touch" variant="ghost" disabled={fixing} onClick={bridge.refresh}>
+          Check again
         </Button>
       </div>
       {failed ? (
-        <p role="status" className="mt-3">
+        <p role="status" className="mt-4 max-w-xs text-sm font-medium text-foreground">
           Still no answer. Check that oz-box is online and Tailscale is connected on this device.
         </p>
       ) : null}
-    </PanelNote>
+    </div>
   );
 }
 
