@@ -109,8 +109,14 @@ import {
 } from "../keybindings";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
-import { ZemSidebarFilterBar, useZemLabelFilter, useZemProjectFilter } from "~/zem/ZemGlobal";
-import { ZemPinned, useZemPinnedKeys } from "~/zem/ZemSpaces";
+import { ZemSidebarFilterBar, useZemThreadFilter } from "~/zem/ZemGlobal";
+import {
+  ZEM_CALM_ROW_LAYOUT,
+  useZemCalmRows,
+  zemDropOnSpace,
+  zemHandleSpaceMenu,
+  zemSpaceMenuItems,
+} from "~/zem/ZemSpaces";
 import { zemOpenInTab } from "~/zem/ZemTitleTabs";
 import { useZemStore } from "~/zem/store";
 import { readLocalApi } from "../localApi";
@@ -1179,18 +1185,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const isSearchingThreads = threadSearchQuery.trim().length > 0;
   const threads = useQuietThreadShells(isSearchingThreads);
   const promotingDraftThreadKeys = usePromotingDraftThreadKeys();
-  const zemProjectFilter = useZemProjectFilter();
-  const zemLabelFilter = useZemLabelFilter();
-  const zemThreads =
-    zemProjectFilter === null && zemLabelFilter === null
-      ? threads
-      : threads.filter(
-          (thread) =>
-            (zemProjectFilter === null ||
-              zemProjectFilter(thread.environmentId, thread.projectId)) &&
-            (zemLabelFilter === null ||
-              zemLabelFilter(scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)))),
-        );
+  const zemThreadFilter = useZemThreadFilter();
+  const zemThreads = zemThreadFilter === null ? threads : threads.filter(zemThreadFilter);
   const listedThreads =
     promotingDraftThreadKeys.length === 0
       ? zemThreads
@@ -1262,7 +1258,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const stayOnRouteThread = (threadKey: string) =>
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
-  const rowLayout = resolveSidebarRowLayout(storedRowLayout);
+  // Oz Lab spaces: calm single-line rows (title and one status glyph).
+  const zemCalm = useZemCalmRows();
+  const rowLayout = resolveSidebarRowLayout(zemCalm ? ZEM_CALM_ROW_LAYOUT : storedRowLayout);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
   const scopedProjectRefs = scopedProjectGroups.flatMap((project) => project.memberProjectRefs);
   const scopedProjectKeys = revealWidensScope ? null : chosenScopeProjectKeys;
@@ -1566,16 +1564,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   // Search hides them, so they drop out while it is open.
   const listedDraftIds = isSearchingThreads ? EMPTY_DRAFT_IDS : draftIds;
   const draftIdByRowKey = new Map<string, DraftId>(listedDraftIds.map((id) => [`draft:${id}`, id]));
-  // Oz Lab spaces: the active space's pins come first, so ⌘1–⌘9 open them.
-  const zemPinnedKeys = useZemPinnedKeys((key) => threadByKey.has(key));
-  const orderedRowKeys =
-    zemPinnedKeys.length === 0
-      ? [...draftIdByRowKey.keys(), ...orderedThreadKeys]
-      : [
-          ...zemPinnedKeys,
-          ...draftIdByRowKey.keys(),
-          ...orderedThreadKeys.filter((key) => !zemPinnedKeys.includes(key)),
-        ];
+  const orderedRowKeys = [...draftIdByRowKey.keys(), ...orderedThreadKeys];
   const routeDraftRowKey = `draft:${routeDraftIdForRows}`;
   const routeRowKey = draftIdByRowKey.has(routeDraftRowKey) ? routeDraftRowKey : routeRowThreadKey;
 
@@ -2514,6 +2503,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           activationY: dragActivationY ?? null,
         });
   const handleThreadDragEnd = (event: DragEndEvent) => {
+    // Oz Lab spaces: dropped on a space in the switcher moves the thread there.
+    if (zemDropOnSpace(event)) return;
     if (projectFolders !== null) return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
@@ -3143,7 +3134,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         const wasPoppedOut = isThreadPoppedOut(threadRef);
         const clicked = await settlePromise(() =>
           api.contextMenu.show(
-            buildThreadActionMenuItems({
+            [
+              ...buildThreadActionMenuItems({
               canOperate: readEnvironmentScope(
                 threadRef.environmentId,
                 AuthOrchestrationOperateScope,
@@ -3190,11 +3182,14 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               },
               snoozePresets,
             }),
+              ...zemSpaceMenuItems(scopedThreadKey(threadRef)),
+            ],
             position,
             source,
           ),
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
+        if (zemHandleSpaceMenu(clicked.value, scopedThreadKey(threadRef))) return;
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value))
@@ -3608,13 +3603,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       >
         <SidebarGroup className="flex-1" role="presentation">
           <ZemSidebarFilterBar />
-          {isSearchingThreads ? null : (
-            <ZemPinned
-              pinnedKeys={zemPinnedKeys}
-              currentKey={routeRowThreadKey}
-              jumpLabels={showJumpHints ? jumpLabelByKey : new Map<string, string>()}
-            />
-          )}
           {isSearchingThreads ? (
             threadSearchResults.length > 0 ? (
               <DndContext
@@ -3799,7 +3787,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           ? folderRowsMultiline
                             ? "folder-multiline"
                             : "folder"
-                          : isCard
+                          : isCard && !zemCalm
                             ? "card"
                             : "slim";
                       return (
