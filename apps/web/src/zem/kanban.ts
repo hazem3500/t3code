@@ -80,6 +80,36 @@ export interface ZemKanbanPr {
   readonly checks: "passing" | "failing" | "pending" | null;
   readonly review: "approved" | "changes-requested" | "review-required" | null;
   readonly closedAt: string | null;
+  /** From the server's snapshot; null until it has read the PR. */
+  readonly title: string | null;
+  readonly additions: number | null;
+  readonly deletions: number | null;
+  readonly mergeability: "mergeable" | "conflicting" | "unknown" | null;
+}
+
+/** One status on a PR card: what to show and how loud. */
+export interface ZemPrSignal {
+  readonly kind: "checks" | "review" | "conflicts";
+  readonly tone: "ok" | "bad" | "wait" | "quiet";
+  readonly label: string;
+}
+
+/** The few statuses worth a glance on an open PR, worst first. Merged and closed PRs get none. */
+export function zemPrSignals(pr: ZemKanbanPr): ZemPrSignal[] {
+  if (pr.state !== "open") return [];
+  const signals: ZemPrSignal[] = [];
+  if (pr.mergeability === "conflicting")
+    signals.push({ kind: "conflicts", tone: "bad", label: "Conflicts" });
+  if (pr.checks === "failing") signals.push({ kind: "checks", tone: "bad", label: "Checks fail" });
+  if (pr.review === "changes-requested")
+    signals.push({ kind: "review", tone: "bad", label: "Changes asked" });
+  if (pr.checks === "pending")
+    signals.push({ kind: "checks", tone: "wait", label: "Checks running" });
+  if (pr.checks === "passing") signals.push({ kind: "checks", tone: "ok", label: "Checks pass" });
+  if (pr.review === "approved") signals.push({ kind: "review", tone: "ok", label: "Approved" });
+  if (pr.review === "review-required")
+    signals.push({ kind: "review", tone: "quiet", label: "Needs review" });
+  return signals;
 }
 
 export interface ZemKanbanCard {
@@ -118,6 +148,10 @@ export function zemPrimaryPr(thread: ZemKanbanThread): ZemKanbanPr | null {
     checks: link.snapshot?.checksState ?? null,
     review: link.snapshot?.reviewDecision ?? null,
     closedAt: link.snapshot?.mergedAt ?? link.snapshot?.closedAt ?? null,
+    title: link.snapshot?.title ?? null,
+    additions: link.snapshot?.additions ?? null,
+    deletions: link.snapshot?.deletions ?? null,
+    mergeability: link.snapshot?.mergeability ?? null,
   }));
   prs.sort((a, b) => rank(a.state) - rank(b.state) || b.number - a.number);
   if (prs[0]) return prs[0];
@@ -131,6 +165,10 @@ export function zemPrimaryPr(thread: ZemKanbanThread): ZemKanbanPr | null {
     checks: null,
     review: null,
     closedAt: null,
+    title: null,
+    additions: null,
+    deletions: null,
+    mergeability: null,
   };
 }
 
