@@ -33,7 +33,12 @@ case "$step" in
     test -f apps/web/dist/index.html
     mkdir -p "$RUNNER_DIR/out"
     git log -1 --format='%H' >apps/web/dist/zem-commit.txt
-    tar czf "$RUNNER_DIR/out/zem-dist.tgz" -C apps/web/dist .
+    # Pack a settled copy: build helpers can still touch dist/assets after vp build returns,
+    # and tar exits 1 ("file changed as we read it") when a directory moves under it.
+    sleep 2
+    rm -rf /tmp/zem-dist-stage && cp -a apps/web/dist /tmp/zem-dist-stage
+    tar czf "$RUNNER_DIR/out/zem-dist.tgz" -C /tmp/zem-dist-stage .
+    tar tzf "$RUNNER_DIR/out/zem-dist.tgz" ./index.html ./zem-commit.txt >/dev/null
     ls -la "$RUNNER_DIR/out/zem-dist.tgz"
     ;;
   sh) bash -lc "$*" ;;
