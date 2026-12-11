@@ -187,11 +187,32 @@ it("shoots the Kanban with and without the Backlog column", async () => {
         // The card a thread already covers stays out; six show, two fold away.
         expect(document.querySelectorAll("[data-zem-kanban-backlog-card]")).toHaveLength(6);
         expect(document.querySelector('[data-zem-kanban-backlog-card="13"]')).toBeNull();
-        await expect.element(screen.getByText("Show 2 more")).toBeVisible();
+        // A blocked card says so and offers no Start.
+        const blocked = document.querySelector('[data-zem-kanban-backlog-card="14"]');
+        expect(blocked?.textContent).toContain("Blocked by another card");
+        expect(blocked?.querySelector('[data-zem="kanban-backlog-start"]')).toBeNull();
+        const columns = document.querySelector<HTMLElement>('[aria-label="Kanban columns"]');
+        const list = document.querySelector<HTMLElement>(
+          '[data-zem-kanban-column="backlog"] > div:last-child',
+        );
+        if (size === "phone") {
+          // Phones open on Working; the Backlog is one swipe to the left.
+          await vi.waitFor(() => expect(columns?.scrollLeft).toBeGreaterThan(0));
+        } else {
+          await userEvent.hover(screen.getByText("Dark mode for the invoice PDF"));
+        }
         await frame();
         await page.screenshot({ path: `__screenshots__/backlog-after-${size}-${theme}.png` });
+        columns?.scrollTo({ left: 0 });
+        list?.scrollTo({ top: list.scrollHeight });
+        await expect.element(screen.getByText("Show 2 more")).toBeVisible();
+        await frame();
+        await page.screenshot({ path: `__screenshots__/backlog-end-${size}-${theme}.png` });
         await userEvent.click(screen.getByText("Show 2 more"));
         await expect.element(screen.getByText("Moon phase planting hints")).toBeVisible();
+        list?.scrollTo({ top: list.scrollHeight });
+        await frame();
+        await page.screenshot({ path: `__screenshots__/backlog-expanded-${size}-${theme}.png` });
       }
     }
   }

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -233,6 +234,18 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
   const allSpaces = scope.options[0]?.id ?? null;
   const scopeLabel = scope.options.find((option) => option.id === scope.value)?.label ?? "";
   const close = () => zemToggleKanban(false);
+  // On a phone the Backlog sits off to the left: open on Working, one swipe away from it.
+  const landed = useRef(false);
+  const landOnWorking = (node: HTMLDivElement | null) => {
+    if (!node || landed.current || !backlogOn) return;
+    landed.current = true;
+    if (!window.matchMedia("(max-width: 639px)").matches) return;
+    const working = node.querySelector<HTMLElement>('[data-zem-kanban-column="working"]');
+    if (working) {
+      node.scrollLeft +=
+        working.getBoundingClientRect().left - node.getBoundingClientRect().left - 16;
+    }
+  };
 
   return (
     <div
@@ -375,6 +388,7 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
         />
       ) : (
         <div
+          ref={landOnWorking}
           className="flex min-h-0 flex-1 snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain p-4 sm:snap-none"
           aria-label="Kanban columns"
         >
