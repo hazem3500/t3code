@@ -155,7 +155,7 @@ it("shoots the real sidebar, All view, editor popover and Spaces settings", asyn
       const editor = page.getByRole("form", { name: "New space" });
       await expect.element(editor).toBeVisible();
       await userEvent.keyboard("Reading");
-      await new Promise((resolve) => setTimeout(resolve, 250));
+      await expect.element(editor.getByText("Reading", { exact: true })).toBeVisible();
       await page.screenshot({ path: `__screenshots__/real-create-${theme}.png` });
       await userEvent.keyboard("{Escape}");
     }
@@ -167,7 +167,10 @@ it("shoots the real sidebar, All view, editor popover and Spaces settings", asyn
       await expect.element(screen.getByText("Day-off guard").first()).toBeVisible();
       await userEvent.click(screen.getByRole("button", { name: /follow the rules/ }));
       await expect.element(screen.getByText("garden-planner")).toBeVisible();
-      await page.screenshot({ path: `__screenshots__/real-settings-${theme}.png`, element: container });
+      await page.screenshot({
+        path: `__screenshots__/real-settings-${theme}.png`,
+        element: container,
+      });
     }
   }
 });

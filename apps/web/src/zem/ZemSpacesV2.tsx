@@ -56,7 +56,10 @@ export function ZemSpaceIconView(props: { icon: string; className?: string }) {
 }
 
 const colorVar = (color: ZemSpaceColor): CSSProperties =>
-  ({ "--zem-c": `var(--zem-color-${color})`, "--zem-c2": `var(--zem-color2-${color})` }) as CSSProperties;
+  ({
+    "--zem-c": `var(--zem-color-${color})`,
+    "--zem-c2": `var(--zem-color2-${color})`,
+  }) as CSSProperties;
 
 // ── Switcher ──────────────────────────────────────────────────────────────────
 
@@ -181,7 +184,10 @@ export function ZemSpaceFlashView(props: { name: string; icon: string | null; vi
 export function ZemSpaceHeaderView(props: { name: string; icon: string | null; count: number }) {
   return (
     <div data-zem="space-header" className="flex items-center gap-2 px-3 pt-2 pb-1.5">
-      <span data-zem="space-header-icon" className="flex size-5 items-center justify-center rounded-md">
+      <span
+        data-zem="space-header-icon"
+        className="flex size-5 items-center justify-center rounded-md"
+      >
         {props.icon ? (
           <ZemSpaceIconView icon={props.icon} className="size-3.5 text-xs" />
         ) : (
