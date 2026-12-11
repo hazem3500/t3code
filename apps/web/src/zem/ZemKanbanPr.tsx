@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { PullRequestGlyph } from "../components/pullRequest/pullRequestIcons";
 import { useOpenPrLink } from "../lib/openPullRequestLink";
 import { cn } from "../lib/utils";
@@ -38,7 +39,7 @@ const SIGNAL_ICON: Record<`${ZemPrSignal["kind"]}:${ZemPrSignal["tone"]}`, Lucid
 const TONE_ICON: Record<ZemPrSignal["tone"], string> = {
   ok: "text-success",
   bad: "text-destructive",
-  wait: "text-warning motion-safe:animate-spin motion-safe:[animation-duration:3s]",
+  wait: "text-warning",
   quiet: "text-muted-foreground",
 };
 
@@ -62,39 +63,53 @@ export function ZemKanbanPrBlock(props: {
   const title = pr.title ?? "Pull request";
   const sized = pr.additions !== null && pr.deletions !== null;
   const sameTitle = title.trim().toLowerCase() === props.threadTitle.trim().toLowerCase();
+  const labels = [...(pr.isDraft ? ["Draft"] : []), ...signals.map((signal) => signal.label)];
   return (
-    <button
-      type="button"
-      data-zem="kanban-pr"
-      aria-label={`Read pull request #${pr.number}: ${title}${
-        signals.length > 0 ? `. ${signals.map((signal) => signal.label).join(", ")}` : ""
-      }`}
-      className="pointer-events-auto relative mt-2 flex w-full cursor-pointer flex-col gap-1 rounded-md border border-border/70 bg-muted/40 px-2 py-1.5 text-start transition-colors hover:border-border hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring"
-      onClick={(event) => {
-        if (openPr(event, pr.url, threadRef)) props.onOpened();
-      }}
+    <SharedTooltipTrigger
+      label={title}
+      side="bottom"
+      disabled={sameTitle}
+      render={
+        <button
+          type="button"
+          data-zem="kanban-pr"
+          aria-label={`Read pull request #${pr.number}: ${title}${
+            labels.length > 0 ? `. ${labels.join(", ")}` : ""
+          }`}
+          className="pointer-events-auto relative mt-2 flex min-h-11 w-full cursor-pointer flex-col justify-center gap-1 rounded-md bg-foreground/3 px-2 py-1.5 text-start transition-[background-color,scale] duration-150 ease-out select-none hover:bg-foreground/6 focus-visible:outline-2 focus-visible:outline-ring active:scale-98 motion-reduce:active:scale-100"
+          onClick={(event) => {
+            if (openPr(event, pr.url, threadRef)) props.onOpened();
+          }}
+        />
+      }
     >
-      <span className="flex min-w-0 items-center gap-1.5 text-xs">
+      <span className="flex min-w-0 items-start gap-1.5 text-xs leading-4">
         <Glyph
-          className={cn("size-3.5 shrink-0", pr.isDraft ? "text-muted-foreground" : "text-info")}
+          className={cn(
+            "size-3.5 shrink-0 translate-y-px",
+            pr.isDraft ? "text-muted-foreground" : "text-info",
+          )}
         />
         <span className="shrink-0 text-muted-foreground tabular-nums">#{pr.number}</span>
         {sameTitle ? null : (
-          <span className="min-w-0 truncate font-medium text-foreground">{title}</span>
+          <span className="min-w-0 line-clamp-2 font-medium break-words text-foreground">
+            {title}
+          </span>
         )}
         {sized ? (
           <span
             data-zem="kanban-pr-size"
             aria-hidden
-            className="ms-auto shrink-0 ps-1 font-mono text-2xs tabular-nums"
+            className="ms-auto shrink-0 ps-1 font-mono text-xs tabular-nums"
           >
-            <span className="text-success-foreground">+{compact(pr.additions ?? 0)}</span>{" "}
-            <span className="text-destructive-foreground">−{compact(pr.deletions ?? 0)}</span>
+            <span className="text-diff-addition-foreground">+{compact(pr.additions ?? 0)}</span>{" "}
+            <span className="text-diff-deletion-foreground">−{compact(pr.deletions ?? 0)}</span>
           </span>
         ) : null}
       </span>
-      {signals.length > 0 ? (
+      {signals.length > 0 || pr.isDraft ? (
         <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
+          {pr.isDraft ? <span data-zem-pr-signal="draft">Draft</span> : null}
           {signals.map((signal) => {
             const Icon = SIGNAL_ICON[`${signal.kind}:${signal.tone}`];
             return (
@@ -114,6 +129,6 @@ export function ZemKanbanPrBlock(props: {
           })}
         </span>
       ) : null}
-    </button>
+    </SharedTooltipTrigger>
   );
 }
