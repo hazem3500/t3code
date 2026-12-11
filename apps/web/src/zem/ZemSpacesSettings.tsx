@@ -286,10 +286,7 @@ function ProjectsRow(props: { spaces: readonly ZemSpace[]; projects: readonly Pr
         />
       }
     >
-      <div
-        className="mt-3 overflow-hidden rounded-lg border border-border"
-        data-zem="space-projects"
-      >
+      <div className="mt-3 border-t border-border/60" data-zem="space-projects">
         {byHand.length > 0 ? (
           <ul className="divide-y divide-border/60">
             {byHand.map((project) => (

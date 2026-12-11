@@ -1,13 +1,14 @@
 /** Oz Lab spaces: the shapes and defaults, kept apart so the store can import them. */
+/** Picker order. Purple stays last: it only exists so older saves keep their colour. */
 export const ZEM_SPACE_COLORS = [
-  "purple",
-  "teal",
   "blue",
+  "green",
+  "teal",
   "amber",
   "rose",
-  "green",
   "indigo",
   "slate",
+  "purple",
 ] as const;
 export type ZemSpaceColor = (typeof ZEM_SPACE_COLORS)[number];
 
@@ -49,11 +50,11 @@ export const ZEM_DEFAULT_SPACES: readonly ZemSpace[] = [
     id: "work",
     name: "Work",
     icon: "briefcase",
-    color: "purple",
+    color: "blue",
     match: ZEM_DEFAULT_WORK_PATTERNS,
     guard: true,
   },
-  { id: "personal", name: "Personal", icon: "leaf", color: "teal", match: "" },
+  { id: "personal", name: "Personal", icon: "leaf", color: "green", match: "" },
 ];
 
 export type ZemPins = Readonly<Record<string, readonly string[]>>;

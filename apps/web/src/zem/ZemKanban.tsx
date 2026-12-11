@@ -27,6 +27,22 @@ import {
 import { createPortal } from "react-dom";
 
 import { ProjectFavicon } from "../components/ProjectFavicon";
+import { Button } from "../components/ui/button";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
+import {
+  Empty,
+  EmptyContent,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyTitle,
+} from "../components/ui/empty";
 import { PullRequestGlyph } from "../components/pullRequest/pullRequestIcons";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { isElectron } from "../env";
@@ -36,6 +52,7 @@ import {
   ZEM_KANBAN_COLUMNS,
   zemBuildKanban,
   zemFindBoardLink,
+  zemKanbanIsRunning,
   zemRelativeTime,
   type ZemKanbanCard,
   type ZemKanbanColumnId,
@@ -189,15 +206,12 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
   const threads = useThreadShells();
   const projects = useProjects();
   const scope = useKanbanScope();
-  const projectGroups = useZemStore((state) => state.projectGroups);
-  const workPatterns = useZemStore((state) => state.workPatterns);
   const boardUrl = useZemStore((state) => state.boardUrl);
-  const tint = useZemFlag("projectTint");
   const [query, setQuery] = useState("");
+  const [searchOpen, setSearchOpen] = useState(false);
   const now = useMinuteClock();
 
   const projectByKey = new Map(projects.map((project) => [zemProjectKey(project), project]));
-  const config = { projectGroups, workPatterns };
   const needle = query.trim().toLowerCase();
   const board = zemBuildKanban(threads, now, (thread) => {
     if (!scope.includes(thread)) return false;
@@ -206,6 +220,9 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
     return `${thread.title} ${project?.title ?? ""}`.toLowerCase().includes(needle);
   });
   const total = ZEM_KANBAN_COLUMNS.reduce((sum, column) => sum + board[column.id].length, 0);
+  const allSpaces = scope.options[0]?.id ?? null;
+  const scopeLabel = scope.options.find((option) => option.id === scope.value)?.label ?? "";
+  const close = () => zemToggleKanban(false);
 
   return (
     <div
@@ -213,18 +230,22 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
       role="region"
       aria-label="Kanban"
       className={cn(
-        "z-50 flex min-h-0 flex-col bg-background text-foreground",
+        "z-50 flex min-h-0 flex-col overflow-hidden bg-background text-foreground",
         floating ? "fixed inset-0" : "absolute inset-0 rounded-[inherit]",
       )}
     >
-      <WorkspacePageHeader electron={isElectron} className="border-b border-border/60">
-        <KanbanSquareIcon className="size-4 text-muted-foreground" />
-        <span className="text-sm font-medium">Kanban</span>
-        <span className="text-xs tabular-nums text-muted-foreground">{total} threads</span>
+      <WorkspacePageHeader
+        electron={isElectron}
+        className="gap-2 border-b border-border/60 sm:gap-3"
+      >
+        <KanbanSquareIcon className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
+        <h1 className="shrink-0 text-sm font-medium">Kanban</h1>
         <div
           role="radiogroup"
           aria-label="Space"
-          className="ms-2 flex items-center rounded-lg bg-muted/40 p-0.5"
+          className={cn(
+            "hidden min-w-0 items-center overflow-x-auto rounded-lg bg-muted/40 p-0.5 [scrollbar-width:none] sm:ms-2 sm:flex",
+          )}
         >
           {scope.options.map(({ id, label, dot, color }) => (
             <button
@@ -235,7 +256,7 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
               data-zem-kanban-space={id}
               onClick={() => scope.pick(id)}
               className={cn(
-                "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs text-muted-foreground",
+                "flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs text-muted-foreground sm:h-6",
                 scope.value === id && "bg-background text-foreground shadow-xs/10 dark:bg-input/72",
               )}
             >
@@ -252,92 +273,206 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
             </button>
           ))}
         </div>
-        <div className="ms-auto flex items-center gap-2">
-          <label className="flex h-7 w-52 items-center gap-2 rounded-md border border-border/70 px-2 text-muted-foreground">
+        {/* A phone has no room for every space: one picker instead of a strip that overflows. */}
+        <Select
+          modal={false}
+          value={scope.value}
+          items={scope.options.map(({ id, label }) => ({ value: id, label }))}
+          onValueChange={(value: string | null) => {
+            if (value) scope.pick(value);
+          }}
+        >
+          <SelectTrigger
+            size="sm"
+            aria-label="Space"
+            data-zem="kanban-space-select"
+            className={cn("w-auto min-w-0 sm:hidden", searchOpen && "hidden")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectPopup alignItemWithTrigger={false}>
+            {scope.options.map(({ id, label }) => (
+              <SelectItem key={id} value={id}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
+        <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2">
+          <label
+            className={cn(
+              "h-8 w-44 items-center gap-2 rounded-md border border-border/70 px-2 text-muted-foreground sm:flex sm:h-7 sm:w-52",
+              searchOpen ? "flex" : "hidden",
+            )}
+          >
             <SearchIcon className="size-3.5 shrink-0" />
             <input
               aria-label="Filter threads"
               value={query}
+              autoFocus={searchOpen}
               onChange={(event) => setQuery(event.target.value)}
+              onBlur={() => {
+                if (query.trim() === "") setSearchOpen(false);
+              }}
               placeholder="Filter threads…"
-              className="min-w-0 flex-1 bg-transparent text-xs text-foreground outline-none placeholder:text-muted-foreground/60"
+              className="min-w-0 flex-1 bg-transparent text-base text-foreground outline-none placeholder:text-muted-foreground sm:text-xs"
             />
           </label>
+          {searchOpen ? null : (
+            <Button
+              variant="ghost-muted"
+              size="icon"
+              className="size-11 sm:hidden"
+              aria-label="Filter threads"
+              data-zem="kanban-search"
+              onClick={() => setSearchOpen(true)}
+            >
+              <SearchIcon />
+            </Button>
+          )}
           {boardUrl.trim() ? (
-            <button
-              type="button"
-              className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+            <Button
+              variant="ghost-muted"
+              size="xs"
+              className="hidden sm:inline-flex"
               onClick={() => openUrl(boardUrl.trim())}
               aria-label="Open the Board, where your decisions live"
             >
-              <ExternalLinkIcon className="size-3" /> Board
-            </button>
+              <ExternalLinkIcon /> Board
+            </Button>
           ) : null}
-          <button
-            type="button"
+          <Button
+            variant="ghost-muted"
+            size="icon"
+            data-zem="kanban-close"
             aria-label="Close Kanban (Esc)"
-            className="rounded-md p-1.5 text-muted-foreground hover:bg-accent hover:text-foreground"
-            onClick={() => zemToggleKanban(false)}
+            className="size-11 sm:size-8"
+            onClick={close}
           >
-            <XIcon className="size-4" />
-          </button>
+            <XIcon />
+          </Button>
         </div>
       </WorkspacePageHeader>
-      <div className="flex min-h-0 flex-1 gap-3 overflow-x-auto p-4" aria-label="Kanban columns">
-        {ZEM_KANBAN_COLUMNS.map((column) => {
-          const cards = board[column.id];
-          return (
-            <section
-              key={column.id}
-              aria-label={`${column.title}, ${cards.length}`}
-              data-zem-kanban-column={column.id}
-              className="flex min-w-[250px] flex-1 flex-col rounded-xl border border-border/60 bg-muted/10"
-            >
-              <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/50 px-3">
-                <ColumnIcon column={column.id} />
-                <h2 className="text-sm font-medium">{column.title}</h2>
-                <span className="rounded-full bg-muted/70 px-1.5 text-xs tabular-nums text-muted-foreground">
-                  {cards.length}
-                </span>
-              </div>
-              <div className="min-h-20 flex-1 space-y-2 overflow-y-auto p-2">
-                {cards.length === 0 ? (
-                  <p className="px-1 py-3 text-xs text-muted-foreground/70">{column.hint}.</p>
-                ) : (
-                  cards.map((card) => (
-                    <KanbanCard
-                      key={card.key}
-                      card={card}
-                      now={now}
-                      project={projectByKey.get(
-                        `${card.thread.environmentId}:${card.thread.projectId}`,
-                      )}
-                      group={tint ? groupOf(card, projectByKey, config) : null}
-                    />
-                  ))
-                )}
-              </div>
-            </section>
-          );
-        })}
-      </div>
+      {total === 0 ? (
+        <KanbanEmpty
+          filtered={needle !== ""}
+          scopeLabel={scope.value === allSpaces ? null : scopeLabel}
+          onClearFilter={() => {
+            setQuery("");
+            setSearchOpen(false);
+          }}
+          onShowAll={allSpaces ? () => scope.pick(allSpaces) : null}
+        />
+      ) : (
+        <div
+          className="flex min-h-0 flex-1 snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain p-4 sm:snap-none"
+          aria-label="Kanban columns"
+        >
+          {ZEM_KANBAN_COLUMNS.map((column) => {
+            const cards = board[column.id];
+            const running = cards.some(zemKanbanIsRunning);
+            return (
+              <section
+                key={column.id}
+                aria-label={`${column.title}, ${cards.length}`}
+                data-zem-kanban-column={column.id}
+                className="flex w-[85vw] shrink-0 snap-start flex-col rounded-xl border border-border/60 bg-muted/10 sm:w-auto sm:min-w-[250px] sm:flex-1 sm:shrink"
+              >
+                <SharedTooltipTrigger
+                  render={
+                    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border/50 px-3" />
+                  }
+                  label={column.hint}
+                  side="bottom"
+                >
+                  <ColumnIcon column={column.id} running={running} />
+                  <h2 className="text-sm font-medium">{column.title}</h2>
+                  <span className="rounded-full bg-muted/70 px-1.5 text-xs tabular-nums text-muted-foreground">
+                    {cards.length}
+                  </span>
+                </SharedTooltipTrigger>
+                <div className="min-h-20 flex-1 space-y-2 overflow-y-auto p-2">
+                  {cards.length === 0 ? (
+                    <p
+                      data-zem="kanban-column-empty"
+                      className="px-1 py-3 text-xs text-muted-foreground"
+                    >
+                      {column.empty}
+                    </p>
+                  ) : (
+                    cards.map((card) => (
+                      <KanbanCard
+                        key={card.key}
+                        card={card}
+                        now={now}
+                        project={projectByKey.get(
+                          `${card.thread.environmentId}:${card.thread.projectId}`,
+                        )}
+                      />
+                    ))
+                  )}
+                </div>
+              </section>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
 
-function groupOf(
-  card: ZemKanbanCard,
-  projectByKey: ReadonlyMap<string, ReturnType<typeof useProjects>[number]>,
-  config: Parameters<typeof zemProjectGroup>[1],
-): "work" | "personal" | null {
-  const project = projectByKey.get(`${card.thread.environmentId}:${card.thread.projectId}`);
-  return project ? zemProjectGroup(project, config) : null;
+/** One calm empty state for the whole board, with a way forward instead of four empty columns. */
+function KanbanEmpty(props: {
+  filtered: boolean;
+  scopeLabel: string | null;
+  onClearFilter: () => void;
+  onShowAll: (() => void) | null;
+}) {
+  const title = props.filtered
+    ? "No thread matches"
+    : props.scopeLabel
+      ? `Nothing in ${props.scopeLabel} this week`
+      : "No threads this week";
+  const description = props.filtered
+    ? "Try another word, or clear the filter."
+    : props.scopeLabel
+      ? "Threads in your other spaces are still here."
+      : "Start a thread and it shows up here.";
+  return (
+    <Empty className="flex-1" data-zem="kanban-empty">
+      <EmptyHeader>
+        <EmptyTitle>{title}</EmptyTitle>
+        <EmptyDescription>{description}</EmptyDescription>
+      </EmptyHeader>
+      <EmptyContent>
+        <div className="flex justify-center gap-2">
+          {props.filtered ? (
+            <Button size="sm" onClick={props.onClearFilter}>
+              Clear filter
+            </Button>
+          ) : props.scopeLabel && props.onShowAll ? (
+            <Button size="sm" data-zem="kanban-show-all" onClick={props.onShowAll}>
+              Show all spaces
+            </Button>
+          ) : null}
+        </div>
+      </EmptyContent>
+    </Empty>
+  );
 }
 
-function ColumnIcon({ column }: { column: ZemKanbanColumnId }) {
+function ColumnIcon({ column, running }: { column: ZemKanbanColumnId; running: boolean }) {
   switch (column) {
     case "working":
-      return <LoaderCircleIcon className="size-4 text-success motion-safe:animate-spin" />;
+      // Moves only while an agent really runs; a static icon otherwise (no always-on animation).
+      return running ? (
+        <LoaderCircleIcon
+          data-zem="kanban-working-spinner"
+          className="size-4 text-success motion-safe:animate-spin"
+        />
+      ) : (
+        <CircleDotIcon className="size-4 text-muted-foreground" />
+      );
     case "waiting":
       return <HandIcon className="size-4 text-warning" />;
     case "review":
@@ -351,7 +486,6 @@ function KanbanCard(props: {
   card: ZemKanbanCard;
   now: Date;
   project: ReturnType<typeof useProjects>[number] | undefined;
-  group: "work" | "personal" | null;
 }) {
   const { card, project } = props;
   const openThread = useOpenThread();
@@ -373,11 +507,7 @@ function KanbanCard(props: {
   return (
     <article
       data-zem-kanban-card={card.key}
-      className={cn(
-        "group relative rounded-lg border border-border/70 bg-card p-2.5 shadow-xs/5 transition-colors hover:border-border hover:bg-accent/40",
-        props.group === "work" && "border-s-2 border-s-info/70",
-        props.group === "personal" && "border-s-2 border-s-success/70",
-      )}
+      className="group relative rounded-lg border border-border/70 bg-card p-2.5 shadow-xs/5 transition-colors hover:border-border hover:bg-accent/40"
     >
       <button
         type="button"
@@ -385,7 +515,7 @@ function KanbanCard(props: {
         aria-label={`Open ${card.thread.title}`}
         className="absolute inset-0 rounded-lg focus-visible:outline-2 focus-visible:outline-ring"
       />
-      <div className="pointer-events-none relative flex items-center gap-1.5 text-2xs text-muted-foreground">
+      <div className="pointer-events-none relative flex items-center gap-1.5 text-xs text-muted-foreground">
         {project ? <ProjectFavicon project={project} className="size-3.5" defer /> : null}
         <span className="min-w-0 truncate">{project?.title ?? "Project"}</span>
         <span className="ms-auto shrink-0 tabular-nums">
@@ -395,15 +525,20 @@ function KanbanCard(props: {
       <h3 className="pointer-events-none relative mt-1 line-clamp-2 text-sm leading-snug font-medium">
         {card.thread.title || "Untitled thread"}
       </h3>
-      <p className="pointer-events-none relative mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-        <ReasonDot column={card.column} />
+      <p
+        data-zem="kanban-reason"
+        className={cn(
+          "pointer-events-none relative mt-1 text-xs",
+          card.pr?.checks === "failing" ? "text-destructive" : "text-muted-foreground",
+        )}
+      >
         {card.reason}
       </p>
       {card.pr || card.workers > 0 || boardLink ? (
         <div className="pointer-events-none relative mt-2 flex flex-wrap items-center gap-1">
           {card.pr ? <PrChip pr={card.pr} /> : null}
           {card.workers > 0 ? (
-            <CardChip name="workers" tone="active">
+            <CardChip name="workers">
               <BotIcon className="size-3" />
               {card.workers} {card.workers === 1 ? "worker" : "workers"}
             </CardChip>
@@ -411,7 +546,6 @@ function KanbanCard(props: {
           {boardLink ? (
             <CardChip
               name="board"
-              tone="warn"
               label={`Open the Board decision (read-only): ${boardLink}`}
               onClick={() => openUrl(boardLink)}
             >
@@ -426,21 +560,7 @@ function KanbanCard(props: {
   );
 }
 
-function ReasonDot({ column }: { column: ZemKanbanColumnId }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "inline-block size-1.5 shrink-0 rounded-full",
-        column === "working" && "bg-success motion-safe:animate-pulse",
-        column === "waiting" && "bg-warning",
-        column === "review" && "bg-info",
-        column === "done" && "bg-muted-foreground/40",
-      )}
-    />
-  );
-}
-
+/** The PR number with its state glyph. The reason line already says the state in words. */
 function PrChip({ pr }: { pr: ZemKanbanPr }) {
   const Icon =
     pr.state === "merged"
@@ -454,23 +574,11 @@ function PrChip({ pr }: { pr: ZemKanbanPr }) {
             : PullRequestGlyph.pullRequest;
   const state =
     pr.state === null ? "linked" : pr.isDraft && pr.state === "open" ? "draft" : pr.state;
-  const checks =
-    pr.checks === "passing"
-      ? "✓"
-      : pr.checks === "failing"
-        ? "✗"
-        : pr.checks === "pending"
-          ? "…"
-          : null;
+  const checks = pr.checks ? `, checks ${pr.checks}` : "";
+  const label = `Open pull request #${pr.number} (${state}${checks})`;
   return (
-    <CardChip
-      name="pr"
-      tone={pr.checks === "failing" ? "bad" : pr.state === "open" ? "info" : "default"}
-      label={`Open pull request #${pr.number}`}
-      onClick={() => openUrl(pr.url)}
-    >
-      <Icon className="size-3" />#{pr.number} {state}
-      {checks ? <span aria-label={`checks ${pr.checks}`}>{checks}</span> : null}
+    <CardChip name="pr" label={label} onClick={() => openUrl(pr.url)}>
+      <Icon className="size-3" />#{pr.number}
     </CardChip>
   );
 }
@@ -478,18 +586,12 @@ function PrChip({ pr }: { pr: ZemKanbanPr }) {
 function CardChip(props: {
   children: ReactNode;
   name: string;
-  tone?: "default" | "info" | "warn" | "active" | "bad";
   label?: string;
   onClick?: () => void;
 }) {
   const className = cn(
-    "pointer-events-auto inline-flex h-5 items-center gap-1 rounded-full border px-1.5 text-2xs leading-none",
-    props.tone === "info" && "border-info/40 bg-info/10 text-info-foreground",
-    props.tone === "warn" && "border-warning/40 bg-warning/10 text-warning-foreground",
-    props.tone === "active" && "border-success/50 bg-success/10 text-success-foreground",
-    props.tone === "bad" && "border-destructive/40 bg-destructive/10 text-destructive-foreground",
-    (props.tone ?? "default") === "default" && "border-border bg-background text-muted-foreground",
-    props.onClick && "cursor-pointer hover:brightness-110",
+    "pointer-events-auto inline-flex h-6 items-center gap-1 rounded-full border border-border bg-background px-2 text-xs leading-none text-muted-foreground",
+    props.onClick && "cursor-pointer hover:bg-accent hover:text-foreground",
   );
   return props.onClick ? (
     <button
@@ -508,6 +610,19 @@ function CardChip(props: {
     <span data-zem-kanban-chip={props.name} className={className}>
       {props.children}
     </span>
+  );
+}
+
+/** Small state dot for the sidebar entry counts; the entry's label names each count. */
+function ReasonDot({ column }: { column: "working" | "waiting" }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "inline-block size-1.5 shrink-0 rounded-full",
+        column === "working" ? "bg-success" : "bg-warning",
+      )}
+    />
   );
 }
 
@@ -542,16 +657,22 @@ function ZemKanbanEntryButton({ open }: { open: boolean }) {
       <span className="font-medium">Kanban</span>
       <span className="ms-auto flex items-center gap-2 tabular-nums">
         {counts.working > 0 ? (
-          <span className="flex items-center gap-1">
+          <SharedTooltipTrigger
+            render={<span className="flex items-center gap-1" />}
+            label={`${counts.working} working`}
+          >
             <ReasonDot column="working" />
             {counts.working}
-          </span>
+          </SharedTooltipTrigger>
         ) : null}
         {counts.waiting > 0 ? (
-          <span className="flex items-center gap-1">
+          <SharedTooltipTrigger
+            render={<span className="flex items-center gap-1" />}
+            label={`${counts.waiting} waiting on you`}
+          >
             <ReasonDot column="waiting" />
             {counts.waiting}
-          </span>
+          </SharedTooltipTrigger>
         ) : null}
       </span>
     </button>

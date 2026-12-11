@@ -50,17 +50,26 @@ export function threadTone(thread: ReturnType<typeof useThreadShell>): ThreadSta
   return "idle";
 }
 
+const TONE_LABEL: Record<ThreadStatusTone, string> = {
+  running: "Running",
+  waiting: "Waiting on you",
+  failed: "Failed",
+  idle: "Idle",
+};
+
+/** A thread's state as a dot, named for screen readers and on hover. */
 export function ZemStatusDot({ tone }: { tone: ThreadStatusTone }) {
   return (
     <span
-      aria-hidden
+      role="img"
+      aria-label={TONE_LABEL[tone]}
       data-zem-dot={tone}
       className={cn(
         "inline-block size-2 shrink-0 rounded-full",
-        tone === "running" && "animate-pulse bg-success",
+        tone === "running" && "bg-success motion-safe:animate-pulse",
         tone === "waiting" && "bg-warning",
         tone === "failed" && "bg-destructive",
-        tone === "idle" && "bg-muted-foreground/30",
+        tone === "idle" && "bg-muted-foreground/70",
       )}
     />
   );
@@ -97,7 +106,7 @@ function Chip(props: {
   iconOnly?: boolean;
 }) {
   const className = cn(
-    "inline-flex h-6 shrink-0 items-center gap-1 rounded-full border text-2xs leading-none",
+    "inline-flex h-6 shrink-0 items-center gap-1 rounded-full border text-xs leading-none",
     props.iconOnly ? "w-6 justify-center" : "px-2",
     props.tone === "warn" && "border-warning/40 bg-warning/10 text-warning-foreground",
     props.tone === "work" && "border-info/40 bg-info/10 text-info-foreground",

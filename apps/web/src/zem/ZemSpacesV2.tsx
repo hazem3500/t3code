@@ -318,7 +318,7 @@ export function ZemSpaceEditorView(props: {
         </Button>
       </div>
       {props.onDelete && props.fallbackName ? (
-        <p className="text-2xs text-muted-foreground">
+        <p className="text-xs text-muted-foreground">
           Deleting keeps every thread: they move to {props.fallbackName}.
         </p>
       ) : null}

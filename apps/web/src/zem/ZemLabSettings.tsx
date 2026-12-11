@@ -2,7 +2,10 @@
 import { useState, type ReactNode } from "react";
 
 import { SettingsRow, SettingsSection } from "../components/settings/settingsLayout";
+import { Button } from "../components/ui/button";
+import { Kbd, KbdGroup } from "../components/ui/kbd";
 import { Switch } from "../components/ui/switch";
+import { isMacPlatform } from "../lib/utils";
 import { ZemSpacesSettings } from "./ZemSpacesSettings";
 import { useProjects } from "../state/entities";
 import { useEnvironments } from "../state/environments";
@@ -18,99 +21,150 @@ import {
   type ZemGroup,
 } from "./store";
 
-const FLAG_COPY: ReadonlyArray<{ flag: ZemFlag; title: string; description: string }> = [
+interface FlagCopy {
+  readonly flag: ZemFlag;
+  readonly title: string;
+  readonly description: string;
+  /** Keys as [mac, other]; shown as key chips next to the switch on wide screens. */
+  readonly keys?: readonly [readonly string[], readonly string[]];
+}
+
+interface FlagGroup {
+  readonly id: string;
+  readonly title: string;
+  readonly flags: readonly FlagCopy[];
+}
+
+// One line each. Credits for where ideas came from live in docs/zem/README.md, not here.
+const FLAG_GROUPS: readonly FlagGroup[] = [
   {
-    flag: "projectTint",
-    title: "Work / personal tint",
-    description:
-      "Colour stripe on sidebar threads (blue for Work, green for Personal) and a Work chip in the thread strip. Work is decided by the projects below.",
+    id: "zem-lab",
+    title: "Oz Lab",
+    flags: [
+      {
+        flag: "threadTabs",
+        title: "Thread tabs",
+        description: "Tabs above the chat. Cmd or Ctrl+click a thread to open one.",
+        keys: [
+          ["⌘", "⌥", "←→"],
+          ["Ctrl", "Alt", "←→"],
+        ],
+      },
+      {
+        flag: "jumpPalette",
+        title: "Jump palette",
+        description: "Type a few letters to jump to any recent thread.",
+        keys: [
+          ["⌘", "⌥", "J"],
+          ["Ctrl", "Alt", "J"],
+        ],
+      },
+      {
+        flag: "threadLabels",
+        title: "Labels",
+        description: "Tag threads, then show one tag at a time in the sidebar.",
+      },
+      {
+        flag: "originChip",
+        title: "Who started it",
+        description: "Shows the bot or thread that started a thread, with its Board card.",
+      },
+      {
+        flag: "pingButtons",
+        title: "Ping and Board buttons",
+        description: "One tap asks the agent to ping you when done, or to use the Board.",
+      },
+      {
+        flag: "imagePreviews",
+        title: "Image previews",
+        description: "Thumbnails under image links in messages.",
+      },
+      {
+        flag: "costHints",
+        title: "Token and cost hints",
+        description: "Token totals per thread, and a cost when prices are set below.",
+      },
+    ],
   },
   {
-    flag: "sidebarFilter",
-    title: "Sidebar filter",
-    description:
-      "All / Work / Personal switch above the thread list, per-project hide, and saved presets.",
+    id: "zem-lab-sidebar",
+    title: "Sidebar and spaces",
+    flags: [
+      {
+        flag: "spaces",
+        title: "Spaces",
+        description: "Arc-style spaces, each with its own projects, colour and icon.",
+        keys: [
+          ["⌃", "1–9"],
+          ["Alt", "Shift", "1–9"],
+        ],
+      },
+      {
+        flag: "projectTint",
+        title: "Work and Personal tint",
+        description: "A blue stripe on Work threads and a green one on Personal.",
+      },
+      {
+        flag: "sidebarFilter",
+        title: "Sidebar filter",
+        description: "Switch the sidebar between All, Work and Personal.",
+      },
+      {
+        flag: "workdayGuard",
+        title: "Day-off guard",
+        description: "On your days off, Work threads ask before sending.",
+      },
+    ],
   },
   {
-    flag: "workdayGuard",
-    title: "Day-off guard",
-    description:
-      "On your days off, threads in guarded spaces (Work by default) show a moon in the thread strip and ask before a message is sent.",
-  },
-  {
-    flag: "boardPanel",
-    title: "Thread overview",
-    description:
-      "An Overview tab on the right: status, decisions, PRs, workers and changes for the thread. Toggle with Mod+Shift+B.",
-  },
-  {
-    flag: "originChip",
-    title: "Thread origin",
-    description:
-      "Shows who started a thread (a bot, another thread, an agent over MCP) and links its Board card when the first message has one.",
-  },
-  {
-    flag: "pingButtons",
-    title: "Ping and Board buttons",
-    description:
-      "One click adds a line to your next message asking the agent to ping you when done, or to use the Board for decisions.",
-  },
-  {
-    flag: "imagePreviews",
-    title: "Image link previews",
-    description:
-      "Image links in messages (screenshots, mockups, GitHub attachments) show a thumbnail. PR links already get upstream's preview card.",
-  },
-  {
-    flag: "costHints",
-    title: "Token and cost hints",
-    description:
-      "Token totals for the thread from the turns that report usage, with a $ estimate when prices are set below.",
-  },
-  {
-    flag: "threadTabs",
-    title: "Thread tabs",
-    description:
-      "Tab bar above the chat. Ctrl/Cmd+click a sidebar thread to open it in a tab. Mod+Alt+←/→ or 1–9 switches, Mod+Alt+W closes, drag to reorder.",
-  },
-  {
-    flag: "jumpPalette",
-    title: "Jump palette",
-    description:
-      "Mod+Alt+J opens a quick switcher: recent threads first, type to match titles, projects, branches or labels, Enter to open. Idea from Orca's jump palette.",
-  },
-  {
-    flag: "threadLabels",
-    title: "Thread labels",
-    description:
-      "Add your own labels to a thread from the thread strip, then show one label at a time in the sidebar. Idea from Amp's thread labels.",
-  },
-  {
-    flag: "kanban",
-    title: "Kanban",
-    description:
-      "Your threads in columns by state: working, waiting on you, in review, done. Follows the active space. Open it from the sidebar or Mod+Alt+K. A view only: decisions stay on the Board. Idea from t3kanban.",
-  },
-  {
-    flag: "chiefOfStaff",
-    title: "Ask Chief of Staff",
-    description:
-      'A right-panel tab ("+" menu) that asks your OpenMausBot Chief of Staff about the thread, with its title, branch, PR and recent messages. Pair below first.',
-  },
-  {
-    flag: "spaces",
-    title: "Spaces",
-    description:
-      "Arc-style spaces you make yourself: a switcher at the foot of the sidebar (All, each space, +) replaces the All / Work / Personal switch and the title-bar tabs. Each space has its icon, theme, project rules and a badge when threads there wait on you; drag a thread onto a space or use Move to space. Switch with a click, a sideways swipe, Ctrl+1–9 (Alt+Shift+1–9 off Mac), Ctrl+0 for All, or Cmd+Option+←/→. Manage spaces and projects in the Spaces section below.",
+    id: "zem-lab-panels",
+    title: "Panels",
+    flags: [
+      {
+        flag: "boardPanel",
+        title: "Thread overview",
+        description: "Status, decisions, PRs and workers in a side tab.",
+        keys: [
+          ["⌘", "⇧", "B"],
+          ["Ctrl", "Shift", "B"],
+        ],
+      },
+      {
+        flag: "kanban",
+        title: "Kanban",
+        description: "Your threads in columns by state. Decisions stay on the Board.",
+        keys: [
+          ["⌘", "⌥", "K"],
+          ["Ctrl", "Alt", "K"],
+        ],
+      },
+      {
+        flag: "chiefOfStaff",
+        title: "Ask Chief of Staff",
+        description: "Ask Chief of Staff about the thread from a side tab. Pair it below.",
+      },
+    ],
   },
 ];
 
-function FlagRows() {
+function Keys({ keys }: { keys: FlagCopy["keys"] }) {
+  if (!keys) return null;
+  const parts = isMacPlatform(navigator.platform) ? keys[0] : keys[1];
+  return (
+    <KbdGroup className="hidden sm:inline-flex" data-zem="lab-keys">
+      {parts.map((part) => (
+        <Kbd key={part}>{part}</Kbd>
+      ))}
+    </KbdGroup>
+  );
+}
+
+function FlagRows({ flags: copy }: { flags: readonly FlagCopy[] }) {
   const flags = useZemStore((state) => state.flags);
   const setFlag = useZemStore((state) => state.setFlag);
   return (
     <>
-      {FLAG_COPY.map(({ flag, title, description }) => (
+      {copy.map(({ flag, title, description, keys }) => (
         <SettingsRow
           key={flag}
           id={`zem-${flag}`}
@@ -119,11 +173,14 @@ function FlagRows() {
           description={description}
           devicePreference
           control={
-            <Switch
-              checked={flags[flag]}
-              onCheckedChange={(checked) => setFlag(flag, Boolean(checked))}
-              aria-label={title}
-            />
+            <div className="flex items-center gap-3">
+              <Keys keys={keys} />
+              <Switch
+                checked={flags[flag]}
+                onCheckedChange={(checked) => setFlag(flag, Boolean(checked))}
+                aria-label={title}
+              />
+            </div>
           }
         />
       ))}
@@ -211,13 +268,12 @@ function ProjectsRow() {
                       </select>
                     </td>
                     <td className="px-2 py-1 text-center">
-                      <input
-                        type="checkbox"
+                      <Switch
                         aria-label={`Show ${project.title}`}
                         checked={!hidden}
-                        onChange={(event) =>
+                        onCheckedChange={(checked) =>
                           state.update({
-                            hiddenProjects: event.target.checked
+                            hiddenProjects: checked
                               ? state.hiddenProjects.filter((item) => item !== key)
                               : [...state.hiddenProjects, key],
                           })
@@ -288,12 +344,7 @@ function MoreRow() {
   const state = useZemStore();
   const parsePrice = (value: string) => (value.trim() === "" ? null : Number(value));
   return (
-    <SettingsRow
-      id="zem-more"
-      title="Oz Lab options"
-      devicePreference
-      description="Saved on this device."
-    >
+    <SettingsRow id="zem-more" title="Days off, Board and prices" devicePreference>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field label="Days off (day-off guard)">
           <div className="flex flex-wrap gap-1">
@@ -304,7 +355,7 @@ function MoreRow() {
                   key={name}
                   type="button"
                   aria-pressed={on}
-                  className={`h-7 rounded-md border px-2 text-xs ${on ? "border-warning/60 bg-warning/10" : "border-border"}`}
+                  className={`h-7 rounded-md border px-2 text-xs ${on ? "border-primary bg-primary/10 text-foreground" : "border-border text-muted-foreground"}`}
                   onClick={() =>
                     state.update({
                       guardDays: on
@@ -381,9 +432,11 @@ function MoreRow() {
           />
         </Field>
       </div>
-      <button
-        type="button"
-        className="mt-3 h-8 rounded-md border border-border px-3 text-sm hover:bg-accent"
+      <Button
+        variant="outline"
+        size="sm"
+        className="mt-3"
+        title="Projects, presets, tabs, labels, spaces and pins stay as they are."
         onClick={() => {
           const {
             tabs,
@@ -418,8 +471,8 @@ function MoreRow() {
           });
         }}
       >
-        Reset options (keeps projects, presets, tabs, labels, spaces and pins)
-      </button>
+        Reset these options
+      </Button>
     </SettingsRow>
   );
 }
@@ -461,7 +514,7 @@ function ChiefOfStaffRow() {
       id="zem-cos"
       title="Chief of Staff pairing"
       devicePreference
-      description="The pairing lives on the Oz Lab server, so every device that uses it shares one pairing. Nothing secret is saved on this device."
+      description="One pairing on the Oz Lab server, shared by every device. Nothing secret is kept here."
     >
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field
@@ -487,14 +540,14 @@ function ChiefOfStaffRow() {
               spellCheck={false}
               onChange={(event) => setCode(event.target.value)}
             />
-            <button
-              type="button"
-              className="h-8 rounded-md border border-border px-2 text-xs hover:bg-accent disabled:opacity-50"
+            <Button
+              variant="outline"
+              size="sm"
               disabled={busy || !bridge.base || code.trim() === ""}
               onClick={() => void run(() => zemOmb.pair(bridge.base ?? "", code.trim()), "Paired.")}
             >
               Pair
-            </button>
+            </Button>
           </div>
         </Field>
       </div>
@@ -522,15 +575,28 @@ function ChiefOfStaffRow() {
 
 export function ZemLabSettings() {
   const spaces = useZemFlag("spaces");
+  const [threads, sidebar, panels] = FLAG_GROUPS;
   return (
-    <>
-      <SettingsSection id="zem-lab" title="Oz Lab" data-zem="lab-settings">
-        <FlagRows />
+    <div data-zem="lab-settings" className="contents">
+      <SettingsSection
+        id={threads!.id}
+        title={threads!.title}
+        description="Personal add-ons. Each starts off and is saved on this device."
+      >
+        <FlagRows flags={threads!.flags} />
+      </SettingsSection>
+      <SettingsSection id={sidebar!.id} title={sidebar!.title}>
+        <FlagRows flags={sidebar!.flags} />
         {spaces ? null : <ProjectsRow />}
-        <MoreRow />
+      </SettingsSection>
+      <SettingsSection id={panels!.id} title={panels!.title}>
+        <FlagRows flags={panels!.flags} />
         <ChiefOfStaffRow />
       </SettingsSection>
+      <SettingsSection id="zem-lab-options" title="Options">
+        <MoreRow />
+      </SettingsSection>
       <ZemSpacesSettings />
-    </>
+    </div>
   );
 }
