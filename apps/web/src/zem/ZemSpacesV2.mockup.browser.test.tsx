@@ -18,7 +18,7 @@ import {
 
 // Demo data only: neutral names, no real threads or projects.
 const SPACES: ZemSpace[] = [
-  { id: "work", name: "Work", icon: "briefcase", color: "purple", match: "work" },
+  { id: "work", name: "Work", icon: "briefcase", color: "blue", match: "work" },
   { id: "personal", name: "Personal", icon: "leaf", color: "teal", match: "personal" },
   { id: "side", name: "Side projects", icon: "rocket", color: "amber", match: "" },
 ];
