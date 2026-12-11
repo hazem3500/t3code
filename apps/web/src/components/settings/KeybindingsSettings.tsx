@@ -106,6 +106,7 @@ import { keybindingSearchAnchorId, useSearchableSetting } from "./settingsSearch
 import { Tooltip, TooltipPopup, TooltipTrigger } from "../ui/tooltip";
 import { SharedTooltipTrigger } from "../ui/shared-tooltip";
 import { useAtomCommand } from "../../state/use-atom-command";
+import { ZemSpaceKeybindings } from "~/zem/ZemSpaceCommands";
 
 function KeybindingPill({ shortcut }: { shortcut: KeybindingShortcut }) {
   const parts = formatShortcutKeyParts(shortcut);
@@ -1782,6 +1783,7 @@ export function KeybindingsSettingsPanel() {
           </SettingsGroup>
         )}
       </div>
+      <ZemSpaceKeybindings />
     </SettingsPageContainer>
   );
 }
