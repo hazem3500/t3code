@@ -8,7 +8,7 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
 import Sidebar from "../components/Sidebar";
-import { SidebarProvider } from "../components/ui/sidebar";
+import { Sidebar as SidebarShell, SidebarProvider } from "../components/ui/sidebar";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
 import { useNowMinute } from "../hooks/useNowMinute";
 import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
@@ -161,20 +161,13 @@ it("shoots the real sidebar, All view, editor popover and Spaces settings", asyn
       container.style.cssText = "width:300px;height:640px;display:flex";
       await using screen = await render(
         <SidebarProvider>
-          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          <SidebarShell side="left" collapsible="offcanvas" role="navigation" aria-label="Threads">
+            <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+          </SidebarShell>
         </SidebarProvider>,
         { container },
       );
       await expect.element(screen.getByText("Invoices: CSV export").first()).toBeVisible();
-      if (theme === "light") {
-        const bar = document.querySelector<HTMLElement>('[data-sidebar="sidebar"]')!;
-        const painted = [bar, ...bar.querySelectorAll<HTMLElement>("*")]
-          .map((node) => ({ node, style: getComputedStyle(node) }))
-          .filter(({ style }) => style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.backgroundImage !== "none")
-          .slice(0, 6)
-          .map(({ node, style }) => `${node.tagName}.${node.className.toString().slice(0, 60)} bg=${style.backgroundColor} img=${style.backgroundImage.slice(0, 60)} h=${node.offsetHeight}`);
-        console.log("ZEMBG", document.documentElement.dataset.zemSpaceColor, painted.join(" | "));
-      }
       await expect.element(screen.getByText("Frost dates per region")).not.toBeInTheDocument();
       await shootSidebar(`__screenshots__/real-sidebar-${theme}.png`);
 
