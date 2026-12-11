@@ -6,6 +6,8 @@ import {
   zemKanbanColumn,
   zemKanbanIsRunning,
   zemPrimaryPr,
+  zemPrSignals,
+  type ZemKanbanPr,
   type ZemKanbanThread,
 } from "./kanban";
 
@@ -203,5 +205,62 @@ describe("zemKanbanIsRunning", () => {
     );
     expect(zemKanbanIsRunning({ column: "working", reason: "Reconnecting" })).toBe(false);
     expect(zemKanbanIsRunning({ column: "done", reason: "Agent running" })).toBe(false);
+  });
+});
+
+describe("zemPrSignals", () => {
+  const base: ZemKanbanPr = {
+    number: 7,
+    url: "https://github.com/example/acme/pull/7",
+    state: "open",
+    isDraft: false,
+    checks: null,
+    review: null,
+    closedAt: null,
+    title: "Change",
+    additions: 10,
+    deletions: 2,
+    mergeability: null,
+  };
+  it("lists the worst news first", () => {
+    const signals = zemPrSignals({
+      ...base,
+      checks: "failing",
+      review: "approved",
+      mergeability: "conflicting",
+    });
+    expect(signals.map((signal) => signal.label)).toEqual(["Conflicts", "Checks fail", "Approved"]);
+  });
+  it("says checks are running and a review is needed", () => {
+    const signals = zemPrSignals({ ...base, checks: "pending", review: "review-required" });
+    expect(signals.map((signal) => [signal.label, signal.tone])).toEqual([
+      ["Checks running", "wait"],
+      ["Needs review", "quiet"],
+    ]);
+  });
+  it("shows nothing for merged or closed PRs", () => {
+    expect(zemPrSignals({ ...base, state: "merged", checks: "failing" })).toEqual([]);
+    expect(zemPrSignals({ ...base, state: "closed" })).toEqual([]);
+  });
+  it("reads title, size and mergeability from the snapshot", () => {
+    const pr = zemPrimaryPr({
+      pullRequests: [
+        {
+          number: 9,
+          url: "https://github.com/example/acme/pull/9",
+          source: "created",
+          snapshot: {
+            state: "open",
+            title: "CSV export",
+            isDraft: false,
+            additions: 120,
+            deletions: 8,
+            mergeability: "conflicting",
+          },
+        },
+      ],
+    } as unknown as ZemKanbanThread);
+    expect(pr).toMatchObject({ title: "CSV export", additions: 120, deletions: 8 });
+    expect(pr?.mergeability).toBe("conflicting");
   });
 });
