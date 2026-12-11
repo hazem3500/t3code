@@ -3,6 +3,11 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   boardLinks,
   changeSummary,
+  pullRequestChip,
+  relatedSummary,
+  relatedWork,
+  statusHeadline,
+  type RelatedPullRequest,
   waitingElsewhere,
   pendingDecisions,
   todoProgress,
@@ -116,5 +121,111 @@ describe("waitingElsewhere", () => {
         (item) => item.id === "a",
       ).map((item) => item.id),
     ).toEqual(["b", "c"]);
+  });
+});
+
+const pr = (over: Partial<RelatedPullRequest> & { number: number }): RelatedPullRequest => ({
+  id: `acme/web#${over.number}`,
+  repository: "acme/web",
+  title: `PR ${over.number}`,
+  state: "merged",
+  isDraft: false,
+  checks: null,
+  review: null,
+  mergeability: null,
+  updatedAt: "2026-01-01T00:00:00Z",
+  watched: false,
+  ...over,
+});
+
+describe("relatedWork", () => {
+  it("counts by state, puts open PRs that need him first, and folds duplicates", () => {
+    const work = relatedWork([
+      pr({ number: 1, updatedAt: "2026-01-05T00:00:00Z" }),
+      pr({ number: 1, updatedAt: "2026-01-02T00:00:00Z" }),
+      pr({ number: 2, state: "closed" }),
+      pr({
+        number: 3,
+        state: "open",
+        isDraft: true,
+        review: "approved",
+        watched: true,
+        updatedAt: "2026-01-09T00:00:00Z",
+      }),
+      pr({ number: 4, state: "open", checks: "failing", updatedAt: "2026-01-03T00:00:00Z" }),
+      pr({
+        number: 5,
+        repository: "acme/api",
+        id: "acme/api#5",
+        updatedAt: "2026-01-04T00:00:00Z",
+      }),
+    ]);
+    expect([work.total, work.open, work.merged, work.closed]).toEqual([5, 2, 2, 1]);
+    expect(work.top.map((item) => item.number)).toEqual([4, 3, 1]);
+    expect(work.groups.map((group) => group.state)).toEqual(["open", "merged", "closed"]);
+    expect(work.manyRepos).toBe(true);
+    expect(work.watching).toBe(1);
+    expect(relatedSummary(work)).toBe("5 PRs · 2 open · 2 merged · 1 closed");
+  });
+});
+
+describe("pullRequestChip", () => {
+  it("gives one chip, and none for merged", () => {
+    expect(pullRequestChip(pr({ number: 1 }))).toBeNull();
+    expect(
+      pullRequestChip(
+        pr({
+          number: 1,
+          state: "open",
+          isDraft: true,
+          checks: "passing",
+          review: "review-required",
+          mergeability: "mergeable",
+        }),
+      ),
+    ).toEqual({ label: "draft", tone: "plain" });
+    expect(
+      pullRequestChip(pr({ number: 1, state: "open", isDraft: true, checks: "failing" }))?.label,
+    ).toBe("CI failing");
+    expect(
+      pullRequestChip(pr({ number: 1, state: "open", review: "review-required" }))?.label,
+    ).toBe("needs review");
+  });
+});
+
+describe("statusHeadline", () => {
+  const base = {
+    decisions: [],
+    progress: null,
+    latestAgentLine: null,
+    error: null,
+    watching: 0,
+    blockedOnThread: false,
+  };
+  it("names what an idle thread waits on instead of a vague line", () => {
+    expect(statusHeadline({ ...base, status: "waiting", watching: 38 })).toEqual({
+      chip: "Watching",
+      tone: "plain",
+      sentence: "Watching 38 open PRs until they merge or their checks finish.",
+    });
+    expect(statusHeadline({ ...base, status: "waiting" }).chip).toBe("Idle");
+    expect(statusHeadline({ ...base, status: "waiting", blockedOnThread: true }).sentence).toBe(
+      "Waiting on another thread to finish.",
+    );
+  });
+  it("puts his decision first", () => {
+    const head = statusHeadline({
+      ...base,
+      status: "approval",
+      decisions: [
+        { id: "a", kind: "approval", text: "Run the migration" },
+        { id: "b", kind: "question", text: "Archived too?" },
+      ],
+    });
+    expect(head).toEqual({
+      chip: "Needs you",
+      tone: "wait",
+      sentence: "Approve in chat: Run the migration (+1 more)",
+    });
   });
 });
