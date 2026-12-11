@@ -1,145 +1,173 @@
-import "~/index.css";
+import appCss from "../index.css?inline";
 import "./zem.css";
 
-import { useEffect, useState } from "react";
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
-import { ZEM_DEFAULT_SPACES } from "./spaceTypes";
-import { ZemPinnedView, ZemSpaceBarView, type ZemPinRow } from "./ZemSpaces";
+import Sidebar from "../components/Sidebar";
+import { SidebarProvider } from "../components/ui/sidebar";
+import { useHandleNewThread } from "../hooks/useHandleNewThread";
+import { useNowMinute } from "../hooks/useNowMinute";
+import { useThreadRouteTarget } from "../hooks/useThreadRouteTarget";
+import { useProjects, useQuietThreadShells } from "../state/entities";
+import { makeThreadFixture } from "../test-fixtures";
+import type { Project } from "../types";
+import type { ZemSpace } from "./spaceTypes";
+import { useZemStore } from "./store";
+import { zemSwitchSpace } from "./ZemSpaces";
+import { ZemSpacesSettings } from "./ZemSpacesSettings";
+
+vi.mock("../state/assets", { spy: true });
+vi.mock("../state/entities", { spy: true });
+vi.mock("../state/environments", { spy: true });
+vi.mock("../hooks/useHandleNewThread", { spy: true });
+vi.mock("../hooks/useNowMinute", { spy: true });
+vi.mock("../hooks/useThreadRouteTarget", { spy: true });
+vi.mock("../state/session", { spy: true });
+vi.mock("../localApi", { spy: true });
+vi.mock("../commandPaletteBus", () => ({
+  openCommandPalette: vi.fn(),
+  isCommandPaletteOpen: () => false,
+}));
+// The real switcher in the footer; the rest of the chrome needs a live server.
+vi.mock("../components/sidebar/SidebarChrome", async () => {
+  const { ZemSpaceBar } = await import("./ZemSpaces");
+  return { SidebarChromeHeader: () => null, SidebarChromeFooter: () => <ZemSpaceBar /> };
+});
 
 // Demo data only: neutral names, no real threads or projects.
-const PINS: Record<string, ZemPinRow[]> = {
-  work: [
-    { key: "w1", title: "Invoices: CSV export", tone: "waiting", jumpLabel: "⌘1" },
-    { key: "w2", title: "Billing retries on 5xx", tone: "running", jumpLabel: "⌘2" },
-    { key: "w3", title: "Weekly release notes", tone: "idle", jumpLabel: "⌘3" },
-  ],
-  personal: [
-    { key: "p1", title: "Garden planner: frost dates", tone: "running", jumpLabel: "⌘1" },
-    { key: "p2", title: "Reading list sync", tone: "idle", jumpLabel: "⌘2" },
-  ],
-};
-
-const THREADS: Record<string, Array<{ project: string; titles: string[] }>> = {
-  work: [
-    { project: "acme-billing", titles: ["Invoices: CSV export", "Billing retries on 5xx"] },
-    { project: "acme-docs", titles: ["Weekly release notes", "Fix broken anchor links"] },
-  ],
-  personal: [
-    { project: "garden-planner", titles: ["Garden planner: frost dates", "Seed tray layout"] },
-    { project: "reading-list", titles: ["Reading list sync"] },
-  ],
-};
-
-const WAITING = { work: 2, personal: 1 };
-
-function DemoSidebar(props: { initial: string; onPick?: (id: string) => void }) {
-  const [active, setActive] = useState(props.initial);
-  const color = ZEM_DEFAULT_SPACES.find((space) => space.id === active)?.color ?? "purple";
-  useEffect(() => {
-    document.documentElement.dataset.zemSpaceColor = color;
-  }, [color]);
-  return (
-    <div
-      data-sidebar="sidebar"
-      className="flex h-full flex-col bg-sidebar text-sidebar-foreground"
-      style={{ width: 280 }}
-    >
-      <div className="px-3 pt-3 pb-2 text-xs font-medium text-muted-foreground">Threads</div>
-      <ZemPinnedView
-        spaceName={active}
-        rows={PINS[active] ?? []}
-        currentKey={PINS[active]?.[0]?.key ?? null}
-        canPinCurrent={false}
-        onOpen={() => {}}
-        onUnpin={() => {}}
-        onMove={() => {}}
-        onPinCurrent={() => {}}
-      />
-      <div className="flex-1 overflow-hidden px-2">
-        {(THREADS[active] ?? []).map((group) => (
-          <div key={group.project} className="pb-2">
-            <div className="px-2 py-1 text-xs font-medium text-muted-foreground">
-              {group.project}
-            </div>
-            {group.titles.map((title) => (
-              <div key={title} className="truncate rounded-md px-2 py-1 text-sm">
-                {title}
-              </div>
-            ))}
-          </div>
-        ))}
-      </div>
-      <div className="border-t border-border pb-2">
-        <ZemSpaceBarView
-          spaces={ZEM_DEFAULT_SPACES}
-          active={active}
-          waiting={WAITING}
-          onPick={(id) => {
-            setActive(id);
-            props.onPick?.(id);
-          }}
-        />
-      </div>
-    </div>
-  );
+const ENV = EnvironmentId.make("local");
+function project(id: string, root: string): Project {
+  return {
+    id: ProjectId.make(id),
+    environmentId: ENV,
+    title: id,
+    workspaceRoot: root,
+    repositoryIdentity: null,
+    defaultModelSelection: null,
+    createdAt: "2026-01-01T00:00:00.000Z",
+    updatedAt: "2026-01-01T00:00:00.000Z",
+    scripts: [],
+  };
 }
+const PROJECTS = [
+  project("acme-billing", "/code/acme/billing"),
+  project("acme-docs", "/code/acme/docs"),
+  project("garden-planner", "/code/home/garden"),
+  project("reading-list", "/code/home/reading"),
+  project("synth-browser", "/code/lab/synth"),
+  project("pixel-font", "/code/lab/pixel-font"),
+  project("dotfiles", "/code/home/dotfiles"),
+];
+const TITLES: Record<string, string[]> = {
+  "acme-billing": ["Invoices: CSV export", "Billing retries on 5xx", "Flaky export test"],
+  "acme-docs": ["Weekly release notes", "Fix broken anchor links", "Onboarding copy pass"],
+  "garden-planner": ["Frost dates per region", "Seed tray layout"],
+  "reading-list": ["Reading list sync"],
+  "synth-browser": ["Synth patch browser"],
+  "pixel-font": ["Pixel font kerning"],
+  dotfiles: [],
+};
+const THREADS = PROJECTS.flatMap((item) =>
+  (TITLES[item.id] ?? []).map((title, index) =>
+    makeThreadFixture({
+      environmentId: ENV,
+      id: ThreadId.make(`${item.id}-${index}`),
+      projectId: item.id as ProjectId,
+      title,
+    }),
+  ),
+);
 
-it("switches spaces, shows that space's pins and badges the other space", async () => {
-  const onPick = vi.fn();
-  await using screen = await render(<DemoSidebar initial="work" onPick={onPick} />);
-  await expect.element(screen.getByText("Weekly release notes").first()).toBeVisible();
-  const personal = screen.getByRole("tab", { name: /Personal/ });
-  await expect.element(personal).toHaveAccessibleName(/1 waiting on you/);
-  await personal.click();
-  expect(onPick).toHaveBeenCalledWith("personal");
-  await expect
-    .element(screen.getByRole("tab", { name: /Personal/ }))
-    .toHaveAttribute("aria-selected", "true");
-  await expect
-    .element(screen.getByRole("tab", { name: /Work/ }))
-    .toHaveAccessibleName(/2 waiting on you/);
-  await expect.element(screen.getByText("Reading list sync").first()).toBeVisible();
-  expect(document.documentElement.dataset.zemSpaceColor).toBe("teal");
-});
+const SPACES: ZemSpace[] = [
+  { id: "work", name: "Work", icon: "briefcase", color: "purple", match: "acme", guard: true },
+  { id: "personal", name: "Personal", icon: "leaf", color: "teal", match: "" },
+  { id: "lab", name: "Lab", icon: "flask", color: "amber", match: "lab" },
+];
 
-it("hides the pinned section when a space has no pins and nothing to pin", async () => {
-  await using screen = await render(
-    <ZemPinnedView
-      spaceName="Work"
-      rows={[]}
-      currentKey={null}
-      canPinCurrent={false}
-      onOpen={() => {}}
-      onUnpin={() => {}}
-      onMove={() => {}}
-      onPinCurrent={() => {}}
-    />,
-  );
-  expect(screen.container.textContent).toBe("");
-});
-
-async function shoot(space: string, theme: "light" | "dark") {
-  document.documentElement.classList.toggle("dark", theme === "dark");
-  const container = document.createElement("div");
-  container.className = "bg-background text-foreground";
-  container.style.width = "280px";
-  container.style.height = "520px";
-  await using screen = await render(<DemoSidebar initial={space} />, { container });
-  await expect.element(screen.getByRole("tab", { name: /Work/ })).toBeVisible();
-  await page.screenshot({
-    path: `__screenshots__/spaces-${space}-${theme}.png`,
-    element: container,
+function seed() {
+  const state = useZemStore.getState();
+  useZemStore.setState({
+    flags: { ...state.flags, spaces: true },
+    spaces: SPACES,
+    activeSpace: "work",
+    projectSpaces: { "local:dotfiles": "lab" },
+    threadSpaces: {},
+    hiddenProjects: ["local:reading-list"],
+    pinsMigrated: true,
+    spacesIntroduced: true,
+  });
+  vi.mocked(useNowMinute).mockReturnValue("2026-01-01T00:00");
+  vi.mocked(useProjects).mockReturnValue(PROJECTS);
+  vi.mocked(useQuietThreadShells).mockReturnValue(THREADS);
+  const threadRef = scopeThreadRef(ENV, THREADS[0]!.id);
+  vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+  vi.mocked(useHandleNewThread).mockReturnValue({
+    activeDraftThread: null,
+    activeThread: null,
+    defaultProjectRef: null,
+    defaultProjectFallbackReady: true,
+    handleNewThread: vi.fn(),
+    routeDraftId: null,
+    routeThreadRef: threadRef,
   });
 }
 
-it("renders light and dark demo screenshots of both spaces", async () => {
+function setTheme(theme: "light" | "dark") {
+  document.documentElement.classList.toggle("dark", theme === "dark");
+}
+
+it("shoots the real sidebar, All view, editor popover and Spaces settings", async () => {
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  stack.defer(() => document.documentElement.classList.remove("dark"));
+  await page.viewport(1280, 800);
+  seed();
+
   for (const theme of ["light", "dark"] as const) {
-    await shoot("work", theme);
-    await shoot("personal", theme);
+    setTheme(theme);
+    zemSwitchSpace("work");
+    {
+      const container = document.createElement("div");
+      container.style.cssText = "width:300px;height:640px;display:flex";
+      await using screen = await render(
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>,
+        { container },
+      );
+      const shell = container.querySelector<HTMLElement>('[data-sidebar="sidebar"]') ?? container;
+      await expect.element(screen.getByText("Invoices: CSV export").first()).toBeVisible();
+      await expect.element(screen.getByText("Frost dates per region")).not.toBeInTheDocument();
+      await page.screenshot({ path: `__screenshots__/real-sidebar-${theme}.png`, element: shell });
+
+      await userEvent.click(screen.getByRole("tab", { name: /^All/ }));
+      await expect.element(screen.getByText("Frost dates per region").first()).toBeVisible();
+      await page.screenshot({ path: `__screenshots__/real-all-${theme}.png`, element: shell });
+
+      await userEvent.click(screen.getByRole("button", { name: "New space" }));
+      const editor = page.getByRole("form", { name: "New space" });
+      await expect.element(editor).toBeVisible();
+      await userEvent.keyboard("Reading");
+      await new Promise((resolve) => setTimeout(resolve, 250));
+      await page.screenshot({ path: `__screenshots__/real-create-${theme}.png` });
+      await userEvent.keyboard("{Escape}");
+    }
+    {
+      const container = document.createElement("div");
+      container.className = "bg-background text-foreground p-6";
+      container.style.cssText = "width:760px";
+      await using screen = await render(<ZemSpacesSettings />, { container });
+      await expect.element(screen.getByText("Day-off guard").first()).toBeVisible();
+      await userEvent.click(screen.getByRole("button", { name: /follow the rules/ }));
+      await expect.element(screen.getByText("garden-planner")).toBeVisible();
+      await page.screenshot({ path: `__screenshots__/real-settings-${theme}.png`, element: container });
+    }
   }
-  document.documentElement.classList.remove("dark");
-  delete document.documentElement.dataset.zemSpaceColor;
 });

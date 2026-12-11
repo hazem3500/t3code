@@ -195,6 +195,7 @@ function Mock(props: { space: string; mode: Mode }) {
             onSave={() => {}}
             onCancel={() => {}}
             onDelete={null}
+            framed
           />
         </div>
       ) : null}
@@ -208,6 +209,7 @@ function Mock(props: { space: string; mode: Mode }) {
             onSave={() => {}}
             onCancel={() => {}}
             onDelete={() => {}}
+            framed
           />
         </div>
       ) : null}

@@ -4,11 +4,11 @@ import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contract
 import { useNavigate } from "@tanstack/react-router";
 import {
   BellRingIcon,
-  CalendarOffIcon,
   CoinsIcon,
   KanbanSquareIcon,
   LayoutDashboardIcon,
   LinkIcon,
+  MoonIcon,
   XIcon,
   TagIcon,
 } from "lucide-react";
@@ -27,6 +27,7 @@ import { zemFindBoardLink } from "./kanban";
 import { buildThreadRouteParams } from "../threadRoutes";
 import {
   useZemStore,
+  zemProjectGuarded,
   zemCompact,
   zemCostUsd,
   zemDetectOrigin,
@@ -93,9 +94,11 @@ function Chip(props: {
   title?: string;
   onClick?: () => void;
   name: string;
+  iconOnly?: boolean;
 }) {
   const className = cn(
-    "inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-2xs leading-none",
+    "inline-flex h-6 shrink-0 items-center gap-1 rounded-full border text-2xs leading-none",
+    props.iconOnly ? "w-6 justify-center" : "px-2",
     props.tone === "warn" && "border-warning/40 bg-warning/10 text-warning-foreground",
     props.tone === "work" && "border-info/40 bg-info/10 text-info-foreground",
     props.tone === "active" && "border-success/50 bg-success/10 text-success-foreground",
@@ -292,7 +295,7 @@ export function ZemThreadChrome(props: {
   }, [currentKey, originBoardLink]);
   const group = props.project ? zemProjectGroup(props.project, config) : null;
   const guard =
-    flags.workdayGuard && group === "work"
+    flags.workdayGuard && props.project && zemProjectGuarded(props.project, config)
       ? zemIsGuardedDay(now, config)
       : { guarded: false, dayName: "" };
 
@@ -357,23 +360,35 @@ export function ZemThreadChrome(props: {
     );
   }
 
-  const strip =
-    chips.length + actions.length === 0 && !guard.guarded ? null : (
-      <div
-        data-zem="thread-strip"
-        className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/60 px-3 py-1.5 sm:px-5"
-      >
-        {guard.guarded ? (
-          <Chip name="guard" tone="warn" title="Oz Lab: day-off guard">
-            <CalendarOffIcon className="size-3" />
-            {guard.dayName}: work day off. Sending will ask first.
-          </Chip>
-        ) : null}
-        {chips}
-        <span className="flex-1" />
-        {actions}
+  // The day-off guard is a small moon; the full text is in its tooltip. Sending still asks first.
+  const guardText = `${guard.dayName}: work day off. Sending will ask first.`;
+  const guardChip = guard.guarded ? (
+    <Chip name="guard" tone="warn" iconOnly title={guardText}>
+      <MoonIcon aria-hidden className="size-3" />
+      <span className="sr-only">{guardText}</span>
+    </Chip>
+  ) : null;
+
+  if (chips.length + actions.length === 0) {
+    // Only the moon: it floats at the top corner and takes no height from the thread.
+    return guardChip ? (
+      <div data-zem="thread-guard" className="relative z-10 h-0 shrink-0">
+        <div className="absolute end-3 top-1.5 sm:end-5">{guardChip}</div>
       </div>
-    );
+    ) : null;
+  }
+
+  const strip = (
+    <div
+      data-zem="thread-strip"
+      className="flex shrink-0 flex-wrap items-center gap-1.5 border-b border-border/60 px-3 py-1.5 sm:px-5"
+    >
+      {guardChip}
+      {chips}
+      <span className="flex-1" />
+      {actions}
+    </div>
+  );
 
   return strip;
 }
