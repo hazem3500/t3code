@@ -3,6 +3,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   zemBuildThreadContext,
   zemComposeQuestion,
+  zemIsChatNoise,
+  ZEM_OMB_DEFAULT_BRIDGE,
   zemOmbCandidates,
   zemStripContext,
 } from "./omb";
@@ -25,7 +27,52 @@ describe("zem omb client", () => {
         pageOrigin: "t3code://app",
         environmentUrls: ["https://box.example:8443/", null, "http://127.0.0.1:3773"],
       }),
-    ).toEqual(["https://box.example:8443", "https://box.example:8448", "http://127.0.0.1:3773"]);
+    ).toEqual([
+      "https://box.example:8443",
+      "https://box.example:8448",
+      "http://127.0.0.1:3773",
+      ZEM_OMB_DEFAULT_BRIDGE,
+    ]);
+  });
+
+  it("reads websocket environment URLs as their http origins", () => {
+    expect(
+      zemOmbCandidates({
+        saved: "",
+        pageOrigin: null,
+        environmentUrls: ["wss://box.example:8446/ws", "ws://127.0.0.1:3773"],
+      }),
+    ).toEqual([
+      "https://box.example:8446",
+      "https://box.example:8448",
+      "http://127.0.0.1:3773",
+      ZEM_OMB_DEFAULT_BRIDGE,
+    ]);
+  });
+
+  it("falls back to the default bridge with nothing else to try", () => {
+    expect(
+      zemOmbCandidates({ saved: "", pageOrigin: "t3code://app", environmentUrls: [] }),
+    ).toEqual([ZEM_OMB_DEFAULT_BRIDGE]);
+  });
+
+  it("skips a saved override when asked to look again", () => {
+    expect(
+      zemOmbCandidates({
+        saved: "https://stale.example",
+        pageOrigin: null,
+        environmentUrls: [],
+        ignoreSaved: true,
+      }),
+    ).toEqual([ZEM_OMB_DEFAULT_BRIDGE]);
+  });
+
+  it("hides OpenMausBot's digest lines from the chat", () => {
+    const line = (text: string) => ({ id: "1", role: "bot" as const, text });
+    expect(
+      zemIsChatNoise(line("[digest] · no tool activity observed in this turn · reply: Ok")),
+    ).toBe(true);
+    expect(zemIsChatNoise(line("Ok"))).toBe(false);
   });
 
   it("builds a short context with the last six chat messages", () => {
