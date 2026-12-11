@@ -96,7 +96,7 @@ function RuleTokens(props: { space: ZemSpace; onChange: (rules: string[]) => voi
       <Input
         size="sm"
         aria-label={`Add a rule to ${props.space.name}`}
-        placeholder={rules.length === 0 ? "Add a rule, e.g. ~/work" : "Add rule"}
+        placeholder="Add rule"
         className="w-40"
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
