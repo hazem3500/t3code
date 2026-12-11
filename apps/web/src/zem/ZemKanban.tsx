@@ -28,6 +28,13 @@ import { createPortal } from "react-dom";
 
 import { ProjectFavicon } from "../components/ProjectFavicon";
 import { Button } from "../components/ui/button";
+import {
+  Select,
+  SelectItem,
+  SelectPopup,
+  SelectTrigger,
+  SelectValue,
+} from "../components/ui/select";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import {
   Empty,
@@ -233,18 +240,11 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
       >
         <KanbanSquareIcon className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
         <h1 className="shrink-0 text-sm font-medium">Kanban</h1>
-        <span
-          data-zem="kanban-total"
-          className="hidden shrink-0 whitespace-nowrap text-xs tabular-nums text-muted-foreground sm:inline"
-        >
-          {total} {total === 1 ? "thread" : "threads"}
-        </span>
         <div
           role="radiogroup"
           aria-label="Space"
           className={cn(
-            "flex min-w-0 items-center overflow-x-auto rounded-lg bg-muted/40 p-0.5 [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)] [scrollbar-width:none] sm:ms-2 sm:[mask-image:none]",
-            searchOpen && "hidden sm:flex",
+            "hidden min-w-0 items-center overflow-x-auto rounded-lg bg-muted/40 p-0.5 [scrollbar-width:none] sm:ms-2 sm:flex",
           )}
         >
           {scope.options.map(({ id, label, dot, color }) => (
@@ -254,12 +254,6 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
               role="radio"
               aria-checked={scope.value === id}
               data-zem-kanban-space={id}
-              // On a phone the chips scroll; keep the active one in view.
-              ref={
-                scope.value === id
-                  ? (node) => node?.scrollIntoView({ block: "nearest", inline: "nearest" })
-                  : undefined
-              }
               onClick={() => scope.pick(id)}
               className={cn(
                 "flex h-8 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-md px-2.5 text-xs text-muted-foreground sm:h-6",
@@ -279,6 +273,31 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
             </button>
           ))}
         </div>
+        {/* A phone has no room for every space: one picker instead of a strip that overflows. */}
+        <Select
+          modal={false}
+          value={scope.value}
+          items={scope.options.map(({ id, label }) => ({ value: id, label }))}
+          onValueChange={(value: string | null) => {
+            if (value) scope.pick(value);
+          }}
+        >
+          <SelectTrigger
+            size="sm"
+            aria-label="Space"
+            data-zem="kanban-space-select"
+            className={cn("w-auto min-w-0 sm:hidden", searchOpen && "hidden")}
+          >
+            <SelectValue />
+          </SelectTrigger>
+          <SelectPopup alignItemWithTrigger={false}>
+            {scope.options.map(({ id, label }) => (
+              <SelectItem key={id} value={id}>
+                {label}
+              </SelectItem>
+            ))}
+          </SelectPopup>
+        </Select>
         <div className="ms-auto flex shrink-0 items-center gap-1 sm:gap-2">
           <label
             className={cn(
@@ -343,7 +362,6 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
             setSearchOpen(false);
           }}
           onShowAll={allSpaces ? () => scope.pick(allSpaces) : null}
-          onClose={close}
         />
       ) : (
         <div
@@ -409,7 +427,6 @@ function KanbanEmpty(props: {
   scopeLabel: string | null;
   onClearFilter: () => void;
   onShowAll: (() => void) | null;
-  onClose: () => void;
 }) {
   const title = props.filtered
     ? "No thread matches"
@@ -438,9 +455,6 @@ function KanbanEmpty(props: {
               Show all spaces
             </Button>
           ) : null}
-          <Button size="sm" variant="ghost-muted" onClick={props.onClose}>
-            Close
-          </Button>
         </div>
       </EmptyContent>
     </Empty>
@@ -513,7 +527,10 @@ function KanbanCard(props: {
       </h3>
       <p
         data-zem="kanban-reason"
-        className="pointer-events-none relative mt-1 text-xs text-muted-foreground"
+        className={cn(
+          "pointer-events-none relative mt-1 text-xs",
+          card.pr?.checks === "failing" ? "text-destructive" : "text-muted-foreground",
+        )}
       >
         {card.reason}
       </p>
