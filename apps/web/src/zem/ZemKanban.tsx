@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type CSSProperties,
@@ -58,6 +59,8 @@ import {
   type ZemKanbanColumnId,
   type ZemKanbanPr,
 } from "./kanban";
+import { zemBacklogDedupe, zemBacklogFilter } from "./backlog";
+import { ZemKanbanBacklogColumn, useZemBacklog } from "./ZemKanbanBacklog";
 import { useOpenThread, openUrl } from "./ZemThreadChrome";
 import { zemOpenInTab } from "./ZemTitleTabs";
 import { useZemSpaceOf, zemSwitchSpace } from "./ZemSpaces";
@@ -219,10 +222,30 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
     if (!needle) return true;
     return `${thread.title} ${project?.title ?? ""}`.toLowerCase().includes(needle);
   });
-  const total = ZEM_KANBAN_COLUMNS.reduce((sum, column) => sum + board[column.id].length, 0);
+  const backlogOn = useZemFlag("kanbanBacklog");
+  const backlog = useZemBacklog(backlogOn);
+  const backlogCards =
+    backlog.status === "ready"
+      ? zemBacklogFilter(zemBacklogDedupe(backlog.cards, threads), needle)
+      : [];
+  const total =
+    ZEM_KANBAN_COLUMNS.reduce((sum, column) => sum + board[column.id].length, 0) +
+    (backlogOn && backlog.status !== "ready" ? 1 : backlogCards.length);
   const allSpaces = scope.options[0]?.id ?? null;
   const scopeLabel = scope.options.find((option) => option.id === scope.value)?.label ?? "";
   const close = () => zemToggleKanban(false);
+  // On a phone the Backlog sits off to the left: open on Working, one swipe away from it.
+  const landed = useRef(false);
+  const landOnWorking = (node: HTMLDivElement | null) => {
+    if (!node || landed.current || !backlogOn) return;
+    landed.current = true;
+    if (!window.matchMedia("(max-width: 639px)").matches) return;
+    const working = node.querySelector<HTMLElement>('[data-zem-kanban-column="working"]');
+    if (working) {
+      node.scrollLeft +=
+        working.getBoundingClientRect().left - node.getBoundingClientRect().left - 16;
+    }
+  };
 
   return (
     <div
@@ -365,9 +388,13 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
         />
       ) : (
         <div
+          ref={landOnWorking}
           className="flex min-h-0 flex-1 snap-x snap-mandatory scroll-px-4 gap-3 overflow-x-auto overscroll-x-contain p-4 sm:snap-none"
           aria-label="Kanban columns"
         >
+          {backlogOn ? (
+            <ZemKanbanBacklogColumn state={backlog} cards={backlogCards} onStarted={close} />
+          ) : null}
           {ZEM_KANBAN_COLUMNS.map((column) => {
             const cards = board[column.id];
             const running = cards.some(zemKanbanIsRunning);
@@ -376,7 +403,7 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
                 key={column.id}
                 aria-label={`${column.title}, ${cards.length}`}
                 data-zem-kanban-column={column.id}
-                className="flex w-[85vw] shrink-0 snap-start flex-col rounded-xl border border-border/60 bg-muted/10 sm:w-auto sm:min-w-[250px] sm:flex-1 sm:shrink"
+                className="flex w-[85vw] shrink-0 snap-start flex-col rounded-xl border border-border/60 bg-muted/10 sm:w-auto sm:min-w-56 sm:flex-1 sm:shrink"
               >
                 <SharedTooltipTrigger
                   render={
