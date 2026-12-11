@@ -9,6 +9,7 @@ import { ExternalLinkIcon, LoaderCircleIcon, MessagesSquareIcon, SendIcon } from
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import { Button } from "../components/ui/button";
+import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { Switch } from "../components/ui/switch";
 import { cn } from "../lib/utils";
 import { useRightPanelStore } from "../rightPanelStore";
@@ -107,21 +108,17 @@ export function ZemFleetStrip({ bots }: { bots: readonly ZemFleetBot[] }) {
     return <span className="text-xs text-muted-foreground">No bots busy right now</span>;
   }
   return (
-    <div
-      data-zem="fleet-strip"
-      className="flex min-w-0 items-center gap-1 overflow-x-auto pe-4 [mask-image:linear-gradient(to_right,black_calc(100%-1rem),transparent)] [scrollbar-width:none] [&>*]:shrink-0"
-    >
+    <div data-zem="fleet-strip" className="flex min-w-0 flex-wrap items-center gap-1">
       {busy.map((bot) => (
         <span
           key={bot.id}
           data-zem-fleet-state={bot.state}
-          className={cn(
-            "inline-flex max-w-full items-center gap-1 rounded-full border border-border px-2 py-0.5 text-xs",
-            bot.state === "stuck" && "border-destructive/40",
-          )}
+          className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-border px-2 py-0.5 text-xs"
         >
           <span className="max-w-28 truncate text-foreground">{bot.name}</span>
-          <span className="text-muted-foreground">{STATE_WORD[bot.state]}</span>
+          <span className={bot.state === "stuck" ? "text-destructive" : "text-muted-foreground"}>
+            {STATE_WORD[bot.state]}
+          </span>
         </span>
       ))}
     </div>
@@ -250,21 +247,24 @@ export function ZemCosPanel(props: {
   const messages = chat?.messages ?? [];
   return (
     <div data-zem="cos-panel" className="flex h-full min-h-0 flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-border px-2 text-xs">
-        <div className="min-w-0 flex-1 overflow-hidden">
+      <div className="flex min-h-9 shrink-0 items-center gap-2 border-b border-border px-2 py-1 text-xs">
+        <div className="min-w-0 flex-1">
           <ZemFleetStrip bots={fleet} />
         </div>
-        <Button
-          variant="ghost-muted"
-          size="xs"
-          disabled={!chat?.openUrl}
-          aria-label="Open in OpenMausBot"
-          title="Open in OpenMausBot"
-          onClick={() => chat?.openUrl && openUrl(chat.openUrl)}
+        <SharedTooltipTrigger
+          label="Open in OpenMausBot"
+          render={
+            <Button
+              variant="ghost-muted"
+              size="icon-sm"
+              disabled={!chat?.openUrl}
+              aria-label="Open in OpenMausBot"
+              onClick={() => chat?.openUrl && openUrl(chat.openUrl)}
+            />
+          }
         >
           <ExternalLinkIcon />
-          <span className="hidden sm:inline">Open in OpenMausBot</span>
-        </Button>
+        </SharedTooltipTrigger>
       </div>
       <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto p-3 text-sm">
         {messages.length === 0 && !pending ? (
