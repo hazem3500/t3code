@@ -21,6 +21,7 @@ if [ "v$server" = "$built" ] && [ "$have" != "$want" ]; then
   ZEM_HOME="$HOME/T3Zem" bash "$REPO/scripts/zem/update-frontend.sh" | grep Installed
   cp "$REPO/scripts/zem/zem-web.js" "$HOME/T3Zem/zem-web.js"
   [ -f "$REPO/scripts/zem/omb-bridge.cjs" ] && cp "$REPO/scripts/zem/omb-bridge.cjs" "$HOME/T3Zem/omb-bridge.cjs"
+  [ -f "$REPO/scripts/zem/board-bridge.cjs" ] && cp "$REPO/scripts/zem/board-bridge.cjs" "$HOME/T3Zem/board-bridge.cjs"
   systemctl --user restart t3-zem-web && echo "[zem-daily] browser install refreshed"
 elif [ "v$server" != "$built" ]; then
   echo "[zem-daily] version mismatch: browser install left on its current build"
