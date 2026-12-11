@@ -12,6 +12,11 @@ export interface ZemOmbChatLine {
   readonly at?: number | string | undefined;
 }
 
+/** OpenMausBot's own bookkeeping lines (activity digests), not something a person said. */
+export function zemIsChatNoise(line: ZemOmbChatLine): boolean {
+  return /^\s*\[digest\]/i.test(line.text);
+}
+
 export interface ZemOmbChat {
   readonly bot: { readonly id: string; readonly name: string } | null;
   readonly threadId: string | null;
@@ -45,20 +50,30 @@ function originOf(raw: string | null | undefined): string | null {
   if (!raw || raw === "null") return null;
   try {
     const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
+    // Environments often hand out their websocket URL; the bridge lives on the same host over http(s).
+    if (url.protocol === "ws:") url.protocol = "http:";
+    if (url.protocol === "wss:") url.protocol = "https:";
     return url.protocol === "http:" || url.protocol === "https:" ? url.origin : null;
   } catch {
     return null;
   }
 }
 
-/** Origins to try, in order: the saved one alone, or this page then each connected environment. */
+/** Where zem-web serves the bridge on Hazem's tailnet; tried last so no setup is needed. */
+export const ZEM_OMB_DEFAULT_BRIDGE = "https://oz-box.camel-hake.ts.net:8448";
+
+/**
+ * Origins to try, in order: the saved one alone (an override), or this page, each connected
+ * environment and its :8448 sibling, then the default bridge.
+ */
 export function zemOmbCandidates(input: {
   readonly saved: string;
   readonly pageOrigin: string | null;
   readonly environmentUrls: readonly (string | null | undefined)[];
+  readonly ignoreSaved?: boolean;
 }): string[] {
   const saved = originOf(input.saved.trim());
-  if (input.saved.trim() !== "") return saved ? [saved] : [];
+  if (!input.ignoreSaved && input.saved.trim() !== "") return saved ? [saved] : [];
   const out: string[] = [];
   const add = (origin: string | null) => {
     if (origin && !out.includes(origin)) out.push(origin);
@@ -70,6 +85,7 @@ export function zemOmbCandidates(input: {
     // zem-web usually sits on :8448 of the same machine.
     if (origin?.startsWith("https://")) add(`https://${new URL(origin).hostname}:8448`);
   }
+  add(ZEM_OMB_DEFAULT_BRIDGE);
   return out;
 }
 
