@@ -6,6 +6,7 @@
  * Everything renders nothing while the Spaces flag is off.
  */
 import { parseScopedThreadKey, scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import { type ContextMenuItem } from "@t3tools/contracts";
 import { Schema } from "effect";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { create } from "zustand";
@@ -43,9 +44,24 @@ export { ZemSpaceIconView } from "./ZemSpacesV2";
 
 interface FlashState {
   readonly flash: { readonly name: string; readonly icon: string | null } | null;
-  readonly seq: number;
+  /** Where the sidebar sits while the flash shows; null once it has faded. */
+  readonly box: CSSProperties | null;
 }
-const useFlashStore = create<FlashState>()(() => ({ flash: null, seq: 0 }));
+const useFlashStore = create<FlashState>()(() => ({ flash: null, box: null }));
+const FLASH_MS = 700;
+let flashTimer = 0;
+
+/** Name something over the sidebar for a moment. */
+function zemFlash(name: string, icon: string | null) {
+  const rect = document.querySelector('[data-sidebar="sidebar"]')?.getBoundingClientRect();
+  if (!rect) return;
+  window.clearTimeout(flashTimer);
+  useFlashStore.setState({
+    flash: { name, icon },
+    box: { position: "fixed", left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+  });
+  flashTimer = window.setTimeout(() => useFlashStore.setState({ box: null }), FLASH_MS);
+}
 
 /** Switch the sidebar to a space (or All) and name it briefly over the sidebar. */
 export function zemSwitchSpace(id: string) {
@@ -54,10 +70,8 @@ export function zemSwitchSpace(id: string) {
   if (next === activeSpace) return;
   update({ activeSpace: next });
   const space = spaces.find((item) => item.id === next);
-  useFlashStore.setState((state) => ({
-    flash: space ? { name: space.name, icon: space.icon } : { name: "All spaces", icon: null },
-    seq: state.seq + 1,
-  }));
+  if (space) zemFlash(space.name, space.icon);
+  else zemFlash("All spaces", null);
 }
 
 export function zemStepActiveSpace(step: 1 | -1) {
@@ -446,22 +460,10 @@ function ZemSpaceBarLive(props: { active: string }) {
   );
 }
 
-const FLASH_MS = 700;
-
 /** The landed-in space's name over the sidebar for a moment. */
 function ZemSpaceFlash() {
   const flash = useFlashStore((state) => state.flash);
-  const seq = useFlashStore((state) => state.seq);
-  const [box, setBox] = useState<CSSProperties | null>(null);
-  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- positions the flash over the sidebar and hides it after a moment
-  useEffect(() => {
-    if (seq === 0) return;
-    const rect = document.querySelector('[data-sidebar="sidebar"]')?.getBoundingClientRect();
-    if (!rect) return;
-    setBox({ position: "fixed", left: rect.left, top: rect.top, width: rect.width, height: rect.height });
-    const timer = window.setTimeout(() => setBox(null), FLASH_MS);
-    return () => window.clearTimeout(timer);
-  }, [seq]);
+  const box = useFlashStore((state) => state.box);
   if (!flash) return null;
   return (
     <div aria-hidden={box === null} className="pointer-events-none z-30" style={box ?? { display: "none" }}>
@@ -550,12 +552,7 @@ export function zemDropOnSpace(event: DragEndLike): boolean {
   if (!id || id === ZEM_ALL_SPACE) return false;
   zemAssignThread(String(event.active.id), id);
   const space = useZemStore.getState().spaces.find((item) => item.id === id);
-  if (space) {
-    useFlashStore.setState((state) => ({
-      flash: { name: `Moved to ${space.name}`, icon: space.icon },
-      seq: state.seq + 1,
-    }));
-  }
+  if (space) zemFlash(`Moved to ${space.name}`, space.icon);
   return true;
 }
 
@@ -563,7 +560,8 @@ const MENU_PREFIX = "zem-space:";
 const MENU_FOLLOW = "zem-space-follow";
 
 /** "Move to space" for the thread menu; empty while the flag is off. */
-export function zemSpaceMenuItems(threadKey: string) {
+/** Typed as `never` ids so the thread menu keeps its own id type; picks go to zemHandleSpaceMenu. */
+export function zemSpaceMenuItems(threadKey: string): ContextMenuItem<never>[] {
   const { flags, spaces, threadSpaces } = useZemStore.getState();
   if (!flags.spaces) return [];
   const own = threadSpaces[threadKey];
@@ -573,7 +571,8 @@ export function zemSpaceMenuItems(threadKey: string) {
     checked: own === space.id,
   }));
   if (own) children.push({ id: MENU_FOLLOW, label: "Follow its project", checked: false });
-  return [{ id: "zem-space-menu", label: "Move to space", separatorBefore: true, children }];
+  const menu = [{ id: "zem-space-menu", label: "Move to space", separatorBefore: true, children }];
+  return menu as unknown as ContextMenuItem<never>[];
 }
 
 /** Handles a "Move to space" pick; false for any other menu item. */

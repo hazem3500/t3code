@@ -10,12 +10,7 @@ import { SettingsRow, SettingsSection } from "../components/settings/settingsLay
 import { Kbd, KbdGroup } from "../components/ui/kbd";
 import { ZEM_ALL_SPACE } from "./spaces";
 import { useZemFlag, useZemStore } from "./store";
-import {
-  ZemSpaceIconView,
-  zemSpaceKeys,
-  zemStepActiveSpace,
-  zemSwitchSpace,
-} from "./ZemSpaces";
+import { ZemSpaceIconView, zemSpaceKeys, zemStepActiveSpace, zemSwitchSpace } from "./ZemSpaces";
 
 const keyHint = (label: string) => <Kbd>{label}</Kbd>;
 
@@ -26,17 +21,15 @@ export function useZemSpacePaletteItems(): CommandPaletteActionItem[] {
   if (!on) return [];
   const keys = zemSpaceKeys();
   return [
-    ...spaces.map(
-      (space, index): CommandPaletteActionItem => ({
-        kind: "action",
-        value: `action:zem-space:${space.id}`,
-        searchTerms: ["space", "switch space", space.name.toLowerCase()],
-        title: `Go to space: ${space.name}`,
-        icon: <ZemSpaceIconView icon={space.icon} className={ITEM_ICON_CLASS} />,
-        ...(index < 9 ? { titleTrailingContent: keyHint(keys.jump(index + 1)) } : {}),
-        run: async () => zemSwitchSpace(space.id),
-      }),
-    ),
+    ...spaces.map((space, index): CommandPaletteActionItem => ({
+      kind: "action",
+      value: `action:zem-space:${space.id}`,
+      searchTerms: ["space", "switch space", space.name.toLowerCase()],
+      title: `Go to space: ${space.name}`,
+      icon: <ZemSpaceIconView icon={space.icon} className={ITEM_ICON_CLASS} />,
+      ...(index < 9 ? { titleTrailingContent: keyHint(keys.jump(index + 1)) } : {}),
+      run: async () => zemSwitchSpace(space.id),
+    })),
     {
       kind: "action",
       value: "action:zem-space:all",
