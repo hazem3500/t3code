@@ -77,3 +77,31 @@ describe("migrateZemConfig to v3 spaces", () => {
     expect(migrated.spaces.map((space) => space.match)).toEqual(["", "synth"]);
   });
 });
+
+describe("migrateZemConfig to v4 colours", () => {
+  it("moves the default Work and Personal colours to blue and green", () => {
+    const migrated = migrateZemConfig(
+      {
+        spaces: [
+          { id: "work", name: "Work", icon: "briefcase", color: "purple", match: "acme" },
+          { id: "personal", name: "Personal", icon: "leaf", color: "teal", match: "" },
+        ],
+      },
+      3,
+    );
+    expect(migrated.spaces.map((space) => space.color)).toEqual(["blue", "green"]);
+  });
+
+  it("keeps colours picked by hand and custom spaces", () => {
+    const migrated = migrateZemConfig(
+      {
+        spaces: [
+          { id: "work", name: "Work", icon: "briefcase", color: "rose", match: "acme" },
+          { id: "lab", name: "Lab", icon: "flask", color: "purple", match: "synth" },
+        ],
+      },
+      3,
+    );
+    expect(migrated.spaces.map((space) => space.color)).toEqual(["rose", "purple"]);
+  });
+});
