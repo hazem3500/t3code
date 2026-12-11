@@ -166,11 +166,26 @@ it("shoots the real sidebar, All view, editor popover and Spaces settings", asyn
         { container },
       );
       await expect.element(screen.getByText("Invoices: CSV export").first()).toBeVisible();
+      if (theme === "light") {
+        const bar = document.querySelector<HTMLElement>('[data-sidebar="sidebar"]')!;
+        const painted = [bar, ...bar.querySelectorAll<HTMLElement>("*")]
+          .map((node) => ({ node, style: getComputedStyle(node) }))
+          .filter(({ style }) => style.backgroundColor !== "rgba(0, 0, 0, 0)" || style.backgroundImage !== "none")
+          .slice(0, 6)
+          .map(({ node, style }) => `${node.tagName}.${node.className.toString().slice(0, 60)} bg=${style.backgroundColor} img=${style.backgroundImage.slice(0, 60)} h=${node.offsetHeight}`);
+        console.log("ZEMBG", document.documentElement.dataset.zemSpaceColor, painted.join(" | "));
+      }
       await expect.element(screen.getByText("Frost dates per region")).not.toBeInTheDocument();
       await shootSidebar(`__screenshots__/real-sidebar-${theme}.png`);
 
       await userEvent.click(screen.getByRole("tab", { name: /^All/ }));
       await expect.element(screen.getByText("Frost dates per region").first()).toBeVisible();
+      // The list measures rows after a switch; shoot once they sit a full row apart.
+      await vi.waitFor(() => {
+        const top = (title: string) =>
+          screen.getByText(title).first().element().getBoundingClientRect().top;
+        expect(top("Billing retries on 5xx") - top("Frost dates per region")).toBeGreaterThan(34);
+      });
       await shootSidebar(`__screenshots__/real-all-${theme}.png`);
 
       await userEvent.click(screen.getByRole("button", { name: "New space" }));
