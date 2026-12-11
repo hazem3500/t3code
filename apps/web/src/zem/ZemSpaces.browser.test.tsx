@@ -85,8 +85,8 @@ const THREADS = PROJECTS.flatMap((item) =>
 );
 
 const SPACES: ZemSpace[] = [
-  { id: "work", name: "Work", icon: "briefcase", color: "purple", match: "acme", guard: true },
-  { id: "personal", name: "Personal", icon: "leaf", color: "teal", match: "" },
+  { id: "work", name: "Work", icon: "briefcase", color: "blue", match: "acme", guard: true },
+  { id: "personal", name: "Personal", icon: "leaf", color: "green", match: "" },
   { id: "lab", name: "Lab", icon: "flask", color: "amber", match: "lab" },
 ];
 
