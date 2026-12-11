@@ -93,6 +93,10 @@ html[data-zem-space-color][data-zem-space-color] {
   --primary: var(--zem-space-accent);
   --ring: var(--zem-space-accent);
 }
+/* Dark accents are light, so white text on them is unreadable: use dark ink instead. */
+html.dark[data-zem-space-color][data-zem-space-color] {
+  --primary-foreground: oklch(0.2 0.02 260);
+}
 
 /* One smooth, opaque gradient for the whole sidebar. Mixed into --background (never transparent)
    so rows that paint on their own layers (content-visibility) can't show bands through it.
@@ -142,6 +146,30 @@ html[data-zem-space-color] [data-sidebar="sidebar"] {
 }
 [data-zem="space-editor-preview"] {
   color: white;
+}
+/* The light dark-theme hues need dark ink to stay readable. */
+:root.dark [data-zem="space-editor-preview"] {
+  color: oklch(0.2 0.02 260);
+}
+[data-zem="space-editor-preview-icon"] {
+  background-color: color-mix(in oklab, white 22%, transparent);
+}
+/* Selected icon: a quiet filled tile. Selected theme: a ring in its own colour, Arc style. */
+[data-zem="space-icon"][data-pressed] {
+  background-color: color-mix(in oklab, var(--foreground) 9%, transparent);
+}
+[data-zem="space-swatch"] {
+  transition: box-shadow 160ms ease-out;
+}
+[data-pressed] > [data-zem="space-swatch"] {
+  box-shadow:
+    0 0 0 2px var(--popover),
+    0 0 0 4px var(--zem-c);
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-zem="space-swatch"] {
+    transition: none;
+  }
 }
 [data-zem="space-header-icon"] {
   background-color: color-mix(in oklab, var(--zem-space-accent, var(--primary)) 22%, transparent);
