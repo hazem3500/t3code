@@ -21,6 +21,7 @@ import {
   type ZemOmbHealth,
   zemBuildThreadContext,
   zemComposeQuestion,
+  zemIsChatNoise,
   zemOmb,
   zemOmbCandidates,
   zemOmbFind,
@@ -46,7 +47,11 @@ export interface ZemOmbBridgeState {
   readonly status: "looking" | "missing" | "ready";
   readonly base: string | null;
   readonly health: ZemOmbHealth | null;
+  /** True when a saved address overrides the automatic search. */
+  readonly overridden: boolean;
   readonly refresh: () => void;
+  /** Looks everywhere, ignoring a saved address; clears a saved one that no longer answers. */
+  readonly fix: () => Promise<boolean>;
 }
 
 const found = new Map<string, Promise<{ base: string; health: ZemOmbHealth } | null>>();
@@ -85,10 +90,26 @@ export function useZemOmbBridge(
     };
   }, [key, nonce]);
   const refresh = () => setNonce((value) => value + 1);
+  const overridden = saved.trim() !== "";
+  const fix = async () => {
+    const everywhere = zemOmbCandidates({
+      saved,
+      pageOrigin: pageOrigin(),
+      environmentUrls,
+      ignoreSaved: true,
+    });
+    const hit = await zemOmbFind(everywhere);
+    if (!hit) return false;
+    // The automatic search finds it from now on, so a stale override only gets in the way.
+    if (overridden) useZemStore.getState().update({ ombBridgeUrl: "" });
+    refresh();
+    return true;
+  };
+  const base = { overridden, refresh, fix };
   if (!result || result.key !== key)
-    return { status: "looking", base: null, health: null, refresh };
-  if (!result.value) return { status: "missing", base: null, health: null, refresh };
-  return { status: "ready", base: result.value.base, health: result.value.health, refresh };
+    return { ...base, status: "looking", base: null, health: null };
+  if (!result.value) return { ...base, status: "missing", base: null, health: null };
+  return { ...base, status: "ready", base: result.value.base, health: result.value.health };
 }
 
 // ── Fleet strip ───────────────────────────────────────────────────────────────
@@ -225,26 +246,21 @@ export function ZemCosPanel(props: {
     return <PanelNote>Looking for the Oz Lab server…</PanelNote>;
   }
   if (bridge.status === "missing") {
-    return (
-      <PanelNote>
-        Couldn't reach the Oz Lab server with the OpenMausBot bridge. Set its address in Settings →
-        Labs → Oz Lab → Chief of Staff.{" "}
-        <button type="button" className="underline" onClick={bridge.refresh}>
-          Try again
-        </button>
-      </PanelNote>
-    );
+    return <ZemCosMissing bridge={bridge} />;
   }
   if (bridge.health?.paired !== true) {
     return (
       <PanelNote>
-        Not paired with OpenMausBot yet. In OpenMausBot open Settings → Devices → Add a phone, copy
-        the pairing code, then paste it in Settings → Labs → Oz Lab → Chief of Staff.
+        <p className="font-medium text-foreground">Chief of Staff needs a one-time pairing</p>
+        <p className="mt-1">
+          In OpenMausBot open Settings → Devices → Add a phone and copy the code. Paste it in
+          Settings → Labs → Oz Lab → Chief of Staff.
+        </p>
       </PanelNote>
     );
   }
 
-  const messages = chat?.messages ?? [];
+  const messages = (chat?.messages ?? []).filter((line) => !zemIsChatNoise(line));
   return (
     <div data-zem="cos-panel" className="flex h-full min-h-0 flex-col">
       <div className="flex min-h-9 shrink-0 items-center gap-2 border-b border-border px-2 py-1 text-xs">
@@ -331,6 +347,43 @@ export function ZemCosPanel(props: {
         </div>
       </form>
     </div>
+  );
+}
+
+/** The bridge didn't answer: say so plainly and offer to sort it out. */
+function ZemCosMissing({ bridge }: { bridge: ZemOmbBridgeState }) {
+  const [fixing, setFixing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const runFix = async () => {
+    setFixing(true);
+    setFailed(false);
+    const ok = await bridge.fix();
+    setFixing(false);
+    setFailed(!ok);
+  };
+  return (
+    <PanelNote>
+      <p className="font-medium text-foreground">Can't reach Chief of Staff right now</p>
+      <p className="mt-1">
+        {bridge.overridden
+          ? "The bridge address saved in Settings isn't answering."
+          : "The OpenMausBot bridge on oz-box isn't answering."}
+      </p>
+      <div className="mt-3 flex flex-wrap gap-2">
+        <Button size="sm" disabled={fixing} onClick={() => void runFix()}>
+          {fixing ? <LoaderCircleIcon className="animate-spin" aria-hidden /> : null}
+          Fix automatically
+        </Button>
+        <Button size="sm" variant="ghost" disabled={fixing} onClick={bridge.refresh}>
+          Try again
+        </Button>
+      </div>
+      {failed ? (
+        <p role="status" className="mt-3">
+          Still no answer. Check that oz-box is online and Tailscale is connected on this device.
+        </p>
+      ) : null}
+    </PanelNote>
   );
 }
 
