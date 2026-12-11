@@ -3,10 +3,10 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 
 import { cn } from "../lib/utils";
-import { useProjects } from "../state/entities";
+import { useProjects, useQuietThreadShells } from "../state/entities";
 import { ZemKanban, ZemKanbanEntry } from "./ZemKanban";
 import { ZemJumpPalette } from "./ZemPalette";
-import { ZemSpaceEffects } from "./ZemSpaces";
+import { ZemSpaceEffects, ZemSpaceHeader, useZemSpaceOf } from "./ZemSpaces";
 import { ZEM_ALL_SPACE, zemProjectSpace, zemResolveSpace } from "./spaces";
 import { openUrl } from "./ZemThreadChrome";
 import {
@@ -116,6 +116,7 @@ export function ZemSidebarFilterBar() {
   return (
     <>
       <ZemKanbanEntry />
+      <ZemSpaceHeader />
       <ZemSidebarFilters />
     </>
   );
@@ -237,33 +238,81 @@ function ZemSidebarFilters() {
   );
 }
 
-/** Sidebar predicate: null while the filter flag is off. */
+interface ZemFilterThread {
+  readonly environmentId: string;
+  readonly projectId: string;
+  readonly id: string;
+}
+
+/**
+ * Which threads the sidebar lists: the active space (or the All / Work / Personal filter when
+ * Spaces is off), minus hidden projects, narrowed by the label filter. Null when nothing filters.
+ */
+export function useZemThreadFilter(): ((thread: ZemFilterThread) => boolean) | null {
+  const projectFilter = useZemProjectFilter();
+  const labelFilter = useZemLabelFilter();
+  const spaceFilter = useZemSpaceThreadFilter();
+  if (projectFilter === null && labelFilter === null && spaceFilter === null) return null;
+  return (thread) =>
+    (spaceFilter === null || spaceFilter(thread)) &&
+    (projectFilter === null || projectFilter(thread.environmentId, thread.projectId)) &&
+    (labelFilter === null || labelFilter(`${thread.environmentId}:${thread.id}`));
+}
+
+function useZemSpaceThreadFilter(): ((thread: ZemFilterThread) => boolean) | null {
+  const spacesOn = useZemFlag("spaces");
+  const spaces = useZemStore((state) => state.spaces);
+  const activeSpace = useZemStore((state) => state.activeSpace);
+  const spaceOf = useZemSpaceOf();
+  if (!spacesOn) return null;
+  const space = zemResolveSpace(spaces, activeSpace);
+  if (space === ZEM_ALL_SPACE) return null;
+  return (thread) => spaceOf(thread) === space;
+}
+
+/**
+ * Project predicate for the sidebar's projects and threads: hidden projects always; with Spaces
+ * on, projects that belong to the active space or hold a thread moved into it; otherwise the
+ * All / Work / Personal filter.
+ */
 export function useZemProjectFilter():
   | ((environmentId: string, projectId: string) => boolean)
   | null {
   const enabled = useZemFlag("sidebarFilter");
   const spacesOn = useZemFlag("spaces");
   const projects = useProjects();
+  const shells = useQuietThreadShells();
   const filterMode = useZemStore((state) => state.filterMode);
   const hiddenProjects = useZemStore((state) => state.hiddenProjects);
   const projectGroups = useZemStore((state) => state.projectGroups);
   const workPatterns = useZemStore((state) => state.workPatterns);
   const spaces = useZemStore((state) => state.spaces);
   const activeSpace = useZemStore((state) => state.activeSpace);
+  const projectSpaces = useZemStore((state) => state.projectSpaces);
+  const threadSpaces = useZemStore((state) => state.threadSpaces);
   if (spacesOn) {
     const space = zemResolveSpace(spaces, activeSpace);
     if (space === ZEM_ALL_SPACE && hiddenProjects.length === 0) return null;
-    const inSpace = new Map<string, boolean>();
-    for (const project of projects) {
-      const key = zemProjectKey(project);
-      inSpace.set(
-        key,
-        !hiddenProjects.includes(key) &&
-          (space === ZEM_ALL_SPACE ||
-            zemProjectSpace(project, spaces, { projectGroups, workPatterns }) === space),
-      );
+    const inSpace = new Set<string>();
+    if (space !== ZEM_ALL_SPACE) {
+      for (const project of projects) {
+        if (zemProjectSpace(project, spaces, { projectSpaces }) === space) {
+          inSpace.add(zemProjectKey(project));
+        }
+      }
+      for (const shell of shells) {
+        if (threadSpaces[`${shell.environmentId}:${shell.id}`] === space) {
+          inSpace.add(`${shell.environmentId}:${shell.projectId}`);
+        }
+      }
     }
-    return (environmentId, projectId) => inSpace.get(`${environmentId}:${projectId}`) ?? true;
+    const known = new Set(projects.map((project) => zemProjectKey(project)));
+    return (environmentId, projectId) => {
+      const key = `${environmentId}:${projectId}`;
+      if (hiddenProjects.includes(key)) return false;
+      // Threads of a project this client does not know yet are judged by the thread filter.
+      return space === ZEM_ALL_SPACE || inSpace.has(key) || !known.has(key);
+    };
   }
   if (!enabled) return null;
   if (filterMode === "all" && hiddenProjects.length === 0) return null;
