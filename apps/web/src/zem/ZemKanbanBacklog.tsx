@@ -4,9 +4,10 @@
  * action that opens a new thread draft carrying the card. Behind the "kanbanBacklog" flag.
  */
 import { scopeProjectRef } from "@t3tools/client-runtime/environment";
-import { ExternalLinkIcon, InboxIcon, PlayIcon } from "lucide-react";
+import { ExternalLinkIcon, InboxIcon, OctagonPauseIcon, PlayIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
+import { ProjectFavicon } from "../components/ProjectFavicon";
 import { Button } from "../components/ui/button";
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { useHandleNewThread } from "../hooks/useHandleNewThread";
@@ -152,14 +153,14 @@ export function ZemKanbanBacklogColumn(props: {
               <BacklogCard
                 key={card.id}
                 card={card}
-                projectTitle={targetOf(card).project?.title ?? null}
+                project={targetOf(card).project}
                 canStart={targetOf(card).ref !== null}
                 onStart={() => void start(card)}
               />
             ))}
             {cards.length > ZEM_BACKLOG_CAP ? (
               <Button
-                size="xs"
+                size="sm-touch"
                 variant="ghost-muted"
                 data-zem="kanban-backlog-fold"
                 className="w-full"
@@ -176,42 +177,63 @@ export function ZemKanbanBacklogColumn(props: {
   );
 }
 
+/** Only the priorities worth a glance; "Later" and "Someday" are the backlog's default. */
+const PRIORITY_CUE: Record<string, string> = { Now: "font-medium text-foreground", Next: "" };
+
 function BacklogCard(props: {
   card: ZemBacklogCard;
-  projectTitle: string | null;
+  project: ReturnType<typeof useProjects>[number] | null;
   canStart: boolean;
   onStart: () => void;
 }) {
-  const { card, projectTitle } = props;
-  const where = card.project ?? card.repo?.split("/").at(-1) ?? null;
+  const { card, project } = props;
+  const where = project?.title ?? card.project ?? card.repo?.split("/").at(-1) ?? "Board";
+  const cue = card.priority ? PRIORITY_CUE[card.priority] : undefined;
+  const blocked = Boolean(card.blockedBy);
   return (
     <article
       data-zem-kanban-backlog-card={card.id}
-      className="rounded-lg border border-border/70 bg-card p-2.5 shadow-xs/5"
+      className="group relative rounded-lg border border-border/70 bg-card p-2.5 shadow-xs/5 transition-colors hover:border-border"
     >
       <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate">{where ?? "Board"}</span>
-        {card.priority ? <span className="ms-auto shrink-0">{card.priority}</span> : null}
+        {project ? <ProjectFavicon project={project} className="size-3.5" defer /> : null}
+        <span className="min-w-0 truncate">{where}</span>
+        {cue === undefined ? null : (
+          <span className={`ms-auto shrink-0 ${cue}`}>{card.priority}</span>
+        )}
       </div>
-      <h3 className="mt-1 line-clamp-2 text-sm leading-snug font-medium">{card.title}</h3>
-      {card.blockedBy ? (
-        <p className="mt-1 text-xs text-muted-foreground">Waits on another card</p>
-      ) : null}
-      <div className="mt-2 flex items-center gap-1">
-        <Button
-          size="xs"
-          variant="outline"
-          data-zem="kanban-backlog-start"
-          disabled={!props.canStart}
-          aria-label={`Start a thread for ${card.title}${projectTitle ? ` in ${projectTitle}` : ""}`}
-          onClick={props.onStart}
+      <h3 className="mt-1 line-clamp-2 text-sm leading-snug font-medium text-balance">
+        {card.title}
+      </h3>
+      {blocked ? (
+        <p
+          data-zem="kanban-backlog-blocked"
+          className="mt-1 flex items-center gap-1 text-xs font-medium text-warning-foreground"
         >
-          <PlayIcon />
-          Start
-        </Button>
+          <OctagonPauseIcon className="size-3.5" aria-hidden />
+          Blocked by another card
+        </p>
+      ) : null}
+      <div
+        data-zem="kanban-backlog-actions"
+        className="mt-2 flex items-center gap-2 transition-opacity sm:absolute sm:end-1.5 sm:top-1.5 sm:mt-0 sm:gap-1 sm:rounded-md sm:bg-card sm:opacity-0 sm:shadow-sm sm:group-focus-within:opacity-100 sm:group-hover:opacity-100"
+      >
+        {blocked ? null : (
+          <Button
+            size="sm-touch"
+            variant="outline"
+            data-zem="kanban-backlog-start"
+            disabled={!props.canStart}
+            aria-label={`Start a thread for ${card.title}${project ? ` in ${project.title}` : ""}`}
+            onClick={props.onStart}
+          >
+            <PlayIcon />
+            Start
+          </Button>
+        )}
         {card.url ? (
           <Button
-            size="xs"
+            size="sm-touch"
             variant="ghost-muted"
             aria-label={`Open ${card.repo ?? "the card"}${card.number ? ` #${card.number}` : ""}`}
             onClick={() => openUrl(card.url ?? "")}
