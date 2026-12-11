@@ -9,6 +9,9 @@ const path = require("path");
 // Optional: the OpenMausBot bridge under /zem/omb (off until ZEM_OMB_LOGINS is set).
 let ombBridge = null;
 try { ombBridge = require("./omb-bridge.cjs"); } catch {}
+// Optional: the read-only Board backlog under /zem/board (same guard as the bridge).
+let boardBridge = null;
+try { boardBridge = require("./board-bridge.cjs"); } catch {}
 
 const DIST = path.resolve(process.env.ZEM_DIST || path.join(__dirname, "dist"));
 const PORT = Number(process.env.ZEM_PORT || 3774);
@@ -56,6 +59,10 @@ const server = http.createServer((req, res) => {
   const { pathname } = new URL(req.url, "http://x");
   if (ombBridge && (pathname === "/zem/omb" || pathname.startsWith("/zem/omb/"))) {
     ombBridge.handle(req, res).catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); });
+    return;
+  }
+  if (boardBridge && (pathname === "/zem/board" || pathname.startsWith("/zem/board/"))) {
+    boardBridge.handle(req, res).catch(() => { if (!res.headersSent) res.writeHead(500); res.end(); });
     return;
   }
   if (!isBackend(pathname) && (req.method === "GET" || req.method === "HEAD")) {
