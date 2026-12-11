@@ -5,7 +5,11 @@
  * view's colour stripes, drag-to-space, and the one-time move of older pins to native T3 pins.
  * Everything renders nothing while the Spaces flag is off.
  */
-import { parseScopedThreadKey, scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
+import {
+  parseScopedThreadKey,
+  scopeThreadRef,
+  scopedThreadKey,
+} from "@t3tools/client-runtime/environment";
 import { type ContextMenuItem } from "@t3tools/contracts";
 import { Schema } from "effect";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
@@ -58,7 +62,13 @@ function zemFlash(name: string, icon: string | null) {
   window.clearTimeout(flashTimer);
   useFlashStore.setState({
     flash: { name, icon },
-    box: { position: "fixed", left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+    box: {
+      position: "fixed",
+      left: rect.left,
+      top: rect.top,
+      width: rect.width,
+      height: rect.height,
+    },
   });
   flashTimer = window.setTimeout(() => useFlashStore.setState({ box: null }), FLASH_MS);
 }
@@ -466,7 +476,11 @@ function ZemSpaceFlash() {
   const box = useFlashStore((state) => state.box);
   if (!flash) return null;
   return (
-    <div aria-hidden={box === null} className="pointer-events-none z-30" style={box ?? { display: "none" }}>
+    <div
+      aria-hidden={box === null}
+      className="pointer-events-none z-30"
+      style={box ?? { display: "none" }}
+    >
       <div className="relative size-full">
         <ZemSpaceFlashView name={flash.name} icon={flash.icon} visible={box !== null} />
       </div>
@@ -491,7 +505,9 @@ function ZemSpaceHeaderLive(props: { active: string }) {
   if (props.active !== ZEM_ALL_SPACE) {
     const space = spaces.find((item) => item.id === props.active);
     const count = live.filter((shell) => spaceOf(shell) === props.active).length;
-    return <ZemSpaceHeaderView name={space?.name ?? "Space"} icon={space?.icon ?? null} count={count} />;
+    return (
+      <ZemSpaceHeaderView name={space?.name ?? "Space"} icon={space?.icon ?? null} count={count} />
+    );
   }
   const colorBySpace = new Map(spaces.map((space) => [space.id, space.color]));
   const rules = live
@@ -506,7 +522,10 @@ function ZemSpaceHeaderLive(props: { active: string }) {
   return (
     <>
       <ZemSpaceHeaderView name="All spaces" icon={null} count={live.length} />
-      <div data-zem="space-legend" className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3 pb-1.5">
+      <div
+        data-zem="space-legend"
+        className="flex flex-wrap items-center gap-x-2.5 gap-y-1 px-3 pb-1.5"
+      >
         {spaces.map((space) => (
           <button
             key={space.id}

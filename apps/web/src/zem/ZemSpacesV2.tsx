@@ -295,7 +295,7 @@ export function ZemSpaceEditorView(props: {
               data-zem="space-swatch"
               style={colorVar(color)}
               className={cn(
-                "size-6 rounded-full outline-none ring-offset-2 ring-offset-popover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+                "size-5 rounded-full outline-none ring-offset-2 ring-offset-popover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                 draft.color === color && "ring-2 ring-foreground",
               )}
               onClick={() => set({ color })}
