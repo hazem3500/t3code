@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
 
+import { Button } from "../components/ui/button";
+import { Input } from "../components/ui/input";
 import { cn } from "../lib/utils";
 import { ZEM_SPACE_COLORS, type ZemSpace, type ZemSpaceColor } from "./spaceTypes";
 
@@ -210,6 +212,8 @@ export function ZemSpaceEditorView(props: {
   onSave: () => void;
   onCancel: () => void;
   onDelete: (() => void) | null;
+  /** Draw its own card (for use outside a popover). */
+  framed?: boolean;
 }) {
   const { draft } = props;
   const set = (patch: Partial<ZemSpaceDraft>) => props.onChange({ ...draft, ...patch });
@@ -217,10 +221,14 @@ export function ZemSpaceEditorView(props: {
     <form
       data-zem="space-editor"
       aria-label={props.isNew ? "New space" : `Edit ${draft.name}`}
-      className="flex w-64 flex-col gap-3 rounded-xl bg-popover p-3 text-popover-foreground shadow-xl ring-1 ring-border"
+      className={cn(
+        "flex w-64 flex-col gap-3 text-popover-foreground",
+        props.framed && "rounded-xl bg-popover p-3 shadow-xl ring-1 ring-border",
+        !props.framed && "px-3",
+      )}
       onSubmit={(event) => {
         event.preventDefault();
-        props.onSave();
+        if (draft.name.trim() !== "") props.onSave();
       }}
     >
       <div
@@ -233,8 +241,10 @@ export function ZemSpaceEditorView(props: {
       </div>
       <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
         Name
-        <input
-          className="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+        <Input
+          size="sm"
+          autoFocus
+          placeholder="Space name"
           value={draft.name}
           onChange={(event) => set({ name: event.target.value })}
         />
@@ -243,25 +253,25 @@ export function ZemSpaceEditorView(props: {
         <legend className="pb-1 text-xs font-medium text-muted-foreground">Icon or emoji</legend>
         <div className="grid grid-cols-6 gap-1">
           {ZEM_ICON_NAMES.map((name) => (
-            <button
+            <Button
               key={name}
               type="button"
+              variant="ghost-muted"
+              size="icon-sm"
               aria-label={name}
               aria-pressed={draft.icon === name}
-              className={cn(
-                "flex size-8 items-center justify-center rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-                draft.icon === name ? "bg-accent text-foreground" : "text-muted-foreground hover:bg-accent",
-              )}
+              data-pressed={draft.icon === name ? "" : undefined}
               onClick={() => set({ icon: name })}
             >
               <ZemSpaceIconView icon={name} className="size-4" />
-            </button>
+            </Button>
           ))}
-          <input
+          <Input
+            size="sm"
             aria-label="Emoji"
             placeholder="🙂"
             maxLength={4}
-            className="size-8 rounded-md border border-input bg-background text-center text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+            className="text-center"
             value={ICONS[draft.icon] ? "" : draft.icon}
             onChange={(event) => set({ icon: event.target.value.trim() || "star" })}
           />
@@ -279,7 +289,7 @@ export function ZemSpaceEditorView(props: {
               data-zem="space-swatch"
               style={colorVar(color)}
               className={cn(
-                "size-6 rounded-full outline-none ring-offset-2 ring-offset-popover focus-visible:ring-2 focus-visible:ring-ring",
+                "size-6 rounded-full outline-none ring-offset-2 ring-offset-popover focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
                 draft.color === color && "ring-2 ring-foreground",
               )}
               onClick={() => set({ color })}
@@ -287,31 +297,19 @@ export function ZemSpaceEditorView(props: {
           ))}
         </div>
       </fieldset>
-      <div className="flex items-center gap-2 pt-1">
+      <div className="flex items-center gap-1.5 pt-1">
         {props.onDelete ? (
-          <button
-            type="button"
-            className="h-8 rounded-md px-2 text-xs font-medium text-destructive-foreground hover:bg-destructive/10"
-            onClick={props.onDelete}
-          >
+          <Button type="button" variant="ghost-destructive" size="sm" onClick={props.onDelete}>
             Delete
-          </button>
+          </Button>
         ) : null}
         <span className="flex-1" />
-        <button
-          type="button"
-          className="h-8 rounded-md px-2.5 text-xs font-medium text-muted-foreground hover:bg-accent"
-          onClick={props.onCancel}
-        >
+        <Button type="button" variant="ghost" size="sm" onClick={props.onCancel}>
           Cancel
-        </button>
-        <button
-          type="submit"
-          disabled={draft.name.trim() === ""}
-          className="h-8 rounded-md bg-primary px-3 text-xs font-semibold text-primary-foreground disabled:opacity-50"
-        >
+        </Button>
+        <Button type="submit" size="sm" disabled={draft.name.trim() === ""}>
           {props.isNew ? "Create" : "Save"}
-        </button>
+        </Button>
       </div>
       {props.onDelete && props.fallbackName ? (
         <p className="text-2xs text-muted-foreground">
