@@ -177,12 +177,16 @@ html[data-zem-space-color] [data-sidebar="sidebar"] {
 /* Spaces: a thin divider under pinned threads, Arc style. CSS only so upstream's sidebar keeps
    its own markup: the drag boundary after the pinned rows is empty (h-0) when nothing is dragged,
    and gets a hairline only when the list actually has pinned rows. */
-html[data-zem-space-color] ul:has([data-sidebar-section="pinned"]) > li[data-testid="sidebar-pinned-divider"]:empty {
+html[data-zem-space-color]
+  ul:has([data-sidebar-section="pinned"])
+  > li[data-testid="sidebar-pinned-divider"]:empty {
   height: 13px;
   margin-bottom: 0;
   position: relative;
 }
-html[data-zem-space-color] ul:has([data-sidebar-section="pinned"]) > li[data-testid="sidebar-pinned-divider"]:empty::after {
+html[data-zem-space-color]
+  ul:has([data-sidebar-section="pinned"])
+  > li[data-testid="sidebar-pinned-divider"]:empty::after {
   content: "";
   position: absolute;
   inset-inline: 10px;
