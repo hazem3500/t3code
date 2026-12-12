@@ -104,9 +104,10 @@ function refuse(cfg, req) {
 
 function corsHeaders(req) {
   const origin = req.headers.origin;
-  if (!origin) return {};
+  // A browser page always sends Origin on a cross-site request, so a missing one is the T3 Code
+  // desktop app (it drops Origin on its preflight) or a non-browser client: allow any origin then.
   return {
-    "access-control-allow-origin": origin,
+    "access-control-allow-origin": origin || "*",
     "access-control-allow-methods": "GET, POST, DELETE",
     "access-control-allow-headers": "content-type, x-zem-omb",
     "access-control-max-age": "600",
