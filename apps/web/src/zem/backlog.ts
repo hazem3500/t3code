@@ -76,6 +76,38 @@ export function zemBacklogFilter(
   );
 }
 
+/** Whether a Board Area ("Infra", "Work") names a scope ("Infra & bots", id "work"). */
+export function zemAreaMatches(
+  area: string,
+  scope: { readonly id: string; readonly label: string },
+) {
+  const value = normalize(area);
+  const label = normalize(scope.label);
+  return value === label || value === normalize(scope.id) || value === label.split(/[\s&]+/)[0];
+}
+
+/**
+ * Keeps the cards in the Kanban's scope: a card in a T3 project goes where that project goes; one
+ * with no project goes by its Board Area when that names the scope, and otherwise only to All.
+ */
+export function zemBacklogInScope<
+  P extends { readonly title: string; readonly workspaceRoot: string },
+>(
+  cards: readonly ZemBacklogCard[],
+  projects: readonly P[],
+  scope: {
+    readonly all: boolean;
+    readonly includesProject: (project: P) => boolean;
+    readonly includesArea: (area: string) => boolean;
+  },
+): ZemBacklogCard[] {
+  return cards.filter((card) => {
+    const project = zemBacklogProject(card, projects);
+    if (project) return scope.includesProject(project);
+    return scope.all || (card.area !== null && scope.includesArea(card.area));
+  });
+}
+
 /** What a new thread starts with: the card's title and its link. */
 export function zemBacklogPrompt(card: ZemBacklogCard): string {
   return card.url ? `${card.title}\n\nBoard card: ${card.url}` : card.title;
