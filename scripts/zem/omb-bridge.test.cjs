@@ -151,6 +151,22 @@ test("allows same origin, desktop app origin and preflight", async () => {
   assert.equal(r.res.headers["access-control-allow-origin"], "t3code://app");
 });
 
+test("a request without Origin (the desktop app's preflight) gets a wildcard CORS answer", async () => {
+  const { env } = tmpEnv();
+  const f = fakeOmb({ bots: [] }).fetchImpl;
+  let r = await run(env, f, "OPTIONS", "/zem/omb/health");
+  assert.equal(r.res.status, 204);
+  assert.equal(r.res.headers["access-control-allow-origin"], "*");
+  assert.equal(r.res.headers["access-control-allow-methods"], "GET, POST, DELETE");
+  assert.equal(r.res.headers["access-control-allow-headers"], "content-type, x-zem-omb");
+  assert.equal(r.res.headers["access-control-max-age"], "600");
+  r = await run(env, f, "GET", "/zem/omb/health");
+  assert.equal(r.res.status, 200);
+  assert.equal(r.res.headers["access-control-allow-origin"], "*");
+  r = await run(env, f, "GET", "/zem/omb/health", { headers: { "tailscale-user-login": "x@y.z" } });
+  assert.equal(r.res.status, 403);
+});
+
 test("pairing stores the token in a 600 file and never returns it", async () => {
   const { env } = tmpEnv();
   const { fetchImpl } = fakeOmb({ bots: [] });

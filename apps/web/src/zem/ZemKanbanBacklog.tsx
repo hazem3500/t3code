@@ -88,6 +88,8 @@ export function useZemBacklog(enabled: boolean): ZemBacklogState {
 export function ZemKanbanBacklogColumn(props: {
   state: ZemBacklogState;
   cards: readonly ZemBacklogCard[];
+  /** The selected space, or null under All. */
+  scopeLabel: string | null;
   onStarted: () => void;
 }) {
   const [expanded, setExpanded] = useState(false);
@@ -145,7 +147,9 @@ export function ZemKanbanBacklogColumn(props: {
           </div>
         ) : cards.length === 0 ? (
           <p data-zem="kanban-column-empty" className="px-1 py-3 text-xs text-muted-foreground">
-            Nothing waiting in the backlog
+            {props.scopeLabel
+              ? `Nothing in the backlog for ${props.scopeLabel}.`
+              : "Nothing waiting in the backlog"}
           </p>
         ) : (
           <>

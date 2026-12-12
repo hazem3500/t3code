@@ -28,6 +28,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { ProjectFavicon } from "../components/ProjectFavicon";
+import type { Project } from "../types";
 import { Button } from "../components/ui/button";
 import {
   Select,
@@ -59,14 +60,14 @@ import {
   type ZemKanbanColumnId,
   type ZemKanbanPr,
 } from "./kanban";
-import { zemBacklogDedupe, zemBacklogFilter } from "./backlog";
+import { zemAreaMatches, zemBacklogDedupe, zemBacklogFilter, zemBacklogInScope } from "./backlog";
 import { ZemKanbanBacklogColumn, useZemBacklog } from "./ZemKanbanBacklog";
 import { zemKanbanMove } from "./kanbanKeys";
 import { ZemKanbanPrBlock } from "./ZemKanbanPr";
 import { useOpenThread, openUrl } from "./ZemThreadChrome";
 import { zemOpenInTab } from "./ZemTitleTabs";
 import { useZemSpaceOf, zemSwitchSpace } from "./ZemSpaces";
-import { ZEM_ALL_SPACE, zemResolveSpace } from "./spaces";
+import { ZEM_ALL_SPACE, zemProjectSpace, zemResolveSpace } from "./spaces";
 import {
   useZemFlag,
   useZemStore,
@@ -170,6 +171,14 @@ export function ZemKanban() {
 
 function ZemKanbanPortal() {
   const host = useInsetHost();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flags <html> so CSS hides the thread's fixed panel toggles, which would paint over the Kanban header
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.zemKanbanOpen = "";
+    return () => {
+      delete root.dataset.zemKanbanOpen;
+    };
+  }, []);
   const view = <ZemKanbanView floating={host === null} />;
   return host ? createPortal(view, host) : view;
 }
@@ -199,9 +208,11 @@ function useKanbanScope() {
   const hiddenProjects = useZemStore((state) => state.hiddenProjects);
   const projectGroups = useZemStore((state) => state.projectGroups);
   const workPatterns = useZemStore((state) => state.workPatterns);
+  const projectSpaces = useZemStore((state) => state.projectSpaces);
   const projects = useProjects();
   const spaceOf = useZemSpaceOf();
   const byKey = new Map(projects.map((project) => [zemProjectKey(project), project]));
+  const shown = (project: Project) => !hiddenProjects.includes(zemProjectKey(project));
   if (spacesOn) {
     const active = zemResolveSpace(spaces, activeSpace);
     const options: KanbanScopeOption[] = [
@@ -213,13 +224,20 @@ function useKanbanScope() {
         color: space.color,
       })),
     ];
+    const current = options.find((option) => option.id === active);
     return {
       options,
       value: active,
+      all: active === ZEM_ALL_SPACE,
       pick: zemSwitchSpace,
       includes: (thread: { environmentId: string; projectId: string; id: string }) =>
         !hiddenProjects.includes(`${thread.environmentId}:${thread.projectId}`) &&
         (active === ZEM_ALL_SPACE || spaceOf(thread) === active),
+      includesProject: (project: Project) =>
+        shown(project) &&
+        (active === ZEM_ALL_SPACE ||
+          zemProjectSpace(project, spaces, { projectSpaces }) === active),
+      includesArea: (area: string) => current !== undefined && zemAreaMatches(area, current),
     };
   }
   const options: KanbanScopeOption[] = SPACES.map((item) => ({
@@ -228,20 +246,24 @@ function useKanbanScope() {
     dot: item.dot,
     color: null,
   }));
+  const includesProject = (project: Project) =>
+    shown(project) &&
+    (filterMode === "all" ||
+      zemProjectGroup(project, { projectGroups, workPatterns }) === filterMode);
+  const current = options.find((option) => option.id === filterMode);
   return {
     options,
     value: filterMode as string,
+    all: filterMode === "all",
     pick: (id: string) => useZemStore.getState().update({ filterMode: id as ZemFilterMode }),
     includes: (thread: { environmentId: string; projectId: string; id: string }) => {
       const key = `${thread.environmentId}:${thread.projectId}`;
       if (hiddenProjects.includes(key)) return false;
       const project = byKey.get(key);
-      return (
-        filterMode === "all" ||
-        !project ||
-        zemProjectGroup(project, { projectGroups, workPatterns }) === filterMode
-      );
+      return !project || includesProject(project);
     },
+    includesProject,
+    includesArea: (area: string) => current !== undefined && zemAreaMatches(area, current),
   };
 }
 
@@ -266,7 +288,10 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
   const backlog = useZemBacklog(backlogOn);
   const backlogCards =
     backlog.status === "ready"
-      ? zemBacklogFilter(zemBacklogDedupe(backlog.cards, threads), needle)
+      ? zemBacklogFilter(
+          zemBacklogInScope(zemBacklogDedupe(backlog.cards, threads), projects, scope),
+          needle,
+        )
       : [];
   const total =
     ZEM_KANBAN_COLUMNS.reduce((sum, column) => sum + board[column.id].length, 0) +
@@ -437,7 +462,12 @@ function ZemKanbanView({ floating }: { floating: boolean }) {
           onKeyDown={onColumnsKeyDown}
         >
           {backlogOn ? (
-            <ZemKanbanBacklogColumn state={backlog} cards={backlogCards} onStarted={close} />
+            <ZemKanbanBacklogColumn
+              state={backlog}
+              cards={backlogCards}
+              scopeLabel={scope.all ? null : scopeLabel}
+              onStarted={close}
+            />
           ) : null}
           {ZEM_KANBAN_COLUMNS.map((column) => {
             const cards = board[column.id];
