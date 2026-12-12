@@ -10,6 +10,7 @@ import { createJSONStorage, persist } from "zustand/middleware";
 import { zemProjectSpace } from "./spaces";
 import {
   ZEM_DEFAULT_SPACES,
+  ZEM_INFRA_SPACE,
   ZEM_DEFAULT_WORK_PATTERNS,
   parseZemPatterns,
   zemProjectKey,
@@ -37,6 +38,7 @@ export const ZEM_FLAGS = [
   "kanbanPr",
   "chiefOfStaff",
   "spaces",
+  "projectLogos",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -151,7 +153,20 @@ export function migrateZemConfig(persisted: unknown, version: number): ZemState 
   }
   if (version < 3) saved = migrateSpacesV3(saved);
   if (version < 4) saved = migrateSpaceColorsV4(saved);
+  if (version < 5) saved = migrateInfraSpaceV5(saved);
   return saved as ZemState;
+}
+
+/**
+ * v5: an "Infra & bots" space for the home server, Kody, n8n, OpenMausBot and deploy projects,
+ * placed before the catch-all so its rules win. Skipped when a space with that id already exists.
+ */
+function migrateInfraSpaceV5(saved: Partial<ZemState>): Partial<ZemState> {
+  if (!saved.spaces || saved.spaces.some((space) => space.id === ZEM_INFRA_SPACE.id)) return saved;
+  const spaces = [...saved.spaces];
+  const catchAll = spaces.findIndex((space) => space.match.trim() === "");
+  spaces.splice(catchAll === -1 ? spaces.length : catchAll, 0, ZEM_INFRA_SPACE);
+  return { ...saved, spaces };
 }
 
 /**
@@ -177,7 +192,10 @@ function migrateSpacesV3(saved: Partial<ZemState>): Partial<ZemState> {
   const workPatterns = saved.workPatterns ?? ZEM_DEFAULT_WORK_PATTERNS;
   // Spaces never saved means the old defaults, which followed the Work / Personal groups.
   const oldSpaces =
-    saved.spaces ?? ZEM_DEFAULT_SPACES.map((space) => ({ ...space, match: space.id }));
+    saved.spaces ??
+    ZEM_DEFAULT_SPACES.filter((space) => space.id === "work" || space.id === "personal").map(
+      (space) => ({ ...space, match: space.id }),
+    );
   const groupSpace: Partial<Record<ZemGroup, string>> = {};
   const spaces = oldSpaces.map((space): ZemSpace => {
     const group = space.match.trim().toLowerCase();
@@ -220,7 +238,7 @@ export const useZemStore = create<ZemState>()(
     }),
     {
       name: "zem-lab:v1",
-      version: 4,
+      version: 5,
       migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
       partialize: ({

@@ -100,6 +100,11 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
         ],
       },
       {
+        flag: "projectLogos",
+        title: "Project logos",
+        description: "Each project shows its own logo, the same one the Board uses.",
+      },
+      {
         flag: "projectTint",
         title: "Work and Personal tint",
         description: "A blue stripe on Work threads and a green one on Personal.",

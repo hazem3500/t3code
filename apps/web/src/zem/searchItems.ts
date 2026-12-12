@@ -12,6 +12,12 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta personal features fork"],
   },
   {
+    id: "zem-projectLogos",
+    title: "Project logos",
+    to: LABS,
+    searchTerms: ["oz lab beta project logo icon favicon board"],
+  },
+  {
     id: "zem-projectTint",
     title: "Work / personal tint",
     to: LABS,
