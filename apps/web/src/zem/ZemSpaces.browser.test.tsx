@@ -133,11 +133,12 @@ function mirrorSpaceColor() {
   };
 }
 
-/** Until the switch flash has faded and every popup has finished fading in. */
+/** Until the switch glow has faded and every popup has finished fading in. */
 async function settled() {
   await vi.waitFor(() => {
-    const flash = document.querySelector<HTMLElement>('[data-zem="space-flash"]');
-    expect(flash?.dataset.visible ?? "false").toBe("false");
+    for (const glow of document.querySelectorAll('[data-zem="space-landed"]')) {
+      expect(glow.getAnimations().filter((a) => a.playState === "running")).toHaveLength(0);
+    }
     for (const form of document.querySelectorAll('[data-zem="space-editor"]')) {
       for (let node: Element | null = form; node; node = node.parentElement) {
         expect(getComputedStyle(node).opacity).toBe("1");

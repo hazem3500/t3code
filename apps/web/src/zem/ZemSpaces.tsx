@@ -36,7 +36,6 @@ import type { ZemSpace } from "./spaceTypes";
 import { useZemFlag, useZemStore } from "./store";
 import {
   ZemSpaceEditorView,
-  ZemSpaceFlashView,
   ZemSpaceHeaderView,
   ZemSpaceSwitcherView,
   type ZemSpaceDraft,
@@ -46,31 +45,26 @@ export { ZemSpaceIconView } from "./ZemSpacesV2";
 
 // ── State helpers ─────────────────────────────────────────────────────────────
 
-interface FlashState {
-  readonly flash: { readonly name: string; readonly icon: string | null } | null;
-  /** Where the sidebar sits while the flash shows; null once it has faded. */
-  readonly box: CSSProperties | null;
+interface LandedState {
+  /**
+   * The switcher tab that just took the sidebar (or a dropped thread), with a count so the same
+   * tab can glow again, and what to tell a screen reader. The glow stays inside that tab: nothing
+   * is ever drawn over the thread list.
+   */
+  readonly landed: { readonly id: string; readonly seq: number; readonly says: string } | null;
 }
-const useFlashStore = create<FlashState>()(() => ({ flash: null, box: null }));
-const FLASH_MS = 700;
-let flashTimer = 0;
+const useLandedStore = create<LandedState>()(() => ({ landed: null }));
+/** A little longer than the glow in zem.css. */
+const LANDED_MS = 900;
 
-/** Name something over the sidebar for a moment. */
-function zemFlash(name: string, icon: string | null) {
-  const rect = document.querySelector('[data-sidebar="sidebar"]')?.getBoundingClientRect();
-  if (!rect) return;
-  window.clearTimeout(flashTimer);
-  useFlashStore.setState({
-    flash: { name, icon },
-    box: {
-      position: "fixed",
-      left: rect.left,
-      top: rect.top,
-      width: rect.width,
-      height: rect.height,
-    },
-  });
-  flashTimer = window.setTimeout(() => useFlashStore.setState({ box: null }), FLASH_MS);
+/** Make a switcher tab glow for a moment and announce it. */
+function zemFlash(id: string, says: string) {
+  const seq = (useLandedStore.getState().landed?.seq ?? 0) + 1;
+  useLandedStore.setState({ landed: { id, seq, says } });
+  // Forget it once faded, so a sidebar that mounts again later does not glow again.
+  window.setTimeout(() => {
+    if (useLandedStore.getState().landed?.seq === seq) useLandedStore.setState({ landed: null });
+  }, LANDED_MS);
 }
 
 /** Switch the sidebar to a space (or All) and name it briefly over the sidebar. */
@@ -80,8 +74,7 @@ export function zemSwitchSpace(id: string) {
   if (next === activeSpace) return;
   update({ activeSpace: next });
   const space = spaces.find((item) => item.id === next);
-  if (space) zemFlash(space.name, space.icon);
-  else zemFlash("All spaces", null);
+  zemFlash(next, space ? space.name : "All spaces");
 }
 
 export function zemStepActiveSpace(step: 1 | -1) {
@@ -455,11 +448,13 @@ function ZemSpaceBarLive(props: { active: string }) {
     if (space !== null) waiting[space] = (waiting[space] ?? 0) + 1;
   }
   const keys = zemSpaceKeys();
+  const landed = useLandedStore((state) => state.landed);
   return (
     <div className="-mx-2 -mt-1">
       <ZemSpaceSwitcherView
         spaces={spaces}
         active={props.active}
+        landed={landed}
         waiting={waiting}
         keyLabel={keys.jump}
         onPick={zemSwitchSpace}
@@ -487,25 +482,9 @@ function ZemSpaceBarLive(props: { active: string }) {
           if (isNew) zemSwitchSpace(id);
         }}
       />
-      <ZemSpaceFlash />
-    </div>
-  );
-}
-
-/** The landed-in space's name over the sidebar for a moment. */
-function ZemSpaceFlash() {
-  const flash = useFlashStore((state) => state.flash);
-  const box = useFlashStore((state) => state.box);
-  if (!flash) return null;
-  return (
-    <div
-      aria-hidden={box === null}
-      className="pointer-events-none z-30"
-      style={box ?? { display: "none" }}
-    >
-      <div className="relative size-full">
-        <ZemSpaceFlashView name={flash.name} icon={flash.icon} visible={box !== null} />
-      </div>
+      <span aria-live="polite" className="sr-only">
+        {landed?.says ?? ""}
+      </span>
     </div>
   );
 }
@@ -593,7 +572,7 @@ export function zemDropOnSpace(event: DragEndLike): boolean {
   if (!id || id === ZEM_ALL_SPACE) return false;
   zemAssignThread(String(event.active.id), id);
   const space = useZemStore.getState().spaces.find((item) => item.id === id);
-  if (space) zemFlash(`Moved to ${space.name}`, space.icon);
+  if (space) zemFlash(space.id, `Moved to ${space.name}`);
   return true;
 }
 

@@ -37,6 +37,7 @@ export const ZEM_FLAGS = [
   "kanbanPr",
   "chiefOfStaff",
   "spaces",
+  "projectLogos",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 

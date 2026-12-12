@@ -14,6 +14,7 @@ import { projectIconColorClassName } from "../projectIconColors";
 import { ProjectMonogram } from "./ProjectMonogram";
 import { observeIntersection } from "~/lib/observeIntersection";
 import { cn } from "~/lib/utils";
+import { useZemProjectLogoUrl, ZemProjectLogo } from "~/zem/ZemProjectLogo";
 
 // All lucide icons load as one chunk, only once a project uses a lucide override.
 const LucideProjectIcon = lazy(() =>
@@ -94,7 +95,27 @@ function renderExplicitProjectIcon(
 
 export function ProjectFavicon(input: ProjectFaviconProps) {
   const explicit = renderExplicitProjectIcon(input.project, input.className);
+  // Oz Lab: the Board's logo for this project (or the first fallback project with one). An icon
+  // file picked in project settings still wins.
+  const zemLogo = useZemProjectLogoUrl(
+    input.project.faviconPath ? [] : [input.project, ...(input.fallbackProjects ?? [])],
+  );
   if (explicit !== null) return explicit;
+  if (zemLogo) {
+    return (
+      <ZemProjectLogo
+        src={zemLogo}
+        className={input.className}
+        placeholder={
+          <ProjectFaviconFallback
+            className={input.className}
+            icon={input.fallbackIcon ?? FolderCodeIcon}
+            projectName={input.monogramTitle ?? input.project.title}
+          />
+        }
+      />
+    );
+  }
   if (input.defer) return <DeferredAutomaticProjectFavicon {...input} />;
   return <AutomaticProjectFavicon {...input} />;
 }

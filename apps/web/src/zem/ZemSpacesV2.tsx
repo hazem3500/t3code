@@ -68,6 +68,8 @@ const colorVar = (color: ZemSpaceColor): CSSProperties =>
 export interface ZemSwitcherProps {
   spaces: readonly ZemSpace[];
   active: string;
+  /** The tab that just took the sidebar glows once; seq restarts the glow on the same tab. */
+  landed?: { readonly id: string; readonly seq: number } | null | undefined;
   waiting: Readonly<Record<string, number>>;
   keyLabel: (index: number) => string;
   onPick: (id: string) => void;
@@ -131,6 +133,14 @@ export function ZemSpaceSwitcherView(props: ZemSwitcherProps) {
               props.onEdit(entry.id, event.currentTarget);
             }}
           >
+            {props.landed?.id === entry.id ? (
+              <span
+                key={props.landed.seq}
+                aria-hidden
+                data-zem="space-landed"
+                className="pointer-events-none absolute inset-0 rounded-lg"
+              />
+            ) : null}
             {entry.icon}
             {selected ? (
               <span className="max-w-24 truncate text-xs font-semibold">{entry.name}</span>
@@ -156,29 +166,6 @@ export function ZemSpaceSwitcherView(props: ZemSwitcherProps) {
       >
         <PlusIcon aria-hidden className="size-4" />
       </button>
-    </div>
-  );
-}
-
-// ── Flash ─────────────────────────────────────────────────────────────────────
-
-/** The name and icon of the space you just landed in, shown briefly over the sidebar. */
-export function ZemSpaceFlashView(props: { name: string; icon: string | null; visible: boolean }) {
-  return (
-    <div
-      aria-live="polite"
-      data-zem="space-flash"
-      data-visible={props.visible}
-      className="pointer-events-none absolute inset-x-0 top-1/3 z-20 flex justify-center"
-    >
-      <div className="flex items-center gap-2 rounded-xl bg-popover/95 px-3.5 py-2 text-sm font-semibold text-popover-foreground shadow-lg ring-1 ring-border">
-        {props.icon ? (
-          <ZemSpaceIconView icon={props.icon} className="size-4 text-base" />
-        ) : (
-          <LayoutGridIcon aria-hidden className="size-4" />
-        )}
-        {props.name}
-      </div>
     </div>
   );
 }
