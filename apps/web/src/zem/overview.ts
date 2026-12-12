@@ -259,15 +259,18 @@ export interface RelatedWork {
   readonly manyRepos: boolean;
   /** Open ones the thread watches until they merge or their checks finish. */
   readonly watching: number;
+  /** Open ones he has to act on (failing, conflicts, changes asked), most pressing first. */
+  readonly needsYou: ReadonlyArray<RelatedPullRequest>;
 }
 
-/** How urgently an open PR needs him: lower first. */
+/** How urgently an open PR needs him: lower first. Approved ones only wait on a merge. */
 function openRank(pr: RelatedPullRequest): number {
   if (pr.checks === "failing" || pr.mergeability === "conflicting") return 0;
   if (pr.review === "changes-requested") return 1;
-  if (!pr.isDraft && pr.review === "review-required") return 2;
-  if (!pr.isDraft) return 3;
-  return 4;
+  if (pr.isDraft) return 5;
+  if (pr.review === "review-required") return 2;
+  if (pr.review === "approved") return 4;
+  return 3;
 }
 
 const newestFirst = (a: RelatedPullRequest, b: RelatedPullRequest) =>
@@ -302,6 +305,7 @@ export function relatedWork(prs: ReadonlyArray<RelatedPullRequest>, show = 3): R
     ).filter((group) => group.items.length > 0),
     manyRepos: new Set(all.map((pr) => pr.repository.toLowerCase())).size > 1,
     watching: open.filter((pr) => pr.watched).length,
+    needsYou: open.filter((pr) => openRank(pr) <= 1),
   };
 }
 
@@ -330,12 +334,44 @@ export function pullRequestChip(
   if (pr.review === "changes-requested") return { label: "changes asked", tone: "bad" };
   if (pr.isDraft) return { label: "draft", tone: "plain" };
   if (pr.review === "review-required") return { label: "needs review", tone: "wait" };
-  if (pr.review === "approved") return { label: "approved", tone: "good" };
+  if (pr.review === "approved") {
+    return pr.mergeability === "mergeable" && pr.checks !== "pending"
+      ? { label: "ready to merge", tone: "good" }
+      : { label: "approved", tone: "good" };
+  }
   return { label: "open", tone: "plain" };
 }
 
 /** "toggl_focus_fe" from "toggl/toggl_focus_fe". */
 export const shortRepo = (repository: string): string => repository.split("/").at(-1) ?? repository;
+
+/** "web #400", or "#400" when the thread has one repo. */
+export const pullRequestName = (
+  pr: Pick<RelatedPullRequest, "repository" | "number">,
+  showRepo: boolean,
+): string => `${showRepo ? `${shortRepo(pr.repository)} ` : ""}#${pr.number}`;
+
+/**
+ * A PR title without the words it shares with the thread title ("Invoices: step 2" under
+ * "Invoices: CSV export" reads "Step 2"), so each row shows what sets it apart. Only strips at a
+ * colon or dash, or two or more shared words, and never empties the title.
+ */
+export function uniqueTitle(title: string, threadTitle: string | null): string {
+  if (!threadTitle || title.toLowerCase() === threadTitle.toLowerCase()) return title;
+  const words = title.split(/\s+/);
+  const thread = threadTitle.toLowerCase().split(/\s+/);
+  let shared = 0;
+  while (shared < words.length - 1 && words[shared]?.toLowerCase() === thread[shared]) shared += 1;
+  if (shared === 0) return title;
+  const last = words[shared - 1] ?? "";
+  if (shared < 2 && !/[:\-–—|]$/.test(last)) return title;
+  const rest = words
+    .slice(shared)
+    .join(" ")
+    .replace(/^[\s:\-–—|·]+/, "");
+  if (rest.length < 3) return title;
+  return rest.charAt(0).toUpperCase() + rest.slice(1);
+}
 
 export interface StatusHeadline {
   readonly chip: string;
@@ -353,7 +389,7 @@ export function statusHeadline(input: {
   readonly progress: OverviewProgress | null;
   readonly latestAgentLine: string | null;
   readonly error: string | null;
-  readonly watching: number;
+  readonly work: Pick<RelatedWork, "open" | "watching" | "needsYou" | "manyRepos">;
   readonly blockedOnThread: boolean;
 }): StatusHeadline {
   const { status, decisions } = input;
@@ -385,14 +421,26 @@ export function statusHeadline(input: {
       sentence: input.progress?.current ?? input.latestAgentLine ?? statusLine(status),
     };
   }
+  const { work } = input;
+  const pressing = work.needsYou[0];
+  if (pressing !== undefined) {
+    const more = work.needsYou.length > 1 ? ` (+${work.needsYou.length - 1} more)` : "";
+    const what = pullRequestChip(pressing)?.label ?? "Action";
+    return {
+      chip: "Needs you",
+      tone: "wait",
+      sentence: `${what.charAt(0).toUpperCase()}${what.slice(1)} on ${pullRequestName(pressing, work.manyRepos)}${more}`,
+    };
+  }
   if (status === "waiting" && input.blockedOnThread) {
     return { chip: "Waiting", tone: "plain", sentence: "Waiting on another thread to finish." };
   }
-  if (input.watching > 0) {
+  if (work.watching > 0) {
+    const of = work.watching === work.open ? "" : ` of ${work.open}`;
     return {
       chip: "Watching",
       tone: "plain",
-      sentence: `Watching ${input.watching} open PR${input.watching === 1 ? "" : "s"} until they merge or their checks finish.`,
+      sentence: `Watching ${work.watching}${of} open PR${work.open === 1 ? "" : "s"} until they merge or their checks finish.`,
     };
   }
   if (status === "waiting" || status === "ready") {

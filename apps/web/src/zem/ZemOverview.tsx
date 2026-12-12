@@ -22,7 +22,7 @@ import {
   ChevronDownIcon,
   CircleAlertIcon,
   ExternalLinkIcon,
-  FileDiffIcon,
+  GitBranchIcon,
   KanbanSquareIcon,
   MessageCircleQuestionIcon,
   ShieldCheckIcon,
@@ -47,11 +47,12 @@ import {
   changeSummary,
   pendingDecisions,
   pullRequestChip,
+  pullRequestName,
   relatedSummary,
   relatedWork,
-  shortRepo,
   statusHeadline,
   todoProgress,
+  uniqueTitle,
   type BoardLink,
   type ChipTone,
   type OverviewChanges,
@@ -74,7 +75,7 @@ function Section(props: {
   readonly children: ReactNode;
 }) {
   return (
-    <section className="border-t border-border px-3 py-3">
+    <section className="border-t border-border px-3 py-3 dark:border-white/12">
       <h3 className="mb-1.5 flex items-baseline justify-between gap-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">
         {props.title}
         {props.aside ? (
@@ -93,10 +94,11 @@ function Pill(props: { readonly tone: ChipTone | "live"; readonly children: Reac
     <span
       className={cn(
         "inline-flex shrink-0 items-center gap-1 rounded px-1.5 py-px text-xs font-medium",
-        props.tone === "good" && "bg-success/12 text-success",
-        props.tone === "bad" && "bg-destructive/12 text-destructive",
-        props.tone === "wait" && "bg-warning/14 text-warning",
-        props.tone === "live" && "bg-info/12 text-info",
+        // Light mode takes the 700 shades for 4.5:1 on the tint; dark keeps the brighter base.
+        props.tone === "good" && "bg-success/10 text-success-foreground dark:text-success",
+        props.tone === "bad" && "bg-destructive/10 text-destructive-foreground dark:text-destructive",
+        props.tone === "wait" && "bg-warning/10 text-warning-foreground dark:text-warning",
+        props.tone === "live" && "bg-info/10 text-info-foreground dark:text-info",
         props.tone === "plain" && "bg-muted text-muted-foreground",
       )}
     >
@@ -119,10 +121,14 @@ const CHECKS_LABEL = {
 } as const;
 
 export function PullRequestRowView(
-  props: RelatedPullRequest & { readonly showRepo: boolean; readonly onOpen: () => void },
+  props: RelatedPullRequest & {
+    readonly showRepo: boolean;
+    readonly threadTitle: string | null;
+    readonly onOpen: () => void;
+  },
 ) {
   const chip = pullRequestChip(props);
-  // CI shows as a dot with a label on hover, unless the chip already says it.
+  // CI keeps a fixed slot so chips line up; empty when there is no run or the chip already says it.
   const checks =
     props.state === "open" && props.checks !== null && chip?.label !== "CI failing"
       ? props.checks
@@ -132,33 +138,32 @@ export function PullRequestRowView(
       <PullRequestGlyph.pullRequest
         className={cn(
           "mt-0.5 size-3.5 shrink-0",
-          props.state === "merged"
-            ? "text-violet-500"
-            : props.state === "open"
-              ? "text-success"
-              : "text-muted-foreground",
+          props.state === "merged" ? "text-violet-500" : "text-muted-foreground",
         )}
       />
       <span className="min-w-0 flex-1 line-clamp-2 leading-snug">
         <span className="text-muted-foreground tabular-nums">
-          {props.showRepo ? `${shortRepo(props.repository)} ` : ""}#{props.number}
+          {pullRequestName(props, props.showRepo)}
         </span>{" "}
-        {props.title ?? props.repository}
+        {props.title ? uniqueTitle(props.title, props.threadTitle) : props.repository}
       </span>
-      {checks ? (
-        <span
-          title={CHECKS_LABEL[checks]}
-          aria-label={CHECKS_LABEL[checks]}
-          className={cn(
-            "mt-1 size-1.5 shrink-0 rounded-full",
-            checks === "passing"
-              ? "bg-success"
-              : checks === "failing"
-                ? "bg-destructive"
-                : "bg-warning",
-          )}
-        />
-      ) : null}
+      <span className="flex h-[1lh] w-2 shrink-0 items-center justify-center leading-snug">
+        {checks ? (
+          <span
+            role="img"
+            title={CHECKS_LABEL[checks]}
+            aria-label={CHECKS_LABEL[checks]}
+            className={cn(
+              "size-1.5 rounded-full",
+              checks === "passing"
+                ? "bg-success"
+                : checks === "failing"
+                  ? "bg-destructive"
+                  : "bg-warning",
+            )}
+          />
+        ) : null}
+      </span>
       {chip ? <Pill tone={chip.tone}>{chip.label}</Pill> : null}
     </button>
   );
@@ -170,6 +175,7 @@ function LivePullRequestRow(props: {
   readonly link: ThreadPullRequestLink;
   readonly pr: RelatedPullRequest;
   readonly showRepo: boolean;
+  readonly threadTitle: string | null;
 }) {
   const { threadRef, projectId, link } = props;
   // Mounted only for the few visible rows; the shared atom caches each PR's detail.
@@ -189,6 +195,7 @@ function LivePullRequestRow(props: {
     <PullRequestRowView
       {...pr}
       showRepo={props.showRepo}
+      threadTitle={props.threadTitle}
       onOpen={() => openLink(threadRef, projectId, link)}
     />
   );
@@ -270,7 +277,7 @@ export function ZemOverviewPanel(props: {
       decisions={pendingDecisions(requests, items)}
       cards={boardLinks(messages, boardUrl)}
       pullRequests={links.map(relatedOf)}
-      renderPullRequest={(pr, showRepo) => {
+      renderPullRequest={(pr, showRepo, threadTitle) => {
         const link = byKey.get(pr.id);
         if (link === undefined) return null;
         // Only open rows read live; merged and closed ones stay as synced, so Show all costs no fetches.
@@ -282,12 +289,14 @@ export function ZemOverviewPanel(props: {
             link={link}
             pr={pr}
             showRepo={showRepo}
+            threadTitle={threadTitle}
           />
         ) : (
           <PullRequestRowView
             key={pr.id}
             {...pr}
             showRepo={showRepo}
+            threadTitle={threadTitle}
             onOpen={() => openLink(threadRef, projectId, link)}
           />
         );
@@ -320,7 +329,11 @@ export interface ZemOverviewModel {
   readonly cards: ReadonlyArray<BoardLink>;
   readonly pullRequests: ReadonlyArray<RelatedPullRequest>;
   /** Renders one row live (the panel); without it rows show the synced snapshot. */
-  readonly renderPullRequest?: (pr: RelatedPullRequest, showRepo: boolean) => ReactNode;
+  readonly renderPullRequest?: (
+    pr: RelatedPullRequest,
+    showRepo: boolean,
+    threadTitle: string | null,
+  ) => ReactNode;
   /** Opens a row when no live renderer is given (demo). */
   readonly onOpenPullRequest?: (pr: RelatedPullRequest) => void;
   readonly workers: ReadonlyArray<{
@@ -382,17 +395,18 @@ export function ZemOverviewView(props: ZemOverviewModel) {
     progress,
     latestAgentLine: agentLine,
     error: props.error,
-    watching: work.watching,
+    work,
     blockedOnThread: props.blockedOnThread === true,
   });
   const row = (pr: RelatedPullRequest) =>
     props.renderPullRequest ? (
-      props.renderPullRequest(pr, work.manyRepos)
+      props.renderPullRequest(pr, work.manyRepos, props.title)
     ) : (
       <PullRequestRowView
         key={pr.id}
         {...pr}
         showRepo={work.manyRepos}
+        threadTitle={props.title}
         onOpen={() => props.onOpenPullRequest?.(pr)}
       />
     );
@@ -567,7 +581,7 @@ export function ZemOverviewView(props: ZemOverviewModel) {
             onClick={props.onOpenDiff}
             title={props.worktreePath ?? undefined}
           >
-            <FileDiffIcon className="size-3.5 shrink-0 text-muted-foreground" />
+            <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
             <span className="min-w-0 flex-1 truncate">
               <span className="font-mono text-xs">{props.branch ?? "No branch"}</span>
               <span className="text-muted-foreground">
