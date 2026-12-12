@@ -143,10 +143,8 @@ export function ZemSpaceSwitcherView(props: ZemSwitcherProps) {
                 className="pointer-events-none absolute inset-0 rounded-lg"
               />
             ) : null}
+            {/* Icon only: the header right above names the space, so a label here repeated it and got cut. */}
             {entry.icon}
-            {selected ? (
-              <span className="max-w-24 truncate text-xs font-semibold">{entry.name}</span>
-            ) : null}
             {!selected && waiting > 0 ? (
               <span
                 aria-hidden
