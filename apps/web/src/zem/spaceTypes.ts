@@ -24,6 +24,7 @@ export const ZEM_SPACE_ICONS = [
   "palette",
   "plane",
   "music",
+  "server",
 ] as const;
 export type ZemSpaceIcon = (typeof ZEM_SPACE_ICONS)[number];
 
@@ -45,6 +46,21 @@ export interface ZemSpace {
 /** Matched against folder, repo and title; edit it in Settings → Labs → Oz Lab. */
 export const ZEM_DEFAULT_WORK_PATTERNS = "toggl";
 
+/**
+ * Infra and bot projects: the home server, Kody, the box, n8n, OpenMausBot, bot agent folders,
+ * fleet upkeep and deploys. Bot threads land here by their project, so they stop filling Personal.
+ */
+export const ZEM_INFRA_PATTERNS =
+  "oz-home, oz-box, kody, n8n, automate, openmausbot, openbot/, dokploy, deploy, fleet-";
+
+export const ZEM_INFRA_SPACE: ZemSpace = {
+  id: "infra",
+  name: "Infra & bots",
+  icon: "server",
+  color: "teal",
+  match: ZEM_INFRA_PATTERNS,
+};
+
 export const ZEM_DEFAULT_SPACES: readonly ZemSpace[] = [
   {
     id: "work",
@@ -54,6 +70,7 @@ export const ZEM_DEFAULT_SPACES: readonly ZemSpace[] = [
     match: ZEM_DEFAULT_WORK_PATTERNS,
     guard: true,
   },
+  ZEM_INFRA_SPACE,
   { id: "personal", name: "Personal", icon: "leaf", color: "green", match: "" },
 ];
 
