@@ -23,9 +23,10 @@ shift || true
 case "$step" in
   check)
     vp i >/dev/null 2>&1
-    (cd apps/web && vp run typecheck 2>&1 | grep -E "error TS|Found [0-9]+ error" || true)
-    vp lint apps/web/src 2>&1 | tail -3
-    vp fmt --check apps/web/src 2>&1 | tail -2
+    (cd apps/web && vp run typecheck 2>&1 | grep -E "error TS|Found [0-9]+ error|Failed to parse" || true)
+    # Upstream's lint config uses the effecttsgo plugin, which only the Effect build of Oxlint knows.
+    pnpm exec effect-tsgo vp lint apps/web/src 2>&1 | tail -3
+    pnpm exec effect-tsgo vp fmt --check apps/web/src 2>&1 | tail -2
     ;;
   dist)
     vp i >/dev/null 2>&1

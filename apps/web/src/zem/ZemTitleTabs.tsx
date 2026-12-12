@@ -267,7 +267,7 @@ function ZemTitleTab(props: {
       ) : null}
       <SharedTooltipTrigger
         render={<span className="inline-flex shrink-0 items-center" />}
-        label={project ? `${project.title}` : title}
+        label={project ? project.title : title}
       >
         {project ? (
           <ProjectFavicon project={project} className="size-3.5" />
