@@ -14,8 +14,8 @@
   border-radius: 6px;
 }
 
-/* Spaces: one accent per space, and a soft tint down the sidebar. Accent and tint only, so the
-   upstream theme stays as it is. */
+/* Spaces: one accent per space, used on icons and thin indicators only, so the upstream theme
+   and the neutral sidebar stay as they are. */
 :root {
   --zem-color-purple: oklch(0.53 0.22 303);
   --zem-color-teal: oklch(0.55 0.08 195);
@@ -88,46 +88,12 @@ html[data-zem-space-color="slate"] {
   --zem-space-accent2: var(--zem-color2-slate);
 }
 
-/* Doubled attribute so the accent wins over a picked app theme. */
-html[data-zem-space-color][data-zem-space-color] {
-  --primary: var(--zem-space-accent);
-  --ring: var(--zem-space-accent);
-}
-/* Dark accents are light, so white text on them is unreadable: use dark ink instead. */
-html.dark[data-zem-space-color][data-zem-space-color] {
-  --primary-foreground: oklch(0.2 0.02 260);
-}
-
-/* One smooth, opaque gradient for the whole sidebar. Mixed into --background (never transparent)
-   so rows that paint on their own layers (content-visibility) can't show bands through it.
-   Upstream's surface-grain stays on top; the gradient gets its own full-size, unrepeated layer
-   (the grain utility's 256px tile size would otherwise repeat the gradient in 256px bands). */
-html[data-zem-space-color] [data-sidebar="sidebar"] {
-  --zem-sidebar-gradient: linear-gradient(
-    170deg,
-    color-mix(in oklab, var(--zem-space-accent) 20%, var(--background)) 0%,
-    color-mix(in oklab, var(--zem-space-accent2) 10%, var(--background)) 55%,
-    color-mix(in oklab, var(--zem-space-accent2) 6%, var(--background)) 100%
-  );
-  background-color: var(--background);
-  background-image: var(--surface-grain), var(--zem-sidebar-gradient);
-  background-size:
-    var(--surface-grain-size),
-    100% 100%;
-  background-repeat: repeat, no-repeat;
-}
-:root.dark[data-zem-space-color] [data-sidebar="sidebar"] {
-  --zem-sidebar-gradient: linear-gradient(
-    170deg,
-    color-mix(in oklab, var(--zem-space-accent) 18%, var(--background)) 0%,
-    color-mix(in oklab, var(--zem-space-accent2) 8%, var(--background)) 55%,
-    color-mix(in oklab, var(--zem-space-accent2) 4%, var(--background)) 100%
-  );
-}
+/* The sidebar stays a neutral surface in every space: the space colour is only an accent (the
+   space icon and thin indicators), never a background tint or the app's primary colour. */
 
 [data-zem-switch][aria-selected="true"],
 [data-zem-space][aria-selected="true"] {
-  background-color: color-mix(in oklab, var(--zem-c) 18%, transparent);
+  background-color: color-mix(in oklab, var(--foreground) 8%, transparent);
   color: var(--zem-c);
 }
 
@@ -172,7 +138,7 @@ html[data-zem-space-color] [data-sidebar="sidebar"] {
   }
 }
 [data-zem="space-header-icon"] {
-  background-color: color-mix(in oklab, var(--zem-space-accent, var(--primary)) 22%, transparent);
+  background-color: color-mix(in oklab, var(--foreground) 7%, transparent);
   color: var(--zem-space-accent, var(--primary));
 }
 /* The switcher tab you just landed on glows once and fades. It sits inside the tab, so it never
