@@ -4,6 +4,7 @@ import {
   boardLinks,
   changeSummary,
   pullRequestChip,
+  pullRequestStatus,
   relatedSummary,
   relatedWork,
   statusHeadline,
@@ -224,6 +225,25 @@ describe("pullRequestChip", () => {
   });
 });
 
+describe("pullRequestStatus", () => {
+  it("reads as one line, toned by its most pressing part", () => {
+    const open = { number: 1, state: "open" } as const;
+    expect(pullRequestStatus(pr({ ...open, isDraft: true, checks: "pending" }))).toEqual({
+      text: "Draft · checks running",
+      tone: "plain",
+    });
+    expect(
+      pullRequestStatus(
+        pr({ ...open, review: "approved", mergeability: "mergeable", checks: "passing" }),
+      ),
+    ).toEqual({ text: "Ready to merge", tone: "good" });
+    expect(
+      pullRequestStatus(pr({ ...open, review: "review-required", mergeability: "conflicting" })),
+    ).toEqual({ text: "Needs review · conflicts", tone: "bad" });
+    expect(pullRequestStatus(pr({ number: 1 }))).toEqual({ text: "Merged", tone: "plain" });
+  });
+});
+
 describe("statusHeadline", () => {
   const base = {
     decisions: [],
@@ -265,6 +285,19 @@ describe("statusHeadline", () => {
       tone: "wait",
       sentence: "CI failing on web #400 (+1 more)",
     });
+  });
+  it("says the step a working thread is on, else its goal", () => {
+    expect(statusHeadline({ ...base, status: "working", goal: "Ship it" }).sentence).toBe(
+      "Ship it",
+    );
+    expect(
+      statusHeadline({
+        ...base,
+        status: "working",
+        goal: "Ship it",
+        progress: { done: 1, total: 2, current: "Write tests" },
+      }).sentence,
+    ).toBe("Write tests");
   });
   it("puts his decision first", () => {
     const head = statusHeadline({
