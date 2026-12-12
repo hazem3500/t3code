@@ -2,11 +2,15 @@ import { describe, expect, it } from "vite-plus/test";
 
 import {
   zemBacklogDedupe,
+  zemAreaMatches,
   zemBacklogFilter,
+  zemBacklogInScope,
   zemBacklogProject,
   zemBacklogPrompt,
   type ZemBacklogCard,
 } from "./backlog";
+import { ZEM_ALL_SPACE, zemProjectSpace } from "./spaces";
+import { ZEM_DEFAULT_SPACES, type ZemProjectLike } from "./spaceTypes";
 
 // Demo data only.
 function card(patch: Partial<ZemBacklogCard>): ZemBacklogCard {
@@ -77,5 +81,47 @@ describe("zemBacklogProject", () => {
     );
     expect(zemBacklogProject(card({ repo: "example/other" }), projects)).toBeNull();
     expect(zemBacklogProject(card({ repo: null }), projects)).toBeNull();
+  });
+});
+
+describe("zemBacklogInScope", () => {
+  const project = (name: string): ZemProjectLike => ({
+    id: name,
+    environmentId: "local",
+    title: name,
+    workspaceRoot: `/code/${name}`,
+  });
+  const projects = ["fortress", "oz-cal", "oz-home", "kody"].map(project);
+  const cards = [
+    card({ id: "fortress", repo: "example/fortress" }),
+    card({ id: "oz-cal", repo: "example/oz-cal" }),
+    card({ id: "oz-home", repo: "example/oz-home" }),
+    card({ id: "kody", repo: null, project: "kody" }),
+    card({ id: "infra-area", repo: null, area: "Infra" }),
+    card({ id: "side", repo: null, area: "Side project" }),
+    card({ id: "none", repo: null }),
+  ];
+  const scopeFor = (space: string, hidden: readonly string[] = []) => {
+    const label = ZEM_DEFAULT_SPACES.find((item) => item.id === space)?.name ?? "All";
+    return {
+      all: space === ZEM_ALL_SPACE,
+      includesProject: (item: ZemProjectLike) =>
+        !hidden.includes(item.id) &&
+        (space === ZEM_ALL_SPACE ||
+          zemProjectSpace(item, ZEM_DEFAULT_SPACES, { projectSpaces: {} }) === space),
+      includesArea: (area: string) => zemAreaMatches(area, { id: space, label }),
+    };
+  };
+  const ids = (space: string, hidden?: readonly string[]) =>
+    zemBacklogInScope(cards, projects, scopeFor(space, hidden)).map((item) => item.id);
+
+  it("keeps only the selected space's cards, with a clean Area as the fallback", () => {
+    expect(ids("infra")).toEqual(["oz-home", "kody", "infra-area"]);
+    expect(ids("personal")).toEqual(["fortress", "oz-cal"]);
+  });
+
+  it("shows every card under All, except those of hidden projects", () => {
+    expect(ids(ZEM_ALL_SPACE)).toEqual(cards.map((item) => item.id));
+    expect(ids(ZEM_ALL_SPACE, ["fortress"])).not.toContain("fortress");
   });
 });
