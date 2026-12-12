@@ -379,8 +379,7 @@ export function pullRequestStatus(
   const parts = [lead.text];
   if (pr.mergeability === "conflicting") parts.push("conflicts");
   if (pr.checks !== null) parts.push(CHECKS_WORDS[pr.checks]);
-  const tone =
-    pr.mergeability === "conflicting" || pr.checks === "failing" ? "bad" : lead.tone;
+  const tone = pr.mergeability === "conflicting" || pr.checks === "failing" ? "bad" : lead.tone;
   return { text: parts.join(" · "), tone };
 }
 
