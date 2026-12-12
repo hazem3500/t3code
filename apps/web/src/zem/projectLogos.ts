@@ -1,4 +1,3 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 /**
  * Oz Lab project logos: the Board's project icon set (project-logos/, copied by its sync.mjs) and the Board's matching
  * rule, so a project shows the same logo in both apps. A project with no logo here keeps T3's own lookup (its repo's
