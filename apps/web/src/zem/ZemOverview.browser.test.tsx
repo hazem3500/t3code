@@ -115,8 +115,9 @@ async function shoot(
   });
 }
 
-const touch = (enabled: boolean) =>
-  cdp().send("Emulation.setTouchEmulationEnabled", { enabled, maxTouchPoints: 1 });
+async function touch(enabled: boolean): Promise<void> {
+  await cdp().send("Emulation.setTouchEmulationEnabled", { enabled, maxTouchPoints: 1 });
+}
 
 it("names the PR that needs him and keeps every count from one source", async () => {
   const onOpenPullRequest = vi.fn();

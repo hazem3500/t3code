@@ -82,7 +82,7 @@ function Section(props: {
   return (
     <section className="px-4 pt-5">
       <h3 className="mb-1 flex items-baseline justify-between gap-2 text-xs font-medium text-muted-foreground">
-        {props.title}
+        <span>{props.title}</span>
         {props.aside ? (
           <span className="truncate font-normal tabular-nums">{props.aside}</span>
         ) : null}
