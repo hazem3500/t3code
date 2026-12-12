@@ -126,6 +126,9 @@ export interface BoardLink {
   readonly kind: "card" | "mention";
 }
 
+/** Where Hazem's Board lives; card links in a thread resolve against it when no Board URL is set. */
+export const DEFAULT_BOARD_URL = "https://board.zem.cool";
+
 const URL_PATTERN = /https?:\/\/[^\s<>()"'`\]]+/g;
 
 function boardOrigin(boardUrl: string): string | null {
@@ -342,6 +345,45 @@ export function pullRequestChip(
   return { label: "open", tone: "plain" };
 }
 
+const CHECKS_WORDS = {
+  passing: "checks passing",
+  failing: "checks failing",
+  pending: "checks running",
+} as const;
+
+/**
+ * The one status line under a PR's title ("Draft · checks running"), toned by its most pressing
+ * part. Approved, mergeable and green reads "Ready to merge" and drops the checks.
+ */
+export function pullRequestStatus(
+  pr: Pick<RelatedPullRequest, "state" | "isDraft" | "checks" | "review" | "mergeability">,
+): { readonly text: string; readonly tone: ChipTone } {
+  if (pr.state === "merged") return { text: "Merged", tone: "plain" };
+  if (pr.state === "closed") return { text: "Closed", tone: "plain" };
+  const ready =
+    !pr.isDraft &&
+    pr.review === "approved" &&
+    pr.mergeability === "mergeable" &&
+    pr.checks !== "pending" &&
+    pr.checks !== "failing";
+  if (ready) return { text: "Ready to merge", tone: "good" };
+  const lead: { readonly text: string; readonly tone: ChipTone } = pr.isDraft
+    ? { text: "Draft", tone: "plain" }
+    : pr.review === "changes-requested"
+      ? { text: "Changes asked", tone: "bad" }
+      : pr.review === "review-required"
+        ? { text: "Needs review", tone: "wait" }
+        : pr.review === "approved"
+          ? { text: "Approved", tone: "good" }
+          : { text: "Open", tone: "plain" };
+  const parts = [lead.text];
+  if (pr.mergeability === "conflicting") parts.push("conflicts");
+  if (pr.checks !== null) parts.push(CHECKS_WORDS[pr.checks]);
+  const tone =
+    pr.mergeability === "conflicting" || pr.checks === "failing" ? "bad" : lead.tone;
+  return { text: parts.join(" · "), tone };
+}
+
 /** "toggl_focus_fe" from "toggl/toggl_focus_fe". */
 export const shortRepo = (repository: string): string => repository.split("/").at(-1) ?? repository;
 
@@ -387,6 +429,7 @@ export function statusHeadline(input: {
   readonly status: ThreadListStatus;
   readonly decisions: ReadonlyArray<OverviewDecision>;
   readonly progress: OverviewProgress | null;
+  readonly goal?: string | null;
   readonly latestAgentLine: string | null;
   readonly error: string | null;
   readonly work: Pick<RelatedWork, "open" | "watching" | "needsYou" | "manyRepos">;
@@ -418,7 +461,8 @@ export function statusHeadline(input: {
     return {
       chip: "Working",
       tone: "live",
-      sentence: input.progress?.current ?? input.latestAgentLine ?? statusLine(status),
+      sentence:
+        input.progress?.current ?? input.goal ?? input.latestAgentLine ?? statusLine(status),
     };
   }
   const { work } = input;
