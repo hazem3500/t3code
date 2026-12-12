@@ -7,6 +7,7 @@ import {
   relatedSummary,
   relatedWork,
   statusHeadline,
+  uniqueTitle,
   type RelatedPullRequest,
   waitingElsewhere,
   pendingDecisions,
@@ -165,7 +166,32 @@ describe("relatedWork", () => {
     expect(work.groups.map((group) => group.state)).toEqual(["open", "merged", "closed"]);
     expect(work.manyRepos).toBe(true);
     expect(work.watching).toBe(1);
+    expect(work.needsYou.map((item) => item.number)).toEqual([4]);
     expect(relatedSummary(work)).toBe("5 PRs · 2 open · 2 merged · 1 closed");
+  });
+  it("ranks approved PRs below ones that still need review", () => {
+    const work = relatedWork([
+      pr({ number: 1, state: "open", review: "approved", updatedAt: "2026-01-09T00:00:00Z" }),
+      pr({ number: 2, state: "open", review: "review-required" }),
+    ]);
+    expect(work.top.map((item) => item.number)).toEqual([2, 1]);
+    expect(work.needsYou).toEqual([]);
+  });
+});
+
+describe("uniqueTitle", () => {
+  it("drops the words a PR title shares with the thread title", () => {
+    expect(uniqueTitle("Invoices: step 2 of the export", "Invoices: CSV export")).toBe(
+      "Step 2 of the export",
+    );
+    expect(uniqueTitle("Oz Lab Kanban PR block: wrap titles", "Oz Lab Kanban")).toBe(
+      "PR block: wrap titles",
+    );
+    expect(uniqueTitle("Invoices list", "Invoices: CSV export")).toBe("Invoices list");
+    expect(uniqueTitle("Invoices: CSV export", "Invoices: CSV export")).toBe(
+      "Invoices: CSV export",
+    );
+    expect(uniqueTitle("Anything", null)).toBe("Anything");
   });
 });
 
@@ -190,6 +216,11 @@ describe("pullRequestChip", () => {
     expect(
       pullRequestChip(pr({ number: 1, state: "open", review: "review-required" }))?.label,
     ).toBe("needs review");
+    expect(
+      pullRequestChip(
+        pr({ number: 1, state: "open", review: "approved", mergeability: "mergeable" }),
+      ),
+    ).toEqual({ label: "ready to merge", tone: "good" });
   });
 });
 
@@ -199,19 +230,41 @@ describe("statusHeadline", () => {
     progress: null,
     latestAgentLine: null,
     error: null,
-    watching: 0,
+    work: { open: 0, watching: 0, needsYou: [], manyRepos: false },
     blockedOnThread: false,
   };
   it("names what an idle thread waits on instead of a vague line", () => {
-    expect(statusHeadline({ ...base, status: "waiting", watching: 38 })).toEqual({
+    expect(
+      statusHeadline({
+        ...base,
+        status: "waiting",
+        work: { ...base.work, open: 38, watching: 38 },
+      }),
+    ).toEqual({
       chip: "Watching",
       tone: "plain",
       sentence: "Watching 38 open PRs until they merge or their checks finish.",
     });
+    expect(
+      statusHeadline({ ...base, status: "waiting", work: { ...base.work, open: 4, watching: 3 } })
+        .sentence,
+    ).toBe("Watching 3 of 4 open PRs until they merge or their checks finish.");
     expect(statusHeadline({ ...base, status: "waiting" }).chip).toBe("Idle");
     expect(statusHeadline({ ...base, status: "waiting", blockedOnThread: true }).sentence).toBe(
       "Waiting on another thread to finish.",
     );
+  });
+  it("names the PR he has to act on, from the same counts as the rows", () => {
+    const work = relatedWork([
+      pr({ number: 400, state: "open", checks: "failing", watched: true }),
+      pr({ number: 401, state: "open", mergeability: "conflicting", watched: true }),
+      pr({ number: 7, repository: "acme/api", id: "acme/api#7", state: "open", watched: true }),
+    ]);
+    expect(statusHeadline({ ...base, status: "waiting", work })).toEqual({
+      chip: "Needs you",
+      tone: "wait",
+      sentence: "CI failing on web #400 (+1 more)",
+    });
   });
   it("puts his decision first", () => {
     const head = statusHeadline({
