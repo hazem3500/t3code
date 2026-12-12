@@ -67,6 +67,7 @@ import {
   type OverviewTurnItem,
   type RelatedPullRequest,
   type StatusHeadline,
+  MERGED_PR_CLASS,
 } from "./overview";
 import { useZemStore } from "./store";
 import { openUrl } from "./ZemThreadChrome";
@@ -103,12 +104,16 @@ const TONE_TEXT = {
 
 /** 32px rows with the pointer, 44px with a finger. */
 const rowClass =
-  "flex w-full min-w-0 min-h-8 items-center gap-2.5 rounded-md px-2 py-1 text-left text-[13px] hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11";
+  "flex w-full min-w-0 min-h-8 items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11";
 
-function pullRequestIcon(pr: Pick<RelatedPullRequest, "state" | "isDraft">) {
-  if (pr.state === "merged") return PullRequestGlyph.merged;
-  if (pr.state === "closed") return PullRequestGlyph.closed;
-  return pr.isDraft ? PullRequestGlyph.draft : PullRequestGlyph.pullRequest;
+function pullRequestIcon(pr: Pick<RelatedPullRequest, "state" | "isDraft">, className: string) {
+  if (pr.state === "merged") return <PullRequestGlyph.merged className={className} />;
+  if (pr.state === "closed") return <PullRequestGlyph.closed className={className} />;
+  return pr.isDraft ? (
+    <PullRequestGlyph.draft className={className} />
+  ) : (
+    <PullRequestGlyph.pullRequest className={className} />
+  );
 }
 
 export function PullRequestRowView(
@@ -119,15 +124,15 @@ export function PullRequestRowView(
   },
 ) {
   const status = pullRequestStatus(props);
-  const Icon = pullRequestIcon(props);
   return (
     <button type="button" className={cn(rowClass, "items-start py-1.5")} onClick={props.onOpen}>
-      <Icon
-        className={cn(
+      {pullRequestIcon(
+        props,
+        cn(
           "mt-0.5 size-4 shrink-0",
-          props.state === "merged" ? "text-violet-500" : "text-muted-foreground",
-        )}
-      />
+          props.state === "merged" ? MERGED_PR_CLASS : "text-muted-foreground",
+        ),
+      )}
       <span className="min-w-0 flex-1">
         <span className="block line-clamp-2 leading-snug text-pretty">
           {props.title ? uniqueTitle(props.title, props.threadTitle) : props.repository}
@@ -445,7 +450,11 @@ export function ZemOverviewView(props: ZemOverviewModel) {
           </p>
         ) : null}
         {progress ? (
-          <div className="mt-2.5 flex items-center gap-2" title={progress.current ?? undefined}>
+          <div
+            className="mt-2.5 flex items-center gap-2"
+            role="img"
+            aria-label={progress.current ?? "Progress"}
+          >
             <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
               <div
                 className="h-full rounded-full bg-primary/70"
@@ -506,14 +515,7 @@ export function ZemOverviewView(props: ZemOverviewModel) {
       </section>
 
       {work.total > 0 ? (
-        <Section
-          title="Pull requests"
-          aside={
-            <span title="As of the last sync; the rows shown refresh live">
-              {relatedSummary(work)}
-            </span>
-          }
-        >
+        <Section title="Pull requests" aside={<span>{relatedSummary(work)}</span>}>
           {showAll
             ? work.groups.map((group) => {
                 const open = openGroups.has(group.state);

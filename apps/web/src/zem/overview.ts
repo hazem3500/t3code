@@ -386,7 +386,7 @@ export function pullRequestStatus(
 /** "toggl_focus_fe" from "toggl/toggl_focus_fe". */
 export const shortRepo = (repository: string): string => repository.split("/").at(-1) ?? repository;
 
-/** "web #400", or "#400" when the thread has one repo. */
+/** The repo's short name and the PR number, or just the number when the thread has one repo. */
 export const pullRequestName = (
   pr: Pick<RelatedPullRequest, "repository" | "number">,
   showRepo: boolean,
@@ -495,3 +495,6 @@ export function statusHeadline(input: {
     sentence: input.latestAgentLine ?? statusLine(status),
   };
 }
+
+/** A merged PR's glyph: the violet the sidebar uses for merged threads (Sidebar.logic.ts). */
+export const MERGED_PR_CLASS = "text-violet-600 dark:text-violet-300/90";
