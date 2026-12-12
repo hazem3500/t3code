@@ -14,6 +14,8 @@ import { projectIconColorClassName } from "../projectIconColors";
 import { ProjectMonogram } from "./ProjectMonogram";
 import { observeIntersection } from "~/lib/observeIntersection";
 import { cn } from "~/lib/utils";
+import { useZemProjectLogoUrl, ZemProjectLogo } from "~/zem/ZemProjectLogo";
+import { useZemFlag } from "~/zem/store";
 
 // All lucide icons load as one chunk, only once a project uses a lucide override.
 const LucideProjectIcon = lazy(() =>
@@ -94,9 +96,42 @@ function renderExplicitProjectIcon(
 
 export function ProjectFavicon(input: ProjectFaviconProps) {
   const explicit = renderExplicitProjectIcon(input.project, input.className);
+  // Oz Lab: the Board's logo for this project (or the first fallback project with one). An icon
+  // file picked in project settings still wins.
+  const zemLogo = useZemProjectLogoUrl(
+    input.project.faviconPath ? [] : [input.project, ...(input.fallbackProjects ?? [])],
+  );
+  const zemLogos = useZemFlag("projectLogos");
   if (explicit !== null) return explicit;
-  if (input.defer) return <DeferredAutomaticProjectFavicon {...input} />;
-  return <AutomaticProjectFavicon {...input} />;
+  if (zemLogo) {
+    return (
+      <ZemProjectLogo
+        src={zemLogo}
+        className={input.className}
+        placeholder={
+          <ProjectFaviconFallback
+            className={input.className}
+            icon={input.fallbackIcon ?? FolderCodeIcon}
+            projectName={input.monogramTitle ?? input.project.title}
+          />
+        }
+      />
+    );
+  }
+  const automatic = input.defer ? (
+    <DeferredAutomaticProjectFavicon {...input} />
+  ) : (
+    <AutomaticProjectFavicon {...input} />
+  );
+  // Oz Lab: with logos on, a project without one keeps a readable tile (zem.css); `contents` adds no box.
+  if (zemLogos) {
+    return (
+      <span data-zem="project-tile" className="contents">
+        {automatic}
+      </span>
+    );
+  }
+  return automatic;
 }
 
 function previewProjectIcon(input: ProjectFaviconProps): ReactNode {

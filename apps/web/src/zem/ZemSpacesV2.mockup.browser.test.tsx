@@ -11,7 +11,6 @@ import type { ZemSpace } from "./spaceTypes";
 import {
   ZEM_ALL,
   ZemSpaceEditorView,
-  ZemSpaceFlashView,
   ZemSpaceHeaderView,
   ZemSpaceSwitcherView,
 } from "./ZemSpacesV2";
@@ -161,7 +160,7 @@ function AllBody() {
   );
 }
 
-type Mode = "space" | "all" | "flash" | "editor" | "create";
+type Mode = "space" | "all" | "editor" | "create";
 
 function Mock(props: { space: string; mode: Mode }) {
   const active = props.mode === "all" ? ZEM_ALL : props.space;
@@ -178,13 +177,6 @@ function Mock(props: { space: string; mode: Mode }) {
       <div className="flex-1 overflow-hidden pt-1">
         {props.mode === "all" ? <AllBody /> : <SpaceBody space={props.space} />}
       </div>
-      {props.mode === "flash" ? (
-        <ZemSpaceFlashView
-          name={SPACES.find((space) => space.id === props.space)!.name}
-          icon={SPACES.find((space) => space.id === props.space)!.icon}
-          visible
-        />
-      ) : null}
       {props.mode === "create" ? (
         <div className="absolute inset-x-0 bottom-14 z-20 flex justify-center">
           <ZemSpaceEditorView
@@ -244,7 +236,6 @@ async function shoot(name: string, theme: "light" | "dark", node: React.ReactEle
 it("renders the Spaces v2 mockup", async () => {
   for (const theme of ["light", "dark"] as const) {
     await shoot("work", theme, <Mock space="work" mode="space" />);
-    await shoot("flash", theme, <Mock space="personal" mode="flash" />);
     await shoot("all", theme, <Mock space="work" mode="all" />);
     await shoot("editor", theme, <Mock space="side" mode="editor" />);
     await shoot("create", theme, <Mock space="work" mode="create" />);
