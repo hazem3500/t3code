@@ -15,6 +15,7 @@ import { ProjectMonogram } from "./ProjectMonogram";
 import { observeIntersection } from "~/lib/observeIntersection";
 import { cn } from "~/lib/utils";
 import { useZemProjectLogoUrl, ZemProjectLogo } from "~/zem/ZemProjectLogo";
+import { useZemFlag } from "~/zem/store";
 
 // All lucide icons load as one chunk, only once a project uses a lucide override.
 const LucideProjectIcon = lazy(() =>
@@ -100,6 +101,7 @@ export function ProjectFavicon(input: ProjectFaviconProps) {
   const zemLogo = useZemProjectLogoUrl(
     input.project.faviconPath ? [] : [input.project, ...(input.fallbackProjects ?? [])],
   );
+  const zemLogos = useZemFlag("projectLogos");
   if (explicit !== null) return explicit;
   if (zemLogo) {
     return (
@@ -116,8 +118,20 @@ export function ProjectFavicon(input: ProjectFaviconProps) {
       />
     );
   }
-  if (input.defer) return <DeferredAutomaticProjectFavicon {...input} />;
-  return <AutomaticProjectFavicon {...input} />;
+  const automatic = input.defer ? (
+    <DeferredAutomaticProjectFavicon {...input} />
+  ) : (
+    <AutomaticProjectFavicon {...input} />
+  );
+  // Oz Lab: with logos on, a project without one keeps a readable tile (zem.css); `contents` adds no box.
+  if (zemLogos) {
+    return (
+      <span data-zem="project-tile" className="contents">
+        {automatic}
+      </span>
+    );
+  }
+  return automatic;
 }
 
 function previewProjectIcon(input: ProjectFaviconProps): ReactNode {

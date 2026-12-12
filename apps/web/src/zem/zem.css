@@ -194,10 +194,14 @@ html[data-zem-space-color]
   opacity: 0.8;
 }
 
-/* Project logos: upstream greys out a row's project icon until hover. A real logo keeps its colour,
-   just softened, so a project still reads at a glance. */
-[data-sidebar="sidebar"] .grayscale:has(> [data-zem="project-logo"]),
-[data-sidebar="sidebar"] .grayscale:has([data-zem="project-logo"]) {
+/* Project logos: upstream greys out a row's project icon until hover. With the beta on, a real logo
+   and the letter tile of a project without one keep their colour, just softened, so a project still
+   reads at a glance. The tile also gets a firmer fill than upstream's 14%. */
+[data-sidebar="sidebar"] .grayscale:has([data-zem="project-logo"]),
+[data-sidebar="sidebar"] .grayscale:has([data-zem="project-tile"]) {
   filter: none;
   opacity: 0.85;
+}
+[data-zem="project-tile"] [data-slot="project-monogram"] svg {
+  background-color: color-mix(in srgb, currentColor 24%, transparent) !important;
 }
