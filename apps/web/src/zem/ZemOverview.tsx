@@ -2,6 +2,7 @@
 /**
  * Oz Lab: the per-thread Overview tab. Everything comes from what T3 already holds for the
  * thread; the Board part only lists card links found in the thread and opens them in the Board.
+ * Calm by default: what is happening and what needs him on top, the rest a line each or folded.
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import {
@@ -18,7 +19,9 @@ import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import { useNavigate } from "@tanstack/react-router";
 import {
   BotIcon,
+  ChevronDownIcon,
   CircleAlertIcon,
+  CopyIcon,
   ExternalLinkIcon,
   FileDiffIcon,
   GitBranchIcon,
@@ -26,11 +29,12 @@ import {
   MessageCircleQuestionIcon,
   ShieldCheckIcon,
 } from "lucide-react";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 import { PullRequestGlyph } from "~/components/pullRequest/pullRequestIcons";
-import { RelativeTime } from "~/components/RelativeTime";
 import { openSideThread } from "~/lib/sideChatPane";
+import { useCopyToClipboard } from "~/hooks/useCopyToClipboard";
+import { useRelativeTimeState } from "~/hooks/useRelativeTimeState";
 import { cn } from "~/lib/utils";
 import { useRightPanelStore } from "~/rightPanelStore";
 import {
@@ -44,147 +48,163 @@ import { buildThreadRouteParams } from "~/threadRoutes";
 import {
   boardLinks,
   changeSummary,
+  DEFAULT_BOARD_URL,
   pendingDecisions,
-  statusLine,
+  pullRequestName,
+  pullRequestStatus,
+  relatedSummary,
+  relatedWork,
+  statusHeadline,
   todoProgress,
+  uniqueTitle,
   type BoardLink,
+  type ChipTone,
   type OverviewChanges,
   type OverviewDecision,
   type OverviewMessage,
   type OverviewProgress,
   type OverviewRuntimeRequest,
   type OverviewTurnItem,
+  type RelatedPullRequest,
+  type StatusHeadline,
+  MERGED_PR_CLASS,
 } from "./overview";
 import { useZemStore } from "./store";
 import { openUrl } from "./ZemThreadChrome";
 
 const EMPTY: ReadonlyArray<never> = [];
 
+/** Sentence-case heading over a group; no rule, the space between groups does the separating. */
 function Section(props: {
   readonly title: string;
-  readonly count?: number;
+  readonly aside?: ReactNode;
   readonly children: ReactNode;
 }) {
   return (
-    <section className="border-b border-border px-3 py-2.5 last:border-b-0">
-      <h3 className="mb-1.5 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        {props.title}
-        {props.count !== undefined && props.count > 0 ? (
-          <span className="rounded-full bg-muted px-1.5 text-xs tabular-nums">{props.count}</span>
+    <section className="px-4 pt-5">
+      <h3 className="mb-1 flex items-baseline justify-between gap-2 text-xs font-medium text-muted-foreground">
+        <span>{props.title}</span>
+        {props.aside ? (
+          <span className="truncate font-normal tabular-nums">{props.aside}</span>
         ) : null}
       </h3>
-      {props.children}
+      <div className="-mx-2">{props.children}</div>
     </section>
   );
 }
 
-function Empty(props: { readonly children: ReactNode }) {
-  return <p className="text-xs text-muted-foreground/80">{props.children}</p>;
-}
+// Light mode takes the 700 shades for 4.5:1 on the background; dark keeps the brighter base.
+const TONE_TEXT = {
+  good: "text-success-foreground dark:text-success",
+  bad: "text-destructive-foreground dark:text-destructive",
+  wait: "text-warning-foreground dark:text-warning",
+  live: "text-info-foreground dark:text-info",
+  plain: "text-muted-foreground",
+} as const satisfies Record<ChipTone | "live", string>;
 
-function Pill(props: {
-  readonly tone: "good" | "bad" | "wait" | "plain";
-  readonly children: ReactNode;
-}) {
-  return (
-    <span
-      className={cn(
-        "shrink-0 rounded px-1 py-px text-xs",
-        props.tone === "good" && "bg-success/12 text-success",
-        props.tone === "bad" && "bg-destructive/12 text-destructive",
-        props.tone === "wait" && "bg-warning/14 text-warning",
-        props.tone === "plain" && "bg-muted text-muted-foreground",
-      )}
-    >
-      {props.children}
-    </span>
+/** 32px rows with the pointer, 44px with a finger. */
+const rowClass =
+  "flex w-full min-w-0 min-h-8 items-center gap-2.5 rounded-md px-2 py-1 text-left text-sm hover:bg-accent focus-visible:outline-2 focus-visible:outline-ring pointer-coarse:min-h-11";
+
+function pullRequestIcon(pr: Pick<RelatedPullRequest, "state" | "isDraft">, className: string) {
+  if (pr.state === "merged") return <PullRequestGlyph.merged className={className} />;
+  if (pr.state === "closed") return <PullRequestGlyph.closed className={className} />;
+  return pr.isDraft ? (
+    <PullRequestGlyph.draft className={className} />
+  ) : (
+    <PullRequestGlyph.pullRequest className={className} />
   );
 }
 
-const rowClass =
-  "flex w-full min-w-0 items-center gap-2 rounded px-1.5 py-1 text-left text-xs hover:bg-accent";
-
-export interface PullRequestRowModel {
-  readonly number: number;
-  readonly title: string;
-  readonly state: "open" | "closed" | "merged";
-  readonly isDraft: boolean;
-  readonly checks: "passing" | "failing" | "pending" | null;
-  readonly review: "approved" | "changes-requested" | "review-required" | null;
-  readonly mergeability: "mergeable" | "conflicting" | "unknown" | null;
-}
-
-export function PullRequestRowView(props: PullRequestRowModel & { readonly onOpen: () => void }) {
-  const { state, checks, review, mergeability } = props;
+export function PullRequestRowView(
+  props: RelatedPullRequest & {
+    readonly showRepo: boolean;
+    readonly threadTitle: string | null;
+    readonly onOpen: () => void;
+  },
+) {
+  const status = pullRequestStatus(props);
   return (
-    <button type="button" className={rowClass} onClick={props.onOpen}>
-      <PullRequestGlyph.pullRequest className="size-3.5 shrink-0 text-muted-foreground" />
-      <span className="min-w-0 flex-1 truncate">
-        <span className="text-muted-foreground tabular-nums">#{props.number}</span> {props.title}
-      </span>
-      {state !== "open" ? (
-        <Pill tone={state === "merged" ? "good" : "plain"}>{state}</Pill>
-      ) : (
-        <>
-          {props.isDraft ? <Pill tone="plain">draft</Pill> : null}
-          {checks === null ? null : (
-            <Pill tone={checks === "passing" ? "good" : checks === "failing" ? "bad" : "wait"}>
-              CI {checks}
-            </Pill>
-          )}
-          {review === null ? null : (
-            <Pill
-              tone={
-                review === "approved" ? "good" : review === "changes-requested" ? "bad" : "wait"
-              }
-            >
-              {review === "review-required" ? "needs review" : review.replace("-", " ")}
-            </Pill>
-          )}
-          {mergeability === "conflicting" ? <Pill tone="bad">conflicts</Pill> : null}
-          {mergeability === "mergeable" ? <Pill tone="good">mergeable</Pill> : null}
-        </>
+    <button type="button" className={cn(rowClass, "items-start py-1.5")} onClick={props.onOpen}>
+      {pullRequestIcon(
+        props,
+        cn(
+          "mt-0.5 size-4 shrink-0",
+          props.state === "merged" ? MERGED_PR_CLASS : "text-muted-foreground",
+        ),
       )}
+      <span className="min-w-0 flex-1">
+        <span className="block line-clamp-2 leading-snug text-pretty">
+          {props.title ? uniqueTitle(props.title, props.threadTitle) : props.repository}
+        </span>
+        <span className="mt-0.5 block truncate text-xs text-muted-foreground tabular-nums">
+          {pullRequestName(props, props.showRepo)}
+          {" · "}
+          <span className={TONE_TEXT[status.tone]}>{status.text}</span>
+        </span>
+      </span>
     </button>
   );
 }
 
-function PullRequestRow(props: {
+function LivePullRequestRow(props: {
   readonly threadRef: ScopedThreadRef;
   readonly projectId: ProjectId;
   readonly link: ThreadPullRequestLink;
+  readonly pr: RelatedPullRequest;
+  readonly showRepo: boolean;
+  readonly threadTitle: string | null;
 }) {
   const { threadRef, projectId, link } = props;
-  // Mounted only while the Overview is open; the shared atom caches each PR's detail.
+  // Mounted only for the few visible rows; the shared atom caches each PR's detail.
   const live = useLinkedThreadPullRequestSummary(threadRef.environmentId, projectId, link);
-  const pr = live ?? link.snapshot;
+  const pr = live
+    ? {
+        ...props.pr,
+        title: live.title ?? props.pr.title,
+        state: live.state ?? props.pr.state,
+        isDraft: live.isDraft ?? props.pr.isDraft,
+        checks: live.checksState ?? props.pr.checks,
+        review: live.reviewDecision ?? props.pr.review,
+        mergeability: live.mergeability ?? props.pr.mergeability,
+      }
+    : props.pr;
   return (
     <PullRequestRowView
-      number={link.number}
-      title={pr?.title ?? link.repository}
-      state={pr?.state ?? "open"}
-      isDraft={pr?.isDraft ?? false}
-      checks={pr?.checksState ?? null}
-      review={pr?.reviewDecision ?? null}
-      mergeability={pr?.mergeability ?? null}
-      onOpen={() =>
-        useRightPanelStore.getState().openPullRequest(threadRef, {
-          projectId,
-          host: link.host,
-          repository: link.repository,
-          number: link.number,
-          url: link.url,
-        })
-      }
+      {...pr}
+      showRepo={props.showRepo}
+      threadTitle={props.threadTitle}
+      onOpen={() => openLink(threadRef, projectId, link)}
     />
   );
 }
 
-function workerTone(status: string): "good" | "bad" | "wait" | "plain" {
-  if (status === "completed") return "good";
-  if (status === "failed" || status === "interrupted" || status === "cancelled") return "bad";
-  if (status === "running" || status === "starting" || status === "waiting") return "wait";
-  return "plain";
+function openLink(threadRef: ScopedThreadRef, projectId: ProjectId, link: ThreadPullRequestLink) {
+  useRightPanelStore.getState().openPullRequest(threadRef, {
+    projectId,
+    host: link.host,
+    repository: link.repository,
+    number: link.number,
+    url: link.url,
+  });
+}
+
+/** The snapshot T3 keeps for each link, flattened; a link never read yet counts as open. */
+function relatedOf(link: ThreadPullRequestLink): RelatedPullRequest {
+  const snap = link.snapshot;
+  return {
+    id: `${link.host}:${link.repository}#${link.number}`,
+    number: link.number,
+    repository: link.repository,
+    title: snap?.title ?? null,
+    state: snap?.state ?? "open",
+    isDraft: snap?.isDraft ?? false,
+    checks: snap?.checksState ?? null,
+    review: snap?.reviewDecision ?? null,
+    mergeability: snap?.mergeability ?? null,
+    updatedAt: snap?.updatedAt ?? link.linkedAt,
+    watched: link.watch !== undefined,
+  };
 }
 
 export function ZemOverviewPanel(props: {
@@ -205,15 +225,12 @@ export function ZemOverviewPanel(props: {
   const items = (projection?.turnItems ?? EMPTY) as ReadonlyArray<OverviewTurnItem>;
   const requests = (projection?.runtimeRequests ?? EMPTY) as ReadonlyArray<OverviewRuntimeRequest>;
   const messages = (projection?.messages ?? EMPTY) as ReadonlyArray<OverviewMessage>;
-  const status = resolveThreadListStatus(shell);
-  const progress = todoProgress(items);
-  const decisions = pendingDecisions(requests, items);
-  const cards = boardLinks(messages, boardUrl);
-  const changes = changeSummary(items);
-  const pullRequests = visibleThreadPullRequests(shell.pullRequests);
+  const links = visibleThreadPullRequests(shell.pullRequests);
+  const byKey = new Map(
+    links.map((link) => [`${link.host}:${link.repository}#${link.number}`, link]),
+  );
   const projectId = props.projectId ?? shell.projectId;
   const latest = shell.source.latestVisibleMessage;
-  const error = shell.runtime?.lastError ?? null;
 
   const openWorker = (workerId: string) => {
     openSideThread({
@@ -227,32 +244,48 @@ export function ZemOverviewPanel(props: {
 
   return (
     <ZemOverviewView
-      status={status}
-      updatedAt={shell.runtime?.updatedAt ?? null}
+      title={shell.title ?? null}
+      status={resolveThreadListStatus(shell)}
+      blockedOnThread={shell.blockedOnThreadWait === true}
+      since={shell.runtime?.activityStartedAt ?? shell.runtime?.updatedAt ?? null}
       goal={shell.goal?.objective ?? null}
-      progress={progress}
-      error={error}
+      progress={todoProgress(items)}
+      error={shell.runtime?.lastError ?? null}
       latest={latest === null ? null : { role: latest.role, text: latest.text }}
-      decisions={decisions}
-      cards={cards}
-      boardUrl={boardUrl}
-      pullRequestCount={pullRequests.length}
-      pullRequests={pullRequests.map((link) => (
-        <PullRequestRow
-          key={`${link.host}:${link.repository}#${link.number}`}
-          threadRef={threadRef}
-          projectId={projectId}
-          link={link}
-        />
-      ))}
+      decisions={pendingDecisions(requests, items)}
+      cards={boardLinks(messages, boardUrl || DEFAULT_BOARD_URL)}
+      pullRequests={links.map(relatedOf)}
+      renderPullRequest={(pr, showRepo, threadTitle) => {
+        const link = byKey.get(pr.id);
+        if (link === undefined) return null;
+        // Only open rows read live; merged and closed ones stay as synced, so Show all costs no fetches.
+        return pr.state === "open" ? (
+          <LivePullRequestRow
+            key={pr.id}
+            threadRef={threadRef}
+            projectId={projectId}
+            link={link}
+            pr={pr}
+            showRepo={showRepo}
+            threadTitle={threadTitle}
+          />
+        ) : (
+          <PullRequestRowView
+            key={pr.id}
+            {...pr}
+            showRepo={showRepo}
+            threadTitle={threadTitle}
+            onOpen={() => openLink(threadRef, projectId, link)}
+          />
+        );
+      }}
       workers={workers.map((worker) => ({
         id: worker.id,
         title: worker.title,
         status: worker.status,
       }))}
       branch={shell.branch}
-      worktreePath={shell.worktreePath}
-      changes={changes}
+      changes={changeSummary(items)}
       onOpenWorker={openWorker}
       onOpenDiff={() => useRightPanelStore.getState().open(threadRef, "diff")}
       onOpenUrl={openUrl}
@@ -261,204 +294,324 @@ export function ZemOverviewPanel(props: {
 }
 
 export interface ZemOverviewModel {
+  readonly title: string | null;
   readonly status: ThreadListStatus;
-  readonly updatedAt: string | null;
+  readonly blockedOnThread?: boolean;
+  /** When the current state began (the running turn's start, else the last change). */
+  readonly since: string | null;
   readonly goal: string | null;
   readonly progress: OverviewProgress | null;
   readonly error: string | null;
   readonly latest: { readonly role: string; readonly text: string } | null;
   readonly decisions: ReadonlyArray<OverviewDecision>;
   readonly cards: ReadonlyArray<BoardLink>;
-  readonly boardUrl: string;
-  readonly pullRequestCount: number;
-  /** Rendered rows, so each live row can fetch its own PR detail while mounted. */
-  readonly pullRequests: ReactNode;
+  readonly pullRequests: ReadonlyArray<RelatedPullRequest>;
+  /** Renders one row live (the panel); without it rows show the synced snapshot. */
+  readonly renderPullRequest?: (
+    pr: RelatedPullRequest,
+    showRepo: boolean,
+    threadTitle: string | null,
+  ) => ReactNode;
+  /** Opens a row when no live renderer is given (demo). */
+  readonly onOpenPullRequest?: (pr: RelatedPullRequest) => void;
   readonly workers: ReadonlyArray<{
     readonly id: string;
     readonly title: string;
     readonly status: string;
   }>;
   readonly branch: string | null;
-  readonly worktreePath: string | null;
   readonly changes: OverviewChanges;
   readonly onOpenWorker: (id: string) => void;
   readonly onOpenDiff: () => void;
   readonly onOpenUrl: (url: string) => void;
 }
 
+const RUNNING_WORKER = new Set(["running", "starting", "waiting"]);
+const GROUP_LABEL = { open: "Open", merged: "Merged", closed: "Closed" } as const;
+
+const WORKERS_SHOWN = 3;
+
+function Disclosure(props: {
+  readonly label: ReactNode;
+  readonly open: boolean;
+  readonly onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-expanded={props.open}
+      className={cn(rowClass, "text-muted-foreground")}
+      onClick={props.onToggle}
+    >
+      <ChevronDownIcon
+        className={cn(
+          "size-4 shrink-0 transition-transform motion-reduce:transition-none",
+          !props.open && "-rotate-90",
+        )}
+      />
+      <span className="flex-1 tabular-nums">{props.label}</span>
+    </button>
+  );
+}
+
+const DOT = {
+  good: "bg-success",
+  bad: "bg-destructive",
+  wait: "bg-warning",
+  live: "bg-info",
+  plain: "bg-muted-foreground/50",
+} as const satisfies Record<ChipTone | "live", string>;
+
+/** "Working for 12m": the state and how long it has held; under a minute it says no duration. */
+function StatusLine(props: { readonly head: StatusHeadline; readonly since: string | null }) {
+  const time = useRelativeTimeState(props.since);
+  const lasting = time.status === "relative" && time.suffix !== null ? time.value : null;
+  return (
+    <p className={cn("flex items-center gap-1.5 text-xs font-medium", TONE_TEXT[props.head.tone])}>
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[props.head.tone])} />
+      <span>{props.head.chip}</span>
+      {lasting ? (
+        <span className="font-normal text-muted-foreground tabular-nums">for {lasting}</span>
+      ) : null}
+    </p>
+  );
+}
+
+function BranchButton(props: { readonly branch: string }) {
+  const { copyToClipboard, isCopied } = useCopyToClipboard();
+  return (
+    <button
+      type="button"
+      className={rowClass}
+      aria-label={`Copy branch ${props.branch}`}
+      onClick={() => copyToClipboard(props.branch, undefined)}
+    >
+      <GitBranchIcon className="size-4 shrink-0 text-muted-foreground" />
+      <span className="min-w-0 flex-1 truncate font-mono text-xs">{props.branch}</span>
+      <span className="shrink-0 text-xs text-muted-foreground">
+        {isCopied ? "Copied" : <CopyIcon className="size-3.5" />}
+      </span>
+    </button>
+  );
+}
+
 /** The Overview's look, from plain data; the live panel and the demo test both render it. */
 export function ZemOverviewView(props: ZemOverviewModel) {
-  const { status, progress, error, latest, decisions, cards, boardUrl, workers, changes } = props;
+  const { progress, decisions, cards, workers, changes } = props;
   const openUrl = props.onOpenUrl;
+  const [showAll, setShowAll] = useState(false);
+  const [openGroups, setOpenGroups] = useState<ReadonlySet<string>>(() => new Set(["open"]));
+  const [allWorkers, setAllWorkers] = useState(false);
+  const work = relatedWork(props.pullRequests);
   const ownCards = cards.filter((card) => card.kind === "card");
   const mentions = cards.filter((card) => card.kind === "mention");
+  const agentLine =
+    props.latest && props.latest.role !== "user"
+      ? props.latest.text.trim().split("\n", 1)[0] || null
+      : null;
+  const head: StatusHeadline = statusHeadline({
+    status: props.status,
+    decisions,
+    progress,
+    goal: props.goal,
+    latestAgentLine: agentLine,
+    error: props.error,
+    work,
+    blockedOnThread: props.blockedOnThread === true,
+  });
+  const row = (pr: RelatedPullRequest) =>
+    props.renderPullRequest ? (
+      props.renderPullRequest(pr, work.manyRepos, props.title)
+    ) : (
+      <PullRequestRowView
+        key={pr.id}
+        {...pr}
+        showRepo={work.manyRepos}
+        threadTitle={props.title}
+        onOpen={() => props.onOpenPullRequest?.(pr)}
+      />
+    );
+  const running = workers.filter((worker) => RUNNING_WORKER.has(worker.status));
+  const shownWorkers = allWorkers ? workers : workers.slice(0, WORKERS_SHOWN);
+
   return (
-    <div data-zem="overview" className="h-full min-h-0 overflow-y-auto">
-      <Section title="Status">
-        <div className="flex items-center gap-2 text-sm">
-          <span
-            className={cn(
-              "size-2 shrink-0 rounded-full",
-              status === "working" || status === "preparing"
-                ? "bg-info motion-safe:animate-pulse"
-                : status === "approval" || status === "input" || status === "request"
-                  ? "bg-warning"
-                  : status === "failed" || status === "limited"
-                    ? "bg-destructive"
-                    : "bg-muted-foreground/40",
-            )}
-          />
-          <span className="font-medium">{statusLine(status)}</span>
-          {props.updatedAt ? (
-            <span className="text-xs text-muted-foreground">
-              <RelativeTime timestamp={props.updatedAt} />
-            </span>
+    <div data-zem="overview" className="h-full min-h-0 overflow-y-auto pb-4">
+      <section aria-label="Status" className="px-4 pt-4">
+        <StatusLine head={head} since={props.since} />
+        <p className="mt-1.5 text-sm font-medium leading-snug text-pretty line-clamp-3">
+          {head.tone === "bad" ? (
+            <CircleAlertIcon className="mr-1 inline size-4 align-[-3px] text-destructive" />
           ) : null}
-        </div>
-        {props.goal ? (
-          <p className="mt-1 text-xs">
-            <span className="text-muted-foreground">Goal:</span> {props.goal}
+          {head.sentence}
+        </p>
+        {props.goal && props.goal !== head.sentence ? (
+          <p className="mt-1 text-xs leading-relaxed text-muted-foreground line-clamp-2">
+            {props.goal}
           </p>
         ) : null}
         {progress ? (
-          <div className="mt-1.5">
-            <div className="flex justify-between text-xs text-muted-foreground">
-              <span className="truncate">{progress.current ?? "All steps done"}</span>
-              <span className="tabular-nums">
-                {progress.done}/{progress.total}
-              </span>
-            </div>
-            <div className="mt-0.5 h-1 overflow-hidden rounded bg-muted">
+          <div
+            className="mt-2.5 flex items-center gap-2"
+            role="img"
+            aria-label={progress.current ?? "Progress"}
+          >
+            <div className="h-1 flex-1 overflow-hidden rounded-full bg-muted">
               <div
-                className="h-full rounded bg-primary/70"
+                className="h-full rounded-full bg-primary/70"
                 style={{ width: `${Math.round((progress.done / progress.total) * 100)}%` }}
               />
             </div>
+            <span className="text-xs text-muted-foreground tabular-nums">
+              {progress.done} of {progress.total} steps
+            </span>
           </div>
         ) : null}
-        {error && (status === "failed" || status === "limited") ? (
-          <p className="mt-1.5 flex gap-1 text-xs text-destructive">
-            <CircleAlertIcon className="mt-px size-3.5 shrink-0" />
-            <span className="line-clamp-2">{error}</span>
-          </p>
-        ) : null}
-        {latest ? (
-          <p className="mt-1.5 line-clamp-2 text-xs text-muted-foreground">
-            <span className="text-foreground/80">{latest.role === "user" ? "You" : "Agent"}:</span>{" "}
-            {latest.text.trim().split("\n", 1)[0]}
-          </p>
-        ) : null}
-      </Section>
-
-      <Section title="Decisions needed" count={decisions.length}>
-        {decisions.length === 0 && ownCards.length === 0 ? (
-          <Empty>Nothing waiting on you.</Empty>
-        ) : null}
-        {decisions.map((decision) => (
-          <div key={decision.id} className="flex items-start gap-2 px-1.5 py-1 text-xs">
+        {decisions.slice(1).map((decision) => (
+          <p key={decision.id} className="mt-1.5 flex items-start gap-1.5 text-xs">
             {decision.kind === "approval" ? (
               <ShieldCheckIcon className="mt-px size-3.5 shrink-0 text-warning" />
             ) : (
               <MessageCircleQuestionIcon className="mt-px size-3.5 shrink-0 text-warning" />
             )}
             <span className="min-w-0 flex-1 line-clamp-2">{decision.text}</span>
-            <Pill tone="wait">{decision.kind === "approval" ? "approve" : "answer"} in chat</Pill>
-          </div>
+          </p>
         ))}
-        {ownCards.map((card) => (
-          <button
-            key={card.card}
-            type="button"
-            className={rowClass}
-            onClick={() => openUrl(card.url)}
-          >
-            <KanbanSquareIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate">Board card {card.card}</span>
-            <span className="inline-flex shrink-0 items-center gap-1 text-xs text-muted-foreground">
-              Open in Board <ExternalLinkIcon className="size-3" />
-            </span>
-          </button>
-        ))}
-        {mentions.length > 0 ? (
-          <p className="mt-1 px-1.5 text-xs text-muted-foreground">
-            Mentions:{" "}
-            {mentions.map((card, index) => (
-              <span key={card.card}>
-                {index > 0 ? ", " : null}
-                <button
-                  type="button"
-                  className="underline-offset-2 hover:underline"
-                  onClick={() => openUrl(card.url)}
-                >
-                  {card.card}
-                </button>
-              </span>
+        {ownCards.length > 0 || mentions.length > 0 ? (
+          <div className="mt-2 -mx-2">
+            {ownCards.map((card) => (
+              <button
+                key={card.card}
+                type="button"
+                className={rowClass}
+                onClick={() => openUrl(card.url)}
+              >
+                <KanbanSquareIcon className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">
+                  Board card <span className="text-muted-foreground">{card.card}</span>
+                </span>
+                <ExternalLinkIcon className="size-3.5 shrink-0 text-muted-foreground" />
+              </button>
             ))}
-          </p>
-        ) : null}
-        {boardUrl !== "" && cards.length === 0 ? (
-          <button
-            type="button"
-            className={cn(rowClass, "text-muted-foreground")}
-            onClick={() => openUrl(boardUrl)}
-          >
-            <KanbanSquareIcon className="size-3.5 shrink-0" />
-            <span className="flex-1">No Board card in this thread</span>
-            <span className="inline-flex items-center gap-1 text-xs">
-              Open Board <ExternalLinkIcon className="size-3" />
-            </span>
-          </button>
-        ) : null}
-      </Section>
-
-      <Section title="Pull requests" count={props.pullRequestCount}>
-        {props.pullRequestCount === 0 ? <Empty>No pull requests linked.</Empty> : null}
-        {props.pullRequests}
-      </Section>
-
-      <Section title="Workers" count={workers.length}>
-        {workers.length === 0 ? <Empty>No workers started from this thread.</Empty> : null}
-        {workers.map((worker) => (
-          <button
-            key={worker.id}
-            type="button"
-            className={rowClass}
-            onClick={() => props.onOpenWorker(worker.id)}
-          >
-            <BotIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="min-w-0 flex-1 truncate">{worker.title || "Worker"}</span>
-            <Pill tone={workerTone(worker.status)}>{worker.status}</Pill>
-          </button>
-        ))}
-      </Section>
-
-      <Section title="Changes">
-        <div className="space-y-1 text-xs">
-          <p className="flex items-center gap-1.5">
-            <GitBranchIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="truncate font-mono text-xs">{props.branch ?? "No branch"}</span>
-          </p>
-          {props.worktreePath ? (
-            <p className="truncate pl-5 font-mono text-xs text-muted-foreground">
-              {props.worktreePath}
-            </p>
-          ) : null}
-          <button type="button" className={rowClass} onClick={props.onOpenDiff}>
-            <FileDiffIcon className="size-3.5 shrink-0 text-muted-foreground" />
-            <span className="flex-1">
-              {changes.files === 0
-                ? "No file edits yet"
-                : `${changes.files} file${changes.files === 1 ? "" : "s"} edited`}
-            </span>
-            {changes.files > 0 ? (
-              <span className="font-mono text-xs tabular-nums">
-                <span className="text-success">+{changes.additions}</span>{" "}
-                <span className="text-destructive">−{changes.deletions}</span>
-              </span>
+            {mentions.length > 0 ? (
+              <p className="px-2 py-1 text-xs text-muted-foreground">
+                Mentions{" "}
+                {mentions.slice(0, 3).map((card, index) => (
+                  <span key={card.card}>
+                    {index > 0 ? ", " : null}
+                    <button
+                      type="button"
+                      className="underline-offset-2 hover:underline"
+                      onClick={() => openUrl(card.url)}
+                    >
+                      {card.card}
+                    </button>
+                  </span>
+                ))}
+                {mentions.length > 3 ? ` +${mentions.length - 3}` : null}
+              </p>
             ) : null}
-          </button>
-        </div>
-      </Section>
+          </div>
+        ) : null}
+      </section>
+
+      {work.total > 0 ? (
+        <Section title="Pull requests" aside={<span>{relatedSummary(work)}</span>}>
+          {showAll
+            ? work.groups.map((group) => {
+                const open = openGroups.has(group.state);
+                return (
+                  <div key={group.state}>
+                    <Disclosure
+                      open={open}
+                      label={`${GROUP_LABEL[group.state]} ${group.items.length}`}
+                      onToggle={() =>
+                        setOpenGroups((now) => {
+                          const next = new Set(now);
+                          if (next.has(group.state)) next.delete(group.state);
+                          else next.add(group.state);
+                          return next;
+                        })
+                      }
+                    />
+                    {open ? group.items.map(row) : null}
+                  </div>
+                );
+              })
+            : work.top.map(row)}
+          {work.total > work.top.length ? (
+            <button
+              type="button"
+              aria-expanded={showAll}
+              className={cn(rowClass, "text-muted-foreground")}
+              onClick={() => setShowAll((now) => !now)}
+            >
+              <span className="flex-1">{showAll ? "Show less" : `Show all ${work.total}`}</span>
+            </button>
+          ) : null}
+        </Section>
+      ) : null}
+
+      {workers.length > 0 ? (
+        <Section
+          title="Workers"
+          aside={running.length > 0 ? `${running.length} running` : undefined}
+        >
+          {shownWorkers.map((worker) => {
+            const live = RUNNING_WORKER.has(worker.status);
+            const failed = worker.status === "failed";
+            return (
+              <button
+                key={worker.id}
+                type="button"
+                className={rowClass}
+                onClick={() => props.onOpenWorker(worker.id)}
+              >
+                <BotIcon className="size-4 shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{worker.title || "Worker"}</span>
+                {live || failed ? (
+                  <span className={cn("shrink-0 text-xs", TONE_TEXT[live ? "live" : "bad"])}>
+                    {live ? "Running" : "Failed"}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+          {workers.length > WORKERS_SHOWN ? (
+            <button
+              type="button"
+              aria-expanded={allWorkers}
+              className={cn(rowClass, "text-muted-foreground")}
+              onClick={() => setAllWorkers((now) => !now)}
+            >
+              <span className="flex-1">
+                {allWorkers ? "Show less" : `Show all ${workers.length}`}
+              </span>
+            </button>
+          ) : null}
+        </Section>
+      ) : null}
+
+      {props.branch === null && changes.files === 0 ? null : (
+        <Section title="Changes">
+          {props.branch !== null ? <BranchButton branch={props.branch} /> : null}
+          {changes.files > 0 ? (
+            <button type="button" className={rowClass} onClick={props.onOpenDiff}>
+              <FileDiffIcon className="size-4 shrink-0 text-muted-foreground" />
+              <span className="min-w-0 flex-1 truncate">
+                {changes.files} file{changes.files === 1 ? "" : "s"} changed
+              </span>
+              <span className="font-mono text-xs tabular-nums">
+                <span className="text-success-foreground dark:text-success">
+                  +{changes.additions}
+                </span>{" "}
+                <span className="text-destructive-foreground dark:text-destructive">
+                  −{changes.deletions}
+                </span>
+              </span>
+            </button>
+          ) : null}
+        </Section>
+      )}
     </div>
   );
 }
