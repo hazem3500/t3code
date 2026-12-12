@@ -102,6 +102,7 @@ async function shoot(
   height: number | "auto" = 720,
 ) {
   document.documentElement.classList.toggle("dark", theme === "dark");
+  await page.viewport(Math.max(width, 414), 900);
   const container = document.createElement("div");
   container.className = "bg-background text-foreground";
   container.style.width = `${width}px`;
@@ -131,7 +132,7 @@ it("names the PR that needs him and keeps every count from one source", async ()
   ).toBe(4);
   // One status line per PR, no pills.
   await expect.element(screen.getByText("Approved · checks failing")).toBeVisible();
-  await expect.element(screen.getByText("Draft · checks passing")).toBeVisible();
+  await expect.element(screen.getByText("Ready to merge")).toBeVisible();
   await expect.element(screen.getByText("Needs review · checks passing")).toBeVisible();
   // Sentence-case headings, and the branch without any worktree path.
   await expect.element(screen.getByText("Pull requests", { exact: true })).toBeVisible();
