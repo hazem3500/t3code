@@ -4250,7 +4250,9 @@ export default function ChatView(props: ChatViewProps) {
                   onOpenOrigin={openOriginStable}
                   rightPanelOpen={inlineRightPanelOwnsTitleBar}
                   // A pop-out is pinned to its thread, so its project is a label there.
-                  {...(poppedOut ? {} : { onNewThreadInProject: handleNewThreadInActiveProjectStable })}
+                  {...(poppedOut
+                    ? {}
+                    : { onNewThreadInProject: handleNewThreadInActiveProjectStable })}
                   {...(activeDraftLogicalProjectKey
                     ? { onOpenProjectSettings: handleOpenDraftProjectSettingsStable }
                     : {})}
