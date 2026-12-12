@@ -131,11 +131,9 @@ describe("migrateZemConfig to v5 Infra & bots", () => {
   it("puts infra and bot projects there and keeps Personal apps in Personal", () => {
     const spaces = migrateZemConfig(saved, 4).spaces;
     const spaceOf = (title: string, workspaceRoot = `/Users/hazem/personal/${title}`) =>
-      zemProjectSpace(
-        { environmentId: "e", id: title, title, workspaceRoot },
-        spaces,
-        { projectSpaces: {} },
-      );
+      zemProjectSpace({ environmentId: "e", id: title, title, workspaceRoot }, spaces, {
+        projectSpaces: {},
+      });
     for (const infra of ["oz-home", "OZ-BOX Home", "kody", "n8n", "openmausbot", "dokploy-apps"]) {
       expect(spaceOf(infra)).toBe("infra");
     }
