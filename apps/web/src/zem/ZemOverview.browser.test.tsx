@@ -1,7 +1,7 @@
 import "~/index.css";
 
 import { expect, it, vi } from "vite-plus/test";
-import { page } from "vite-plus/test/browser";
+import { cdp, page } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
 import type { RelatedPullRequest } from "./overview";
@@ -53,32 +53,71 @@ function demo(overrides: Partial<ZemOverviewModel> = {}): ZemOverviewModel {
   };
 }
 
-async function shoot(theme: "light" | "dark", width: number, name: string, model = demo()) {
+const singleRepo: RelatedPullRequest[] = [
+  { review: "approved", watched: true, title: "Invoices: CSV export endpoint" },
+  { review: "review-required", watched: true, title: "Invoices: escape commas in names" },
+  { state: "merged", review: "approved", title: "Invoices: export button" },
+  { state: "merged", review: "approved", title: "Invoices: column picker" },
+].map((over, index): RelatedPullRequest => ({
+  id: `acme/web#${500 + index}`,
+  number: 500 + index,
+  repository: "acme/web",
+  title: over.title,
+  state: over.state === "merged" ? "merged" : "open",
+  isDraft: false,
+  checks: "passing",
+  review: over.review === "approved" ? "approved" : "review-required",
+  mergeability: "mergeable",
+  updatedAt: `2026-01-${String(20 - index).padStart(2, "0")}T00:00:00Z`,
+  watched: over.watched === true,
+}));
+
+type Screen = Awaited<ReturnType<typeof render>>;
+
+/** Shots run with touch emulated so the 44px finger rows show; height "auto" fits the content. */
+async function shoot(
+  theme: "light" | "dark",
+  width: number,
+  name: string,
+  model = demo(),
+  act: (screen: Screen) => Promise<void> = async (screen) => {
+    await expect.element(screen.getByText(/Show all 40/)).toBeVisible();
+  },
+  height: number | "auto" = 720,
+) {
   document.documentElement.classList.toggle("dark", theme === "dark");
   const container = document.createElement("div");
   container.className = "bg-background text-foreground";
   container.style.width = `${width}px`;
-  container.style.height = "720px";
+  container.style.height = height === "auto" ? "auto" : `${height}px`;
   await using screen = await render(<ZemOverviewView {...model} />, { container });
-  await expect.element(screen.getByText(/Show all 40/)).toBeVisible();
+  await act(screen);
   await page.screenshot({
     path: `__screenshots__/overview-${name}-${theme}.png`,
     element: container,
   });
 }
 
-it("leads with one status and folds 40 PRs to three rows", async () => {
+const touch = (enabled: boolean) =>
+  cdp().send("Emulation.setTouchEmulationEnabled", { enabled, maxTouchPoints: 1 });
+
+it("names the PR that needs him and keeps every count from one source", async () => {
   const onOpenPullRequest = vi.fn();
   await using screen = await render(<ZemOverviewView {...demo({ onOpenPullRequest })} />);
-  await expect.element(screen.getByText("Watching", { exact: true })).toBeVisible();
-  await expect.element(screen.getByText(/Watching 3 open PRs/)).toBeVisible();
+  await expect.element(screen.getByText("Needs you", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText("CI failing on web #400")).toBeVisible();
   await expect.element(screen.getByText("40 PRs · 4 open · 33 merged · 3 closed")).toBeVisible();
+  expect(document.body.textContent).not.toContain("Watching 3");
   expect(document.body.textContent).not.toContain("Nothing waiting on you");
   expect(document.body.textContent).not.toContain("No Board card");
   expect(
     document.querySelectorAll("[data-zem=overview] section:nth-of-type(2) button").length,
   ).toBe(4);
-  await expect.element(screen.getByText("CI failing")).toBeVisible();
+  await expect.element(screen.getByText("CI failing", { exact: true })).toBeVisible();
+  await expect.element(screen.getByRole("img", { name: "CI passing" }).first()).toBeVisible();
+  // The shared "Invoices:" lead is stripped so the unique part shows.
+  await expect.element(screen.getByText(/Step 1 of the CSV export/)).toBeVisible();
+  expect(document.body.textContent).not.toContain("Invoices: step");
   expect(document.body.textContent).not.toContain("mergeable");
   await screen.getByText(/Show all 40/).click();
   await expect.element(screen.getByText("Merged 33")).toBeVisible();
@@ -88,6 +127,15 @@ it("leads with one status and folds 40 PRs to three rows", async () => {
     .first()
     .click();
   expect(onOpenPullRequest).toHaveBeenCalled();
+});
+
+it("says how many of the open PRs it watches when nothing needs him", async () => {
+  await using screen = await render(<ZemOverviewView {...demo({ pullRequests: singleRepo })} />);
+  await expect.element(screen.getByText("Watching", { exact: true })).toBeVisible();
+  await expect.element(screen.getByText(/Watching 2 open PRs/)).toBeVisible();
+  await expect.element(screen.getByText("ready to merge")).toBeVisible();
+  // One repo: rows carry only the number.
+  await expect.element(screen.getByText("#500")).toBeVisible();
 });
 
 it("puts a decision in the header and shows Board cards only when the thread has one", async () => {
@@ -108,10 +156,92 @@ it("puts a decision in the header and shows Board cards only when the thread has
   expect(onOpenUrl).toHaveBeenCalledWith("https://board.example.test/?card=c-182");
 });
 
-it("renders light and dark demo screenshots, desktop panel and phone", async () => {
+it("gives every row a 44px target on touch", async () => {
+  await touch(true);
+  await using _touch = { [Symbol.asyncDispose]: () => touch(false) };
+  expect(window.matchMedia("(pointer: coarse)").matches).toBe(true);
+  await using screen = await render(<ZemOverviewView {...demo()} />);
+  await expect.element(screen.getByText(/Show all 40/)).toBeVisible();
+  const heights = [
+    screen.getByRole("button", { name: /web #400/ }),
+    screen.getByRole("button", { name: /Show all 40/ }),
+    screen.getByRole("button", { name: /2 workers/ }),
+  ].map((locator) => locator.element().getBoundingClientRect().height);
+  for (const height of heights) expect(height).toBeGreaterThanOrEqual(44);
+});
+
+it("renders light and dark demo screenshots, desktop panel and phone states", async () => {
+  await touch(true);
+  await using _touch = { [Symbol.asyncDispose]: () => touch(false) };
+  const decision = demo({
+    status: "approval",
+    decisions: [
+      { id: "r1", kind: "approval", text: "Run pnpm db:migrate on staging" },
+      { id: "r2", kind: "question", text: "Should archived invoices export too?" },
+    ],
+  });
+  const board = demo({
+    cards: [
+      { url: "https://board.example.test/?card=c-182", card: "c-182", kind: "card" },
+      { url: "https://board.example.test/?card=c-190", card: "c-190", kind: "mention" },
+      { url: "https://board.example.test/?card=c-204", card: "c-204", kind: "mention" },
+    ],
+  });
+  const idle = demo({
+    status: "ready",
+    pullRequests: [],
+    workers: [],
+    branch: null,
+    worktreePath: null,
+    changes: { files: 0, additions: 0, deletions: 0 },
+    latest: { role: "assistant", text: "Done. The export handles quotes and commas now." },
+  });
+  const single = demo({ pullRequests: singleRepo });
   for (const theme of ["light", "dark"] as const) {
     await shoot(theme, 380, "panel");
     await shoot(theme, 390, "phone");
+    await shoot(
+      theme,
+      390,
+      "show-all",
+      demo(),
+      async (screen) => {
+        await screen.getByText(/Show all 40/).click();
+        await screen.getByText("Closed 3").click();
+        await expect.element(screen.getByText("Show less")).toBeVisible();
+      },
+      "auto",
+    );
+    await shoot(theme, 390, "workers", demo(), async (screen) => {
+      await screen.getByText(/2 workers/).click();
+      await expect.element(screen.getByText("Review CSV escaping")).toBeVisible();
+    });
+    await shoot(theme, 390, "decision", decision, async (screen) => {
+      await expect.element(screen.getByText(/Approve in chat/)).toBeVisible();
+    });
+    await shoot(theme, 390, "board", board, async (screen) => {
+      await expect.element(screen.getByText("Board card c-182")).toBeVisible();
+    });
+    await shoot(
+      theme,
+      390,
+      "idle",
+      idle,
+      async (screen) => {
+        await expect.element(screen.getByText("Idle")).toBeVisible();
+      },
+      "auto",
+    );
+    await shoot(
+      theme,
+      390,
+      "single-repo",
+      single,
+      async (screen) => {
+        await expect.element(screen.getByText("#500")).toBeVisible();
+      },
+      "auto",
+    );
   }
   document.documentElement.classList.remove("dark");
 });
