@@ -14,9 +14,12 @@ if (!board) {
 const here = new URL(".", import.meta.url).pathname;
 const icons = NodePath.join(board, "apps/web/ui/project-icons");
 const index = JSON.parse(await NodeFSP.readFile(NodePath.join(icons, "index.json"), "utf8"));
-const now = JSON.parse(await NodeFSP.readFile(NodePath.join(board, "apps/web/now-projects.json"), "utf8"));
+const now = JSON.parse(
+  await NodeFSP.readFile(NodePath.join(board, "apps/web/now-projects.json"), "utf8"),
+);
 
-for (const file of await NodeFSP.readdir(here)) if (file.endsWith(".png")) await NodeFSP.rm(NodePath.join(here, file));
+for (const file of await NodeFSP.readdir(here))
+  if (file.endsWith(".png")) await NodeFSP.rm(NodePath.join(here, file));
 const slugs = [];
 for (const [slug, icon] of Object.entries(index.icons)) {
   if (icon.source === "monogram") continue;
@@ -28,7 +31,15 @@ const names = Object.fromEntries(
     .filter(([slug]) => slugs.includes(slug))
     .map(([slug, p]) => [slug, p.name]),
 );
-const repos = Object.fromEntries(Object.entries(now.repos ?? {}).filter(([, slug]) => slugs.includes(slug)));
-const out = { source: "hazem3500/oz-board apps/web/ui/project-icons", generated: index.generated, slugs: slugs.sort(), names, repos };
+const repos = Object.fromEntries(
+  Object.entries(now.repos ?? {}).filter(([, slug]) => slugs.includes(slug)),
+);
+const out = {
+  source: "hazem3500/oz-board apps/web/ui/project-icons",
+  generated: index.generated,
+  slugs: slugs.sort(),
+  names,
+  repos,
+};
 await NodeFSP.writeFile(NodePath.join(here, "logos.json"), `${JSON.stringify(out, null, 2)}\n`);
 console.log(`${slugs.length} logos`);
