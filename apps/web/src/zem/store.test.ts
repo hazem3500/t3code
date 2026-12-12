@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { zemProjectSpace } from "./spaces";
-import { ZEM_DEFAULTS, migrateZemConfig, zemProjectGroup, type ZemProjectLike } from "./store";
+import {
+  ZEM_DEFAULTS,
+  migrateZemConfig,
+  resolveZemFlags,
+  zemProjectGroup,
+  type ZemProjectLike,
+} from "./store";
 
 function project(workspaceRoot: string, title = "app"): ZemProjectLike {
   return { id: "p1", environmentId: "e1", title, workspaceRoot };
@@ -144,4 +150,11 @@ describe("migrateZemConfig to v5 Infra & bots", () => {
     expect(spaceOf("Fleet learning", "/home/hazem/work/fleet-learning-20261107")).toBe("infra");
     expect(spaceOf("toki", "/Users/hazem/toggl/toki")).toBe("work");
   });
+});
+
+it("defaults only project logos on and preserves a saved opt-out", () => {
+  const enabled = Object.entries(resolveZemFlags()).filter(([, value]) => value);
+  expect(enabled).toEqual([["projectLogos", true]]);
+  expect(resolveZemFlags({ spaces: true }).projectLogos).toBe(true);
+  expect(resolveZemFlags({ projectLogos: false }).projectLogos).toBe(false);
 });
