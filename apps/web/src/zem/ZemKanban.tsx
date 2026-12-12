@@ -170,6 +170,14 @@ export function ZemKanban() {
 
 function ZemKanbanPortal() {
   const host = useInsetHost();
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- flags <html> so CSS hides the thread's fixed panel toggles, which would paint over the Kanban header
+  useEffect(() => {
+    const root = document.documentElement;
+    root.dataset.zemKanbanOpen = "";
+    return () => {
+      delete root.dataset.zemKanbanOpen;
+    };
+  }, []);
   const view = <ZemKanbanView floating={host === null} />;
   return host ? createPortal(view, host) : view;
 }
