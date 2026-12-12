@@ -52,7 +52,15 @@ function demo(overrides: Partial<ZemOverviewModel> = {}): ZemOverviewModel {
   };
 }
 
-const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
+const EPOCH = Date.parse("2026-12-12T04:00:00.000Z");
+/** "for 12m" is measured from this pinned clock, never the runner's. */
+const pinClock = (): Disposable => {
+  // oxlint-disable-next-line t3code/no-frame-waits-in-browser-tests -- only Date is faked; renders still run on real timers
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(EPOCH);
+  return { [Symbol.dispose]: () => vi.useRealTimers() };
+};
+const minutesAgo = (minutes: number) => new Date(EPOCH - minutes * 60_000).toISOString();
 
 const demoWorking = () =>
   demo({
@@ -182,6 +190,7 @@ it("puts a decision in the header and shows Board cards only when the thread has
 });
 
 it("says what a working thread is doing and for how long, and hides empty sections", async () => {
+  using _clock = pinClock();
   await using screen = await render(<ZemOverviewView {...demoWorking()} pullRequests={[]} />);
   await expect.element(screen.getByText("Working", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("for 12m")).toBeVisible();
@@ -210,6 +219,7 @@ it("gives every row a 44px target on touch", async () => {
 });
 
 it("renders light and dark demo screenshots, desktop panel and phone states", async () => {
+  using _clock = pinClock();
   await touch(true);
   await using _touch = { [Symbol.asyncDispose]: () => touch(false) };
   const decision = demo({
