@@ -183,7 +183,9 @@ it("says what a working thread is doing and for how long, and hides empty sectio
   await using screen = await render(<ZemOverviewView {...demoWorking()} pullRequests={[]} />);
   await expect.element(screen.getByText("Working", { exact: true })).toBeVisible();
   await expect.element(screen.getByText("for 12m")).toBeVisible();
-  await expect.element(screen.getByText("Escape commas and quotes in customer names")).toBeVisible();
+  await expect
+    .element(screen.getByText("Escape commas and quotes in customer names"))
+    .toBeVisible();
   await expect.element(screen.getByText("3 of 5 steps")).toBeVisible();
   await expect.element(screen.getByText("Show all 4")).toBeVisible();
   expect(document.body.textContent).not.toContain("Pull requests");
