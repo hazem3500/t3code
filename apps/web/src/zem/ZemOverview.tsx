@@ -362,11 +362,9 @@ function StatusLine(props: { readonly head: StatusHeadline; readonly since: stri
   const time = useRelativeTimeState(props.since);
   const lasting = time.status === "relative" && time.suffix !== null ? time.value : null;
   return (
-    <p
-      className={cn("flex items-center gap-1.5 text-xs font-medium", TONE_TEXT[props.head.tone])}
-    >
+    <p className={cn("flex items-center gap-1.5 text-xs font-medium", TONE_TEXT[props.head.tone])}>
       <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", DOT[props.head.tone])} />
-      {props.head.chip}
+      <span>{props.head.chip}</span>
       {lasting ? (
         <span className="font-normal text-muted-foreground tabular-nums">for {lasting}</span>
       ) : null}
