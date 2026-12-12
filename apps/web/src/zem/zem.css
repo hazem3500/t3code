@@ -193,3 +193,11 @@ html[data-zem-space-color]
   background: color-mix(in oklab, var(--zem-space-accent, currentColor) 35%, transparent);
   opacity: 0.8;
 }
+
+/* Project logos: upstream greys out a row's project icon until hover. A real logo keeps its colour,
+   just softened, so a project still reads at a glance. */
+[data-sidebar="sidebar"] .grayscale:has(> [data-zem="project-logo"]),
+[data-sidebar="sidebar"] .grayscale:has([data-zem="project-logo"]) {
+  filter: none;
+  opacity: 0.85;
+}
