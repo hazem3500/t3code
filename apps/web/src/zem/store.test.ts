@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 
+import { zemProjectSpace } from "./spaces";
 import { ZEM_DEFAULTS, migrateZemConfig, zemProjectGroup, type ZemProjectLike } from "./store";
 
 function project(workspaceRoot: string, title = "app"): ZemProjectLike {
@@ -74,7 +75,8 @@ describe("migrateZemConfig to v3 spaces", () => {
       },
       2,
     );
-    expect(migrated.spaces.map((space) => space.match)).toEqual(["", "synth"]);
+    expect(migrated.spaces.map((space) => space.id)).toEqual(["infra", "home", "lab"]);
+    expect(migrated.spaces.slice(1).map((space) => space.match)).toEqual(["", "synth"]);
   });
 });
 
@@ -89,7 +91,7 @@ describe("migrateZemConfig to v4 colours", () => {
       },
       3,
     );
-    expect(migrated.spaces.map((space) => space.color)).toEqual(["blue", "green"]);
+    expect(migrated.spaces.map((space) => space.color)).toEqual(["blue", "teal", "green"]);
   });
 
   it("keeps colours picked by hand and custom spaces", () => {
@@ -102,6 +104,46 @@ describe("migrateZemConfig to v4 colours", () => {
       },
       3,
     );
-    expect(migrated.spaces.map((space) => space.color)).toEqual(["rose", "purple"]);
+    expect(migrated.spaces.map((space) => space.color)).toEqual(["rose", "purple", "teal"]);
+  });
+});
+
+describe("migrateZemConfig to v5 Infra & bots", () => {
+  const saved = {
+    spaces: [
+      { id: "work", name: "Work", icon: "briefcase", color: "blue", match: "toggl" },
+      { id: "personal", name: "Personal", icon: "leaf", color: "green", match: "" },
+    ],
+  } as const;
+
+  it("adds the space before the catch-all so its rules win", () => {
+    const migrated = migrateZemConfig(saved, 4);
+    expect(migrated.spaces.map((space) => space.id)).toEqual(["work", "infra", "personal"]);
+    expect(migrated.spaces[1]).toMatchObject({ name: "Infra & bots", icon: "server" });
+  });
+
+  it("leaves an existing infra space alone", () => {
+    const own = { id: "infra", name: "Ops", icon: "code", color: "rose", match: "ops" } as const;
+    const migrated = migrateZemConfig({ spaces: [own, saved.spaces[1]] }, 4);
+    expect(migrated.spaces).toEqual([own, saved.spaces[1]]);
+  });
+
+  it("puts infra and bot projects there and keeps Personal apps in Personal", () => {
+    const spaces = migrateZemConfig(saved, 4).spaces;
+    const spaceOf = (title: string, workspaceRoot = `/Users/hazem/personal/${title}`) =>
+      zemProjectSpace(
+        { environmentId: "e", id: title, title, workspaceRoot },
+        spaces,
+        { projectSpaces: {} },
+      );
+    for (const infra of ["oz-home", "OZ-BOX Home", "kody", "n8n", "openmausbot", "dokploy-apps"]) {
+      expect(spaceOf(infra)).toBe("infra");
+    }
+    for (const personal of ["oz-board", "studio", "halaqat", "hifz", "oz-cal"]) {
+      expect(spaceOf(personal)).toBe("personal");
+    }
+    expect(spaceOf("version", "/home/hazem/OpenBot/Agents/agent-1/version")).toBe("infra");
+    expect(spaceOf("Fleet learning", "/home/hazem/work/fleet-learning-20261107")).toBe("infra");
+    expect(spaceOf("toki", "/Users/hazem/toggl/toki")).toBe("work");
   });
 });

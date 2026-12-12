@@ -17,6 +17,7 @@ import {
   PlaneIcon,
   PlusIcon,
   RocketIcon,
+  ServerCogIcon,
   SmilePlusIcon,
   StarIcon,
   type LucideIcon,
@@ -43,6 +44,7 @@ const ICONS: Record<string, LucideIcon> = {
   palette: PaletteIcon,
   plane: PlaneIcon,
   music: MusicIcon,
+  server: ServerCogIcon,
 };
 export const ZEM_ICON_NAMES = Object.keys(ICONS);
 
