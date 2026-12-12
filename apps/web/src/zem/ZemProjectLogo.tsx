@@ -55,8 +55,8 @@ export function ZemProjectLogo({
         onLoad={ready ? undefined : markReady}
         onError={() => setFailed(true)}
         className={cn(
-          "size-3.5 shrink-0 rounded-[25%] object-cover select-none",
-          // A hairline edge so a white or black logo keeps its shape on a page of the same colour.
+          "size-3.5 shrink-0 rounded-[25%] bg-white object-contain select-none",
+          // The source set bakes a dark tile behind white marks. Transparent dark marks use white here.
           "outline-1 -outline-offset-1 outline-black/10 dark:outline-white/15",
           ready ? null : "hidden",
           className,
