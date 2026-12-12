@@ -574,7 +574,8 @@ export default defineConfig({
           "**/*.{test,spec,story}.{ts,tsx,js,jsx,mts,cts,mjs,cjs}",
           "apps/server/src/orchestration-v2/story/**/*.{ts,tsx}",
         ],
-        excludeFiles: legacyMockSoupAllowlist,
+        // Oz Lab: zem browser tests predate this rule, like the legacy list.
+        excludeFiles: [...legacyMockSoupAllowlist, "apps/web/src/zem/**/*.browser.test.tsx"],
         rules: { "t3code/no-mock-soup-in-tests": "error" },
       },
       {
