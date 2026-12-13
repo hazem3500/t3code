@@ -20,7 +20,7 @@ export function ThreadPulseGlyph({ status }: { status: ThreadPulseStatus }) {
       ) : status === "running" ? (
         <span
           ref={observeVisibleAnimation}
-          className="size-3 visible-animate-spin rounded-full border-2 border-info/30 border-t-info motion-reduce:animate-none"
+          className="size-3 visible-animate-spin rounded-full border-2 border-info/40 border-t-info-foreground motion-reduce:animate-none"
         />
       ) : status === "pr-waiting" ? (
         <PullRequestGlyph.pullRequest

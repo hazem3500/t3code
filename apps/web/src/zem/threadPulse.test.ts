@@ -161,22 +161,31 @@ describe("status sidebar", () => {
 
   it("uses available assistant text without inventing an empty subtitle", () => {
     const settled = { ...thread(), source: { latestVisibleMessage: null } };
-    expect(pulseSubtitle(settled, [], null, "\nFinished the sidebar.\nMore detail.")).toBe(
-      "Finished the sidebar.",
+    const text = (value: string, failing = false) => ({ kind: "text", text: value, failing });
+    expect(pulseSubtitle(settled, [], null, "\nFinished the sidebar.\nMore detail.")).toEqual(
+      text("Finished the sidebar."),
     );
     expect(pulseSubtitle(settled, [], null, "## Done\nMore detail.")).toBeNull();
     expect(pulseSubtitle(settled, [], null, "Done.")).toBeNull();
     expect(
       pulseSubtitle(settled, [{ number: 342, repository: "owner/repo", state: "merged" }]),
-    ).toBe("#342 merged");
+    ).toEqual(text("#342 merged"));
     expect(pulseSubtitle(settled, [], null, "  \n ")).toBeNull();
     expect(pulseSubtitle(settled, [])).toBeNull();
     const pr = { number: 12, repository: "owner/repo", state: "open" as const };
-    expect(pulseSubtitle(settled, [pr], null, "Finished.")).toBe("#12 open");
+    expect(pulseSubtitle(settled, [pr], null, "Finished.")).toEqual(text("#12 open"));
     const old = { ...pr, state: "merged" as const, linkedAt: "2026-12-11T10:00:00Z" };
     const newest = { ...old, number: 416, linkedAt: "2026-12-13T10:00:00Z" };
-    expect(pulseSubtitle(settled, [old, newest])).toBe("#416 merged");
-    expect(pulseSubtitle(settled, [old, newest, { ...pr, checksState: "passing" }])).toBe("#12 ✓");
+    expect(pulseSubtitle(settled, [old, newest])).toEqual(text("#416 merged"));
+    expect(pulseSubtitle(settled, [old, newest, { ...pr, checksState: "passing" }])).toEqual(
+      text("#12 checks passing"),
+    );
+    expect(pulseSubtitle(settled, [{ ...pr, checksState: "failing" }])).toEqual(
+      text("#12 checks failing", true),
+    );
+    expect(
+      pulseSubtitle({ ...settled, remoteWorking: true }, [pr], null, "Half a sentence"),
+    ).toEqual({ kind: "running" });
     expect(
       pulseSubtitle(
         { ...settled, hasPendingUserInput: true },
@@ -184,7 +193,7 @@ describe("status sidebar", () => {
         "Which approach should I use?\nMore detail.",
         "Finished.",
       ),
-    ).toBe("Which approach should I use?");
+    ).toEqual(text("Which approach should I use?"));
   });
 
   it("shortens only clear short prefixes and preserves the original input", () => {
