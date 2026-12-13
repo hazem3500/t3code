@@ -15,8 +15,8 @@ export function period(days: number, now = new Date()): UsagePeriod {
   const day = (date: Date) =>
     UsageDay.make(
       [
-      date.getFullYear(),
-      String(date.getMonth() + 1).padStart(2, "0"),
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
         String(date.getDate()).padStart(2, "0"),
       ].join("-"),
     );
@@ -40,27 +40,41 @@ export interface LimitWindow {
   readonly resetsAt?: string | undefined;
 }
 export interface LimitConfig {
-  readonly providers?: readonly {
-    readonly driver: string;
-    readonly displayName?: string | undefined;
-    readonly instanceId?: string | undefined;
-    readonly enabled?: boolean | undefined;
-    readonly installed?: boolean | undefined;
-    readonly usageLimits?: { readonly windows?: readonly LimitWindow[] | undefined } | null | undefined;
-  }[] | undefined;
-  readonly usageLimitSources?: readonly {
-    readonly label: string;
-    readonly error?: unknown | undefined;
-    readonly accounts?: readonly {
-      readonly driver: string;
-      readonly plan?: string | undefined;
-      readonly usageLimits?: { readonly windows?: readonly LimitWindow[] | undefined } | null | undefined;
-    }[] | undefined;
-    readonly quotaAccounts?: readonly {
-      readonly label: string;
-      readonly windows?: readonly LimitWindow[] | undefined;
-    }[] | undefined;
-  }[] | undefined;
+  readonly providers?:
+    | readonly {
+        readonly driver: string;
+        readonly displayName?: string | undefined;
+        readonly instanceId?: string | undefined;
+        readonly enabled?: boolean | undefined;
+        readonly installed?: boolean | undefined;
+        readonly usageLimits?:
+          | { readonly windows?: readonly LimitWindow[] | undefined }
+          | null
+          | undefined;
+      }[]
+    | undefined;
+  readonly usageLimitSources?:
+    | readonly {
+        readonly label: string;
+        readonly error?: unknown | undefined;
+        readonly accounts?:
+          | readonly {
+              readonly driver: string;
+              readonly plan?: string | undefined;
+              readonly usageLimits?:
+                | { readonly windows?: readonly LimitWindow[] | undefined }
+                | null
+                | undefined;
+            }[]
+          | undefined;
+        readonly quotaAccounts?:
+          | readonly {
+              readonly label: string;
+              readonly windows?: readonly LimitWindow[] | undefined;
+            }[]
+          | undefined;
+      }[]
+    | undefined;
 }
 
 export interface WeeklyRow {
