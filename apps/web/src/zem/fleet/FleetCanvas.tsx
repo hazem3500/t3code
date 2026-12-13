@@ -492,6 +492,7 @@ function FleetCanvasView() {
         <Button
           size="icon-sm"
           variant="outline"
+          className="max-sm:hidden"
           aria-label="Zoom out"
           onClick={() => zoomCenter(0.8)}
         >
@@ -500,6 +501,7 @@ function FleetCanvasView() {
         <Button
           size="icon-sm"
           variant="outline"
+          className="max-sm:hidden"
           aria-label="Zoom in"
           onClick={() => zoomCenter(1.25)}
         >
