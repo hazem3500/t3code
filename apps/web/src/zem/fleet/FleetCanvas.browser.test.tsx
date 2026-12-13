@@ -37,6 +37,8 @@ it.each([
   document.head.append(style);
   stack.defer(() => style.remove());
   stack.defer(() => setFleetCanvasOpen(false));
+  localStorage.clear();
+  stack.defer(() => localStorage.clear());
   document.body.className = "bg-background text-foreground";
   await page.viewport(width, height);
   vi.mocked(useProjects).mockReturnValue([]);
