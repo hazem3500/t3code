@@ -57,6 +57,42 @@ describe("status sidebar", () => {
     expect(threadPulseStatus(thread())).toBe("done");
   });
 
+  it("does not mistake idle or stale waiting state for an active turn", () => {
+    const runtime = {
+      status: "idle" as const,
+      activeRunId: null,
+      providerInstanceId: "claudeAgent",
+      providerName: null,
+      lastError: null,
+      updatedAt: "2026-12-13T10:00:00Z",
+    } as NonNullable<PulseThread["runtime"]>;
+    const pr = { number: 12, repository: "owner/repo", state: "open" as const };
+    expect(threadPulseStatus(thread({ runtime }))).toBe("done");
+    expect(threadPulseStatus(thread({ runtime }), [pr])).toBe("pr-waiting");
+    expect(threadPulseStatus(thread({ runtime: { ...runtime, status: "waiting" } }))).toBe("done");
+    expect(threadPulseStatus(thread({ blockedOnThreadWait: true }))).toBe("done");
+    const watch = {
+      taskId: "pull-request-watch:github.com/owner/repo#12",
+      description: "Watching pull request #12",
+      awaited: true,
+      kind: "monitor",
+    } as NonNullable<PulseThread["pendingBackgroundTasks"]>[number];
+    expect(threadPulseStatus(thread({ runtime, pendingBackgroundTasks: [watch] }), [pr])).toBe(
+      "pr-waiting",
+    );
+    expect(
+      threadPulseStatus(
+        thread({
+          runtime: {
+            ...runtime,
+            status: "running",
+            activeRunId: "run:active" as NonNullable<typeof runtime.activeRunId>,
+          },
+        }),
+      ),
+    ).toBe("running");
+  });
+
   it("tidies only observed completion transitions and respects Undo", () => {
     expect(shouldTidyPulsePin({ status: "done", knownOpen: false }, "done", false)).toBe(false);
     expect(shouldTidyPulsePin({ status: "running", knownOpen: false }, "done", false)).toBe(true);
@@ -137,6 +173,10 @@ describe("status sidebar", () => {
     expect(pulseSubtitle(settled, [])).toBeNull();
     const pr = { number: 12, repository: "owner/repo", state: "open" as const };
     expect(pulseSubtitle(settled, [pr], null, "Finished.")).toBe("#12 open");
+    const old = { ...pr, state: "merged" as const, linkedAt: "2026-12-11T10:00:00Z" };
+    const newest = { ...old, number: 416, linkedAt: "2026-12-13T10:00:00Z" };
+    expect(pulseSubtitle(settled, [old, newest])).toBe("#416 merged");
+    expect(pulseSubtitle(settled, [old, newest, { ...pr, checksState: "passing" }])).toBe("#12 ✓");
     expect(
       pulseSubtitle(
         { ...settled, hasPendingUserInput: true },
@@ -150,6 +190,10 @@ describe("status sidebar", () => {
   it("shortens only clear short prefixes and preserves the original input", () => {
     expect(pulseTitle("repo: fix the sidebar")).toEqual({ title: "Fix the sidebar", tag: "repo" });
     expect(pulseTitle("Work | review changes")).toEqual({ title: "Review changes", tag: "Work" });
+    expect(pulseTitle("#Oz Lab | review changes")).toEqual({
+      title: "Review changes",
+      tag: "Oz Lab",
+    });
     expect(pulseTitle("Keep the whole title", "owner/repo")).toEqual({
       title: "Keep the whole title",
       tag: "repo",

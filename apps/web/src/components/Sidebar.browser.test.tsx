@@ -362,6 +362,10 @@ describe("status sidebar", () => {
     const pin = button.element();
     expect(getComputedStyle(pin).opacity).toBe(enabled ? "0" : "1");
     await userEvent.hover(title);
+    if (enabled) {
+      await expect.element(screen.getByText(thread.title, { exact: true })).toBeVisible();
+      expect(title.element().getAttribute("title")).toBeNull();
+    }
     await vi.waitFor(() => expect(getComputedStyle(pin).opacity).toBe("1"));
     await userEvent.unhover(title);
     await act(() => pin.focus());

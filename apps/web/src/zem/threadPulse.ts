@@ -7,7 +7,6 @@ import {
   activeOrderKeyAt,
   resolveThreadActivityTimestamp,
 } from "@t3tools/client-runtime/state/thread-sort";
-import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import type { PullRequestSummary, ThreadPullRequestLink } from "@t3tools/contracts";
 import { markdownPlainText } from "../components/chat/timelineMinimapItems";
 
@@ -23,6 +22,7 @@ export type PulsePullRequest = Pick<ThreadPullRequestLink, "number" | "repositor
   readonly state: "open" | "closed" | "merged";
   readonly checksState?: PullRequestSummary["checksState"];
   readonly stateKnown?: boolean;
+  readonly linkedAt?: string;
 };
 
 function pulsePullRequests(
@@ -71,10 +71,10 @@ export function threadPulseStatus(
   if (["approval", "input", "request", "failed", "limited", "offline"].includes(status))
     return "needs-you";
   if (
-    ["working", "waiting", "preparing", "connecting", "reconnecting"].includes(status) ||
-    thread.runtime?.status === "waiting" ||
-    thread.blockedOnThreadWait ||
-    backgroundWorkHoldsCompletion(thread.pendingBackgroundTasks ?? []) ||
+    (thread.runtime !== null &&
+      ["preparing", "queued", "starting", "running", "waiting"].includes(thread.runtime.status) &&
+      thread.runtime.activeRunId !== null) ||
+    thread.remoteWorking ||
     (thread.runningSubagentCount ?? 0) > 0
   )
     return "running";
@@ -104,9 +104,10 @@ export function pulseTitle(
   repository?: string,
 ): { title: string; tag: string | null } {
   const match = /^([^:\n|]{1,28})(?::\s+| \| )(.+)$/s.exec(full.trim());
-  if (!match) return { title: full, tag: repository?.split("/").at(-1) ?? null };
+  const tag = (match?.[1] ?? repository?.split("/").at(-1))?.replace(/^#\s*/, "").trim();
+  if (!match) return { title: full, tag: tag || null };
   const rest = match[2]!.trim();
-  return { title: rest.charAt(0).toUpperCase() + rest.slice(1), tag: match[1]!.trim() };
+  return { title: rest.charAt(0).toUpperCase() + rest.slice(1), tag: tag || null };
 }
 
 export function pulseSubtitle(
@@ -124,7 +125,8 @@ export function pulseSubtitle(
       .find((part) => part.trim())
       ?.trim() ?? null;
   if (threadPulseStatus(thread, prs) === "needs-you" && requestText) return line(requestText);
-  const pr = prs.find((item) => item.state === "open") ?? prs[0];
+  const newest = prs.toSorted((a, b) => (b.linkedAt ?? "").localeCompare(a.linkedAt ?? ""));
+  const pr = newest.find((item) => item.state === "open") ?? newest[0];
   if (pr) {
     const check =
       pr.state !== "open"
@@ -136,7 +138,7 @@ export function pulseSubtitle(
             : pr.checksState === "pending"
               ? "running"
               : "open";
-    return `#${pr.number} ${check}${prs.length > 1 ? ` · ${prs.length - 1} more PRs` : ""}`;
+    return `#${pr.number} ${check}`;
   }
   const latest = thread.source.latestVisibleMessage;
   const assistantLine = line(latest?.role === "assistant" ? latest.text : (assistantText ?? ""));

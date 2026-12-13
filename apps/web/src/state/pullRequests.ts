@@ -921,6 +921,7 @@ const threadPulsePullRequests = Atom.family((key: string) => {
           number: link.number,
           repository: link.repository,
           state: summary?.state ?? ("open" as const),
+          linkedAt: link.linkedAt,
           stateKnown: summary !== undefined && summary !== null,
           checksState: summary?.checksState,
         };
