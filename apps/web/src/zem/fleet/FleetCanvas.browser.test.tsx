@@ -46,10 +46,14 @@ it.each([
   await expect.element(screen.getByRole("dialog", { name: "Fleet canvas" })).toBeVisible();
   expect(document.documentElement.hasAttribute("data-zem-fleet-open")).toBe(true);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
-  expect(document.querySelector('[data-fleet="canvas"]')?.contains(document.activeElement)).toBe(true);
+  expect(document.querySelector('[data-fleet="canvas"]')?.contains(document.activeElement)).toBe(
+    true,
+  );
 
   await userEvent.click(screen.getByRole("button", { name: "Group by project" }));
-  await expect.element(screen.getByRole("button", { name: "Group by project" })).toHaveAttribute("aria-pressed", "true");
+  await expect
+    .element(screen.getByRole("button", { name: "Group by project" }))
+    .toHaveAttribute("aria-pressed", "true");
 
   await userEvent.click(screen.getByRole("button", { name: "Close Fleet canvas" }));
   expect(document.querySelector('[data-fleet="canvas"]')).toBeNull();
