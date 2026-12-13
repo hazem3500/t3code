@@ -101,8 +101,8 @@ export interface FleetNode {
   project: string;
   projectKey: string;
   cwd?: string | null;
-  pr?: unknown;
-  provider?: string;
+  pr?: unknown | undefined;
+  provider?: string | undefined;
   model: string;
   branch?: string | null;
   state: FleetState;
@@ -111,20 +111,20 @@ export interface FleetNode {
   started: number;
   subCount: number;
   open: boolean;
-  run?: string;
+  run?: string | undefined;
   info: string;
-  native?: boolean;
-  ownerNodeId?: string;
+  native?: boolean | undefined;
+  ownerNodeId?: string | undefined;
   children: FleetNode[];
   context: boolean;
-  ancestor?: FleetNode;
+  ancestor?: FleetNode | undefined;
   x: number;
   y: number;
   w: number;
   h: number;
   color: number;
   frame?: string | null;
-  topPort?: boolean;
+  topPort?: boolean | undefined;
 }
 
 export interface FleetHost {

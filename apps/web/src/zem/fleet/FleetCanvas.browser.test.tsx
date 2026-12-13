@@ -24,11 +24,10 @@ const THREAD = makeThreadFixture({
   title: "Invoices: CSV export",
 });
 
-for (const [name, width, height] of [
+it.each([
   ["desktop", 1280, 800],
   ["390px phone", 390, 800],
-] as const) {
-  it(`opens and closes the Fleet canvas on ${name}`, async () => {
+] as const)("opens and closes the Fleet canvas on %s", async (_name, width, height) => {
     using stack = new DisposableStack();
     const style = document.createElement("style");
     style.textContent = appCss;
@@ -51,5 +50,4 @@ for (const [name, width, height] of [
     await userEvent.click(screen.getByRole("button", { name: "Close Fleet canvas" }));
     expect(document.querySelector('[data-fleet="canvas"]')).toBeNull();
     expect(document.documentElement.hasAttribute("data-zem-fleet-open")).toBe(false);
-  });
-}
+});
