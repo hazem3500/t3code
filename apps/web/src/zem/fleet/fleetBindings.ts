@@ -1,11 +1,9 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 // Binds the Fleet port of Lxvi101/t3-grid (MIT, Copyright (c) 2026 Levi B) to T3's typed state. See ./LICENSE.
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
-import { useMemo } from "react";
 
 import { useProjects, useThreadShells } from "../../state/entities";
 import { environmentThreadDetails } from "../../state/threads";
@@ -28,15 +26,13 @@ export function useFleetHosts(): {
   environmentIds: ReadonlyMap<string, EnvironmentId>;
 } {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
-  return useMemo(() => {
-    const environmentIds = new Map<string, EnvironmentId>();
-    const hosts: FleetHost[] = [];
-    for (const [id, p] of presentations) {
-      environmentIds.set(id, id);
-      hosts.push({ id, name: p.entry.target.label, online: p.connection.phase === "connected" });
-    }
-    return { hosts, environmentIds };
-  }, [presentations]);
+  const environmentIds = new Map<string, EnvironmentId>();
+  const hosts: FleetHost[] = [];
+  for (const [id, p] of presentations) {
+    environmentIds.set(id, id);
+    hosts.push({ id, name: p.entry.target.label, online: p.connection.phase === "connected" });
+  }
+  return { hosts, environmentIds };
 }
 
 export function useFleetLimitConfig(): (environmentId: string) => LimitConfig | undefined {
@@ -57,7 +53,7 @@ export function useFleetOs(): (environmentId: string) => string | undefined {
 }
 
 const projectionsAtom = Atom.family((signature: string) => {
-  const refs: { environmentId: EnvironmentId; threadId: string }[] = JSON.parse(signature);
+  const refs: { environmentId: EnvironmentId; threadId: ThreadId }[] = JSON.parse(signature);
   return Atom.make((get) => {
     const out = new Map<string, FleetProjection>();
     for (const ref of refs) {
@@ -71,7 +67,7 @@ const projectionsAtom = Atom.family((signature: string) => {
 });
 
 export function useFleetProjections(
-  refs: readonly { environmentId: EnvironmentId; threadId: string }[],
+  refs: readonly { environmentId: EnvironmentId; threadId: ThreadId }[],
 ): ReadonlyMap<string, FleetProjection> {
   return useAtomValue(projectionsAtom(JSON.stringify(refs)));
 }
@@ -82,25 +78,23 @@ export function useFleetGraph(
 ): FleetGraph {
   const threads = useThreadShells();
   const projects = useProjects();
-  return useMemo(() => {
-    const statuses = new Map(
-      threads.map((t) => [key(t.environmentId, t.id), resolveThreadListStatus(t)]),
-    );
-    return readGraph(
-      {
-        machines: hosts.map((h) => ({
-          environmentId: h.id,
-          environmentLabel: h.name,
-          connectionState: h.online ? "connected" : "offline",
-          isEnabled: true,
-        })),
-        projects,
-        threads,
-        status: (t) => statuses.get(key(t.environmentId, t.id)),
-      },
-      projections,
-    );
-  }, [hosts, projects, threads, projections]);
+  const statuses = new Map(
+    threads.map((t) => [key(t.environmentId, t.id), resolveThreadListStatus(t)]),
+  );
+  return readGraph(
+    {
+      machines: hosts.map((h) => ({
+        environmentId: h.id,
+        environmentLabel: h.name,
+        connectionState: h.online ? "connected" : "offline",
+        isEnabled: true,
+      })),
+      projects,
+      threads,
+      status: (t) => statuses.get(key(t.environmentId, t.id)),
+    },
+    projections,
+  );
 }
 
 export function useFleetGit(

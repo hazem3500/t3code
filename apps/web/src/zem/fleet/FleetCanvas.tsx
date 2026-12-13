@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -57,7 +56,7 @@ import {
   useFleetProjections,
 } from "./fleetBindings";
 import { filterGraph, key, live, type FleetNode, type FleetScope } from "./graph";
-import { setFleetCanvasOpen, useFleetCanvasOpen } from "./open";
+import { setFleetCanvasOpen, useFleetCanvasOpen, useNow } from "./open";
 
 const SCOPES: readonly { id: FleetScope; label: string }[] = [
   { id: "live", label: "Live" },
@@ -105,14 +104,6 @@ function saveBoard(board: FleetBoard) {
   }
 }
 
-function useNow(intervalMs: number) {
-  const subscribe = (onChange: () => void) => {
-    const timer = setInterval(onChange, intervalMs);
-    return () => clearInterval(timer);
-  };
-  return useSyncExternalStore(subscribe, () => Math.floor(Date.now() / intervalMs) * intervalMs);
-}
-
 export function FleetCanvas() {
   const open = useFleetCanvasOpen();
   const host = useSyncExternalStore(noSubscribe, insetHost, noHost);
@@ -156,32 +147,25 @@ function FleetCanvasView() {
   const fitted = useRef(false);
   const now = useNow(30_000);
 
-  const refs = useMemo(() => {
-    const recent = shells
-      .filter((t) => !t.archivedAt)
-      .toSorted((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
-      .slice(0, 40)
-      .map((t) => ({ environmentId: t.environmentId, threadId: t.id }));
-    if (selected) {
-      const [env, threadId] = JSON.parse(selected) as [string, string];
-      const environmentId = environmentIds.get(env);
-      if (environmentId && !recent.some((r) => r.environmentId === env && r.threadId === threadId))
-        recent.push({ environmentId, threadId });
-    }
-    return recent;
-  }, [shells, selected, environmentIds]);
+  const refs: { environmentId: EnvironmentId; threadId: ThreadId }[] = shells
+    .filter((t) => !t.archivedAt)
+    .toSorted((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
+    .slice(0, 40)
+    .map((t) => ({ environmentId: t.environmentId, threadId: t.id }));
+  if (selected) {
+    const [env, threadId] = JSON.parse(selected) as [string, ThreadId];
+    const environmentId = environmentIds.get(env);
+    if (environmentId && !refs.some((r) => r.environmentId === env && r.threadId === threadId))
+      refs.push({ environmentId, threadId });
+  }
   const projections = useFleetProjections(refs);
   const graph = useFleetGraph(hosts, projections);
 
-  const surface = useMemo(
-    () =>
-      arrange(
-        filterGraph(graph, scope, query, now, machine, new Set(Object.keys(board.pins))),
-        board,
-        graph.nodes,
-        query,
-      ),
-    [graph, scope, query, now, machine, board],
+  const surface = arrange(
+    filterGraph(graph, scope, query, now, machine, new Set(Object.keys(board.pins))),
+    board,
+    graph.nodes,
+    query,
   );
   const needs = [...graph.nodes.values()].filter((n) => NEEDS.has(n.state));
   const chosen = selected
@@ -230,8 +214,7 @@ function FleetCanvasView() {
     if (!hasContent || fitted.current) return;
     fitted.current = true;
     fit();
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- runs once when content first appears
-  }, [hasContent]);
+  }, [hasContent, fit]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Escape and shortcuts are window-level keyboard subscriptions
   useEffect(() => {
@@ -589,9 +572,9 @@ function FleetCanvasView() {
             height="1"
             aria-hidden
           >
-            {surface.paths.map((p, i) => (
+            {surface.paths.map((p) => (
               <path
-                key={`${i}${p.d}`}
+                key={`${p.color}${p.d}`}
                 d={p.d}
                 fill="none"
                 stroke={color(p.color)}
@@ -675,7 +658,7 @@ function FleetCanvasView() {
                 })
               }
               className={cn(
-                "absolute cursor-grab overflow-hidden rounded-xl border bg-card p-3 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring active:cursor-grabbing",
+                "absolute cursor-grab overflow-hidden rounded-xl border bg-card p-3 text-left text-xs outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset active:cursor-grabbing",
                 selected === n.id && "ring-2 ring-ring",
                 NEEDS.has(n.state) && "border-warning/60",
                 n.context && "opacity-60",

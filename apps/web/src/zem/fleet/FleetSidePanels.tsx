@@ -15,6 +15,7 @@ import { attachedTerminalSessionAtom } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
 import { useUsage } from "../../state/usage";
 import type { FleetHost } from "./graph";
+import { useNow } from "./open";
 import {
   GPU_COMMANDS,
   gib,
@@ -274,15 +275,19 @@ const RANGES = [
 const BREAKDOWN_COLORS = ["#91b9ff", "#76d4b0", "#c0a3f9", "#ff946b"];
 
 function Windows({ windows }: { windows: readonly LimitWindow[] | undefined }) {
+  const now = useNow(60_000);
   return (
     <>
       {(windows ?? [])
         .filter((w) => Number.isFinite(w.usedPercent))
-        .map((w, i) => {
+        .map((w) => {
           const pct = Math.min(100, Math.max(0, w.usedPercent ?? 0));
           const reset = Date.parse(w.resetsAt ?? "");
           return (
-            <div key={i} className="grid gap-0.5 text-xs">
+            <div
+              key={`${w.kind}:${w.label}:${w.windowDurationMins}:${w.resetsAt}`}
+              className="grid gap-0.5 text-xs"
+            >
               <div className="flex justify-between gap-2">
                 <span className="truncate">{w.label || w.kind}</span>
                 <b className="tabular-nums">{Math.round(pct)}% used</b>
@@ -299,7 +304,7 @@ function Windows({ windows }: { windows: readonly LimitWindow[] | undefined }) {
               </div>
               {reset ? (
                 <small className="text-muted-foreground">
-                  {reset > Date.now() ? "Resets " : "Last reset "}
+                  {reset > now ? "Resets " : "Last reset "}
                   {new Date(reset).toLocaleString([], {
                     weekday: "short",
                     hour: "2-digit",
@@ -325,20 +330,30 @@ function AllLimits({
     <div className="grid gap-3">
       {hosts.map((h) => {
         const config = h.online ? configFor(h.id) : undefined;
-        const groups: { name: string; windows: readonly LimitWindow[] | undefined }[] = [];
+        const groups: {
+          id: string;
+          name: string;
+          windows: readonly LimitWindow[] | undefined;
+        }[] = [];
         for (const p of config?.providers ?? [])
           groups.push({
+            id: `p:${p.instanceId ?? p.driver}`,
             name: p.displayName || p.instanceId || p.driver,
             windows: p.usageLimits?.windows,
           });
         for (const s of config?.usageLimitSources ?? []) {
           for (const [i, a] of (s.accounts ?? []).entries())
             groups.push({
+              id: `a:${s.label}:${a.driver}:${i}`,
               name: [s.label, a.driver + " " + (i + 1), a.plan].filter(Boolean).join(" · "),
               windows: a.usageLimits?.windows,
             });
           for (const a of s.quotaAccounts ?? [])
-            groups.push({ name: s.label + " · " + a.label, windows: a.windows });
+            groups.push({
+              id: `q:${s.label}:${a.label}`,
+              name: s.label + " · " + a.label,
+              windows: a.windows,
+            });
         }
         return (
           <section key={h.id} className="grid gap-1.5">
@@ -347,8 +362,8 @@ function AllLimits({
             {h.online && config?.usageLimitSources?.some((s) => s.error) ? (
               <small className="text-muted-foreground">Some limits unavailable</small>
             ) : null}
-            {groups.map((g, i) => (
-              <div key={i} className="grid gap-1">
+            {groups.map((g) => (
+              <div key={g.id} className="grid gap-1">
                 <h4 className="text-xs font-medium text-muted-foreground">{g.name}</h4>
                 <Windows windows={g.windows} />
               </div>
@@ -480,7 +495,7 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
           <div className="grid grid-cols-2 gap-2">
             <div className="grid">
               <small className="text-muted-foreground">Recorded tokens</small>
-              <strong title={`${t.totalTokens.toLocaleString()} tokens`}>
+              <strong aria-label={`${t.totalTokens.toLocaleString()} tokens`}>
                 {formatTokens(t.totalTokens)}
               </strong>
             </div>
@@ -488,7 +503,7 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
               <small className="text-muted-foreground">
                 Est. API value{unpriced ? " · partial" : ""}
               </small>
-              <strong>{unpriced === 1 ? "—" : formatPrice(t.costUsd)}</strong>
+              <strong>{unpriced === 1 ? "n/a" : formatPrice(t.costUsd)}</strong>
             </div>
           </div>
           {bars.length ? (
@@ -496,7 +511,7 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
               {bars.map((b) => (
                 <div
                   key={b.day}
-                  title={`${b.day} · ${b.tokens.toLocaleString()} tokens`}
+                  aria-label={`${b.day} · ${b.tokens.toLocaleString()} tokens`}
                   className="flex h-full flex-1 items-end"
                 >
                   <span
@@ -511,7 +526,6 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
             {parts.map(([name, value], i) => (
               <i
                 key={name}
-                title={`${name} · ${value.toLocaleString()}`}
                 style={{ background: BREAKDOWN_COLORS[i], flex: value }}
               />
             ))}
@@ -521,7 +535,7 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
               <div key={name} className="flex items-center gap-1.5">
                 <i className="size-2 rounded-full" style={{ background: BREAKDOWN_COLORS[i] }} />
                 <span className="flex-1">{name}</span>
-                <span title={`${value.toLocaleString()} tokens`}>{formatTokens(value)}</span>
+                <span>{formatTokens(value)}</span>
               </div>
             ))}
           </div>
@@ -551,7 +565,7 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
                       (m) => m.provider === p.provider && m.unpricedRecords < m.records,
                     )
                       ? formatPrice(p.costUsd)
-                      : "—"}
+                      : "n/a"}
                   </span>
                 </div>
                 {t.models
@@ -564,7 +578,7 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
                       <span className="truncate pl-2">{m.model}</span>
                       <span>{formatTokens(m.totalTokens)}</span>
                       <span className="min-w-12 text-right">
-                        {m.unpricedRecords === m.records ? "—" : formatPrice(m.costUsd)}
+                        {m.unpricedRecords === m.records ? "n/a" : formatPrice(m.costUsd)}
                       </span>
                     </div>
                   ))}
