@@ -119,6 +119,9 @@ type Drag =
   | { kind: "tile"; id: string; sx: number; sy: number; ox: number; oy: number }
   | { kind: "size"; id: string; sx: number; sy: number; w: number; h: number };
 
+const withoutTile = (tiles: FleetBoard["tiles"], id: string) =>
+  Object.fromEntries(Object.entries(tiles).filter(([key]) => key !== id));
+
 const clampZoom = (k: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, k));
 
 function FleetCanvasView() {
@@ -257,8 +260,7 @@ function FleetCanvasView() {
       (t) => t.owner === node.id && t.type === kind,
     );
     if (existing) {
-      const { [existing.id]: _removed, ...rest } = current.tiles;
-      commit({ ...current, tiles: rest });
+      commit({ ...current, tiles: withoutTile(current.tiles, existing.id) });
       return;
     }
     const [w, h] = TILE_SIZE[kind];
@@ -731,8 +733,8 @@ function FleetCanvasView() {
                     aria-label={`Close ${TILE_TITLE[t.type] ?? "tile"}`}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => {
-                      const { [t.id]: _gone, ...rest } = boardRef.current.tiles;
-                      commit({ ...boardRef.current, tiles: rest });
+                      const current = boardRef.current;
+                      commit({ ...current, tiles: withoutTile(current.tiles, t.id) });
                     }}
                   >
                     <XIcon />
