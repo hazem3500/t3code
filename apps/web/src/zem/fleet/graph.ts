@@ -63,8 +63,8 @@ export interface FleetThreadInput {
   readonly snoozedUntil?: string | null | undefined;
   readonly source?: {
     readonly pullRequests?: readonly unknown[] | undefined;
-    readonly lastError?: string | undefined;
-    readonly latestVisibleMessage?: { readonly text?: string | undefined } | null | undefined;
+    readonly lastError?: string | null | undefined;
+    readonly latestVisibleMessage?: { readonly text?: string | null | undefined } | null | undefined;
   } | null | undefined;
 }
 
@@ -74,25 +74,25 @@ export interface FleetSubagentInput {
   readonly remoteChild?: FleetRef | null | undefined;
   readonly parentNodeId?: string | null | undefined;
   readonly runId?: string | null | undefined;
-  readonly status?: string | undefined;
-  readonly title?: string | undefined;
-  readonly prompt?: string | undefined;
+  readonly status?: string | null | undefined;
+  readonly title?: string | null | undefined;
+  readonly prompt?: string | null | undefined;
   readonly workflow?: { readonly name?: string | undefined } | null | undefined;
-  readonly progress?: string | undefined;
-  readonly result?: string | undefined;
-  readonly model?: string | undefined;
+  readonly progress?: string | null | undefined;
+  readonly result?: string | null | undefined;
+  readonly model?: string | null | undefined;
   readonly modelSelection?: { readonly model?: string | undefined } | null | undefined;
-  readonly updatedAt?: string | undefined;
+  readonly updatedAt?: string | null | undefined;
   readonly startedAt?: string | null | undefined;
 }
 
 export interface FleetItem {
-  readonly type?: string | undefined;
-  readonly fileName?: string | undefined;
-  readonly toolName?: string | undefined;
-  readonly text?: string | undefined;
-  readonly input?: string | undefined;
-  readonly output?: string | undefined;
+  readonly type?: string | null | undefined;
+  readonly fileName?: string | null | undefined;
+  readonly toolName?: string | null | undefined;
+  readonly text?: string | null | undefined;
+  readonly input?: string | null | undefined;
+  readonly output?: string | null | undefined;
   readonly outputOmitted?: boolean | undefined;
   readonly additions?: number | undefined;
   readonly deletions?: number | undefined;
