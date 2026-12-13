@@ -214,6 +214,10 @@ html[data-zem-fleet-open] [data-workspace-titlebar-controls],
 html[data-zem-fleet-open] [data-panel-layout-controls] {
   visibility: hidden;
 }
+/* The floating sidebar toggle would sit on the Fleet canvas title once the sidebar is closed. */
+html[data-zem-fleet-open] [data-sidebar-control] {
+  visibility: hidden;
+}
 
 /* Thread tabs: the title bar gets a base line, so the open tab's underline stands on something and
    thread text has an edge to scroll under. */
