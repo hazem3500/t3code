@@ -33,6 +33,15 @@ export interface FleetTile extends Partial<Box> {
   floating?: boolean;
   last?: { x: number; y: number };
   color?: number;
+  tasks?: { text: string; done: boolean }[];
+  photos?: string[];
+  url?: string;
+  env?: string;
+  cwd?: string;
+  threadId?: string;
+  terminalId?: string;
+  deviceId?: string;
+  hostId?: string;
 }
 export interface FrameSpot extends Box {
   frame?: string | null;
