@@ -23,7 +23,10 @@ import {
 } from "./graph";
 import type { LimitConfig } from "./usage";
 
-export function useFleetHosts(): { hosts: FleetHost[]; environmentIds: ReadonlyMap<string, EnvironmentId> } {
+export function useFleetHosts(): {
+  hosts: FleetHost[];
+  environmentIds: ReadonlyMap<string, EnvironmentId>;
+} {
   const presentations = useAtomValue(environmentPresentations.presentationsAtom);
   return useMemo(() => {
     const environmentIds = new Map<string, EnvironmentId>();
@@ -100,11 +103,13 @@ export function useFleetGraph(
   }, [hosts, projects, threads, projections]);
 }
 
-export function useFleetGit(node: FleetNode | null, environmentIds: ReadonlyMap<string, EnvironmentId>) {
+export function useFleetGit(
+  node: FleetNode | null,
+  environmentIds: ReadonlyMap<string, EnvironmentId>,
+) {
   const environmentId = node ? (environmentIds.get(node.env) ?? null) : null;
   const cwd = node?.cwd ?? null;
   return useEnvironmentQuery(
     environmentId && cwd ? vcsEnvironment.status({ environmentId, input: { cwd } }) : null,
   );
 }
-

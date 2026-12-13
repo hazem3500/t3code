@@ -60,7 +60,11 @@ export function NotePanel({
   };
 
   return (
-    <div className="flex h-full flex-col gap-2 p-2" onDrop={onDrop} onDragOver={(e) => e.preventDefault()}>
+    <div
+      className="flex h-full flex-col gap-2 p-2"
+      onDrop={onDrop}
+      onDragOver={(e) => e.preventDefault()}
+    >
       <Textarea
         aria-label="Note"
         className="min-h-24 flex-1"
@@ -74,7 +78,9 @@ export function NotePanel({
           <Checkbox
             checked={task.done}
             onCheckedChange={(done) =>
-              onChange({ tasks: tasks.map((t, j) => (j === i ? { ...t, done: done === true } : t)) })
+              onChange({
+                tasks: tasks.map((t, j) => (j === i ? { ...t, done: done === true } : t)),
+              })
             }
           />
           <Input
@@ -83,7 +89,9 @@ export function NotePanel({
             aria-label={`Checklist item ${i + 1}`}
             value={task.text}
             onChange={(e) =>
-              onChange({ tasks: tasks.map((t, j) => (j === i ? { ...t, text: e.target.value } : t)) })
+              onChange({
+                tasks: tasks.map((t, j) => (j === i ? { ...t, text: e.target.value } : t)),
+              })
             }
           />
           <Button
@@ -120,7 +128,11 @@ export function NotePanel({
         </p>
       )}
       <div className="flex gap-2">
-        <Button size="xs" variant="outline" onClick={() => onChange({ tasks: [...tasks, { text: "", done: false }] })}>
+        <Button
+          size="xs"
+          variant="outline"
+          onClick={() => onChange({ tasks: [...tasks, { text: "", done: false }] })}
+        >
           ＋ Checklist
         </Button>
       </div>
@@ -148,10 +160,13 @@ export function GitPanel({
   const git = useFleetGit(node, environmentIds);
   if (!online) return <p className="p-3 text-muted-foreground text-sm">Machine offline</p>;
   if (!node.cwd) return <p className="p-3 text-muted-foreground text-sm">No workspace path</p>;
-  if (git.isPending) return <p className="p-3 text-muted-foreground text-sm">Reading working tree…</p>;
+  if (git.isPending)
+    return <p className="p-3 text-muted-foreground text-sm">Reading working tree…</p>;
   const status = git.data;
-  if (git.error || !status) return <p className="p-3 text-muted-foreground text-sm">Git status unavailable</p>;
-  if (!status.isRepo) return <p className="p-3 text-muted-foreground text-sm">No Git repository here</p>;
+  if (git.error || !status)
+    return <p className="p-3 text-muted-foreground text-sm">Git status unavailable</p>;
+  if (!status.isRepo)
+    return <p className="p-3 text-muted-foreground text-sm">No Git repository here</p>;
   const pr: PullRequestSummary | null = status.pr ?? null;
   const files = status.workingTree.files;
   return (
@@ -168,7 +183,9 @@ export function GitPanel({
         </a>
       )}
       <div className="text-muted-foreground">
-        {files.length ? `${status.workingTree.fileCount ?? files.length} changed` : "Working tree clean"}
+        {files.length
+          ? `${status.workingTree.fileCount ?? files.length} changed`
+          : "Working tree clean"}
         {status.workingTree.fileCount != null || files.length
           ? ` · +${status.workingTree.insertions} −${status.workingTree.deletions}`
           : ""}
