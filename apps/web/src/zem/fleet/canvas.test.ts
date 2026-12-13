@@ -9,14 +9,40 @@ const node = (n: Record<string, unknown>) => n as unknown as FleetNode;
 
 function fixture(state: FleetBoard) {
   const nodes = new Map<string, FleetNode>([
-    [id, node({ id, env: "a", projectKey: "acme", project: "Acme", state: "Done", title: "A", updated: 0 })],
-    [key("a", "c"), node({ id: key("a", "c"), env: "a", projectKey: "next", state: "Running", title: "B" })],
+    [
+      id,
+      node({
+        id,
+        env: "a",
+        projectKey: "acme",
+        project: "Acme",
+        state: "Done",
+        title: "A",
+        updated: 0,
+      }),
+    ],
+    [
+      key("a", "c"),
+      node({ id: key("a", "c"), env: "a", projectKey: "next", state: "Running", title: "B" }),
+    ],
   ]);
-  return arrange(filterGraph({ hosts: [{ id: "a", name: "a", online: true }], nodes }, "live", "", NOW, "", kept(state)), state, nodes);
+  return arrange(
+    filterGraph(
+      { hosts: [{ id: "a", name: "a", online: true }], nodes },
+      "live",
+      "",
+      NOW,
+      "",
+      kept(state),
+    ),
+    state,
+    nodes,
+  );
 }
 
 const hostA = [{ id: "a", name: "a", online: true }];
-const nodesOf = (list: Record<string, unknown>[]) => new Map(list.map((n) => [n.id as string, node(n)]));
+const nodesOf = (list: Record<string, unknown>[]) =>
+  new Map(list.map((n) => [n.id as string, node(n)]));
 
 describe("fleet canvas", () => {
   it("keeps manual geometry after completion, with negative bounds", () => {
@@ -39,7 +65,9 @@ describe("fleet canvas", () => {
     s.tiles.n = { id: "n", type: "note", owner: id, text: "remember" };
     const after = fixture(s);
     expect(after.tiles).toHaveLength(0);
-    expect(after.cards.map(({ id, x, y, w, h }) => [id, x, y, w, h])).toEqual(before.cards.map(({ id, x, y, w, h }) => [id, x, y, w, h]));
+    expect(after.cards.map(({ id, x, y, w, h }) => [id, x, y, w, h])).toEqual(
+      before.cards.map(({ id, x, y, w, h }) => [id, x, y, w, h]),
+    );
     s.tiles.n.owner = key("a", "gone");
     s.tiles.n.last = { x: 40, y: 50 };
     const orphan = fixture(s).tiles;
@@ -55,7 +83,9 @@ describe("fleet canvas", () => {
     delete s.pins[id];
     s.tiles.p = { id: "p", type: "note", owner: id, floating: true, x: 20, y: 30, w: 330, h: 600 };
     const after = fixture(s);
-    expect(after.cards.map(({ id, x, y }) => [id, x, y])).toEqual(before.cards.map(({ id, x, y }) => [id, x, y]));
+    expect(after.cards.map(({ id, x, y }) => [id, x, y])).toEqual(
+      before.cards.map(({ id, x, y }) => [id, x, y]),
+    );
     expect([after.tiles[0]!.x, after.tiles[0]!.y]).toEqual([n.x + 20, n.y + 30]);
   });
 
@@ -79,7 +109,14 @@ describe("fleet canvas", () => {
     s.projects = true;
     s.frames.p5 = { x: 22, y: 64 };
     const nodes = nodesOf(
-      Array.from({ length: 8 }, (_, i) => ({ id: key("a", i), env: "a", projectKey: "p" + i, project: "Project " + i, title: "A", state: "Running" })),
+      Array.from({ length: 8 }, (_, i) => ({
+        id: key("a", i),
+        env: "a",
+        projectKey: "p" + i,
+        project: "Project " + i,
+        title: "A",
+        state: "Running",
+      })),
     );
     const v = arrange(filterGraph({ hosts: hostA, nodes }, "live", ""), s, nodes);
     expect(v.frames).toHaveLength(8);
@@ -88,16 +125,35 @@ describe("fleet canvas", () => {
       const b = v.cards.find((n) => n.projectKey === a.id)!;
       expect(b.x > a.x && b.x + b.w < a.x + a.w && b.y > a.y && b.y + b.h < a.y + a.h).toBe(true);
       for (const c of v.frames)
-        if (c !== a) expect(a.x >= c.x + c.w || a.x + a.w <= c.x || a.y >= c.y + c.h || a.y + a.h <= c.y).toBe(true);
+        if (c !== a)
+          expect(a.x >= c.x + c.w || a.x + a.w <= c.x || a.y >= c.y + c.h || a.y + a.h <= c.y).toBe(
+            true,
+          );
     }
   });
 
   it("keeps machine hubs and frames each machine's projects below it", () => {
     const s = newBoard();
     s.projects = true;
-    const mk = (env: string, i: string, project: string) => ({ id: key(env, i), env, host: env, projectKey: key(env, project), project, title: i, state: "Running" });
-    const nodes = nodesOf([mk("a", "1", "web"), mk("a", "2", "web"), mk("a", "3", "api"), mk("b", "4", "web")]);
-    const hosts = [{ id: "a", name: "a", online: true }, { id: "b", name: "b", online: true }];
+    const mk = (env: string, i: string, project: string) => ({
+      id: key(env, i),
+      env,
+      host: env,
+      projectKey: key(env, project),
+      project,
+      title: i,
+      state: "Running",
+    });
+    const nodes = nodesOf([
+      mk("a", "1", "web"),
+      mk("a", "2", "web"),
+      mk("a", "3", "api"),
+      mk("b", "4", "web"),
+    ]);
+    const hosts = [
+      { id: "a", name: "a", online: true },
+      { id: "b", name: "b", online: true },
+    ];
     const v = arrange(filterGraph({ hosts, nodes }, "live", ""), s, nodes);
     expect(v.hubs).toHaveLength(2);
     expect(v.frames).toHaveLength(3);
@@ -120,15 +176,34 @@ describe("fleet canvas", () => {
     const s = newBoard();
     s.projects = true;
     const nodes = nodesOf([
-      { id: key("a", "1"), env: "a", projectKey: key("a", "web"), project: "Web", title: "1", state: "Running" },
-      { id: key("a", "2"), env: "a", projectKey: key("a", "s"), project: "", title: "2", state: "Running" },
+      {
+        id: key("a", "1"),
+        env: "a",
+        projectKey: key("a", "web"),
+        project: "Web",
+        title: "1",
+        state: "Running",
+      },
+      {
+        id: key("a", "2"),
+        env: "a",
+        projectKey: key("a", "s"),
+        project: "",
+        title: "2",
+        state: "Running",
+      },
     ]);
     const v = arrange(filterGraph({ hosts: hostA, nodes }, "live", ""), s, nodes);
     expect(v.frames.map((f) => f.name)).toEqual(["Web"]);
     const loose = v.cards.find((n) => n.title === "2")!;
     const framed = v.frames[0]!;
     expect(loose.frame).toBeNull();
-    expect(loose.x + loose.w <= framed.x || loose.x >= framed.x + framed.w || loose.y + loose.h <= framed.y || loose.y >= framed.y + framed.h).toBe(true);
+    expect(
+      loose.x + loose.w <= framed.x ||
+        loose.x >= framed.x + framed.w ||
+        loose.y + loose.h <= framed.y ||
+        loose.y >= framed.y + framed.h,
+    ).toBe(true);
     expect(v.paths).toHaveLength(2);
   });
 
@@ -136,7 +211,16 @@ describe("fleet canvas", () => {
     const s = newBoard();
     s.projects = true;
     const cid = key("a", "1");
-    const nodes = nodesOf([{ id: cid, env: "a", projectKey: key("a", "web"), project: "Web", title: "1", state: "Running" }]);
+    const nodes = nodesOf([
+      {
+        id: cid,
+        env: "a",
+        projectKey: key("a", "web"),
+        project: "Web",
+        title: "1",
+        state: "Running",
+      },
+    ]);
     const view = () => arrange(filterGraph({ hosts: hostA, nodes }, "live", ""), s, nodes);
     const autoCard = view().cards[0]!;
     const autoPos = [autoCard.x, autoCard.y];

@@ -12,7 +12,11 @@ export function period(days: number, now = new Date()): UsagePeriod {
   const start = new Date(now);
   start.setDate(start.getDate() - days + 1);
   const day = (date: Date) =>
-    [date.getFullYear(), String(date.getMonth() + 1).padStart(2, "0"), String(date.getDate()).padStart(2, "0")].join("-");
+    [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0"),
+    ].join("-");
   return { sinceDay: day(start), untilDay: day(now), timeZone, resolution: "day" };
 }
 
@@ -48,7 +52,10 @@ export interface LimitConfig {
       readonly plan?: string;
       readonly usageLimits?: { readonly windows?: readonly LimitWindow[] } | null;
     }[];
-    readonly quotaAccounts?: readonly { readonly label: string; readonly windows?: readonly LimitWindow[] }[];
+    readonly quotaAccounts?: readonly {
+      readonly label: string;
+      readonly windows?: readonly LimitWindow[];
+    }[];
   }[];
 }
 
@@ -100,7 +107,12 @@ export function weeklyReport(
       const resetLabel = Number.isFinite(reset)
         ? reset <= now
           ? "Reset due"
-          : "Resets " + new Date(reset).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })
+          : "Resets " +
+            new Date(reset).toLocaleString([], {
+              weekday: "short",
+              hour: "2-digit",
+              minute: "2-digit",
+            })
         : "Reset unknown";
       groups.get(title)!.push({ account, left, resetLabel });
     }
@@ -115,11 +127,21 @@ export function weeklyReport(
       if (p.enabled === false || (!p.usageLimits && !p.installed && !p.enabled)) continue;
       const name = providerName(p.driver) || p.displayName || p.instanceId || p.driver;
       const label = p.displayName || p.instanceId;
-      add(name, [h.name, label?.toLowerCase() === name.toLowerCase() ? "" : label].filter(Boolean).join(" · "), p.usageLimits?.windows);
+      add(
+        name,
+        [h.name, label?.toLowerCase() === name.toLowerCase() ? "" : label]
+          .filter(Boolean)
+          .join(" · "),
+        p.usageLimits?.windows,
+      );
     }
     for (const s of cfg?.usageLimitSources || []) {
       for (const [i, a] of (s.accounts || []).entries())
-        add(providerName(a.driver), [h.name, s.label + " #" + (i + 1), a.plan].filter(Boolean).join(" · "), a.usageLimits?.windows);
+        add(
+          providerName(a.driver),
+          [h.name, s.label + " #" + (i + 1), a.plan].filter(Boolean).join(" · "),
+          a.usageLimits?.windows,
+        );
       for (const a of s.quotaAccounts || []) add(s.label, h.name + " · " + a.label, a.windows);
     }
   }
@@ -127,7 +149,10 @@ export function weeklyReport(
     title,
     rows: rows
       .toSorted((a, b) => a.left - b.left)
-      .map((r): WeeklyRow => ({ ...r, level: r.left <= 10 ? "low" : r.left <= 25 ? "warn" : "ok" })),
+      .map((r): WeeklyRow => ({
+        ...r,
+        level: r.left <= 10 ? "low" : r.left <= 25 ? "warn" : "ok",
+      })),
   }));
   return {
     sections,
@@ -137,7 +162,8 @@ export function weeklyReport(
   };
 }
 
-export const formatLeft = (left: number) => (left > 0 && left < 1 ? "<1" : String(+left.toFixed(1)));
+export const formatLeft = (left: number) =>
+  left > 0 && left < 1 ? "<1" : String(+left.toFixed(1));
 
 export interface DailyBar {
   day: string;
@@ -145,7 +171,11 @@ export interface DailyBar {
   height: number;
 }
 
-export function dailyBars(daily: readonly { day: string; totalTokens: number }[] | undefined, sinceDay: string, days: number): DailyBar[] {
+export function dailyBars(
+  daily: readonly { day: string; totalTokens: number }[] | undefined,
+  sinceDay: string,
+  days: number,
+): DailyBar[] {
   if (days < 2 || !daily?.length) return [];
   const byDay = new Map(daily.map((d) => [d.day, d.totalTokens]));
   const peak = Math.max(1, ...daily.map((d) => d.totalTokens));

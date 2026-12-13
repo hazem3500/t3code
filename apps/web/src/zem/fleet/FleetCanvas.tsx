@@ -70,12 +70,16 @@ export function FleetCanvas() {
 }
 
 function HostLoad({ id, name, online }: { id: string; name: string; online: boolean }) {
-  const result = useAtomValue(serverEnvironment.liveHostResources({ environmentId: id as EnvironmentId, input: {} }));
+  const result = useAtomValue(
+    serverEnvironment.liveHostResources({ environmentId: id as EnvironmentId, input: {} }),
+  );
   const s = online ? snapshot(result) : { status: "Unavailable" as const };
   return (
     <li data-fleet="host" className="min-w-40 shrink-0 rounded-lg border bg-card px-3 py-2 text-xs">
       <div className="flex items-center gap-1.5 font-medium">
-        <span className={cn("size-1.5 rounded-full", online ? "bg-success" : "bg-muted-foreground")} />
+        <span
+          className={cn("size-1.5 rounded-full", online ? "bg-success" : "bg-muted-foreground")}
+        />
         <span className="truncate">{name}</span>
       </div>
       {s.status ? (
@@ -110,7 +114,15 @@ function WeeklyLimits({ hosts }: { hosts: ReturnType<typeof useFleetHosts> }) {
             <ul>
               {s.rows.map((r) => (
                 <li key={r.account} className="flex gap-2 tabular-nums">
-                  <b className={r.level === "low" ? "text-destructive-foreground" : r.level === "warn" ? "text-warning-foreground" : ""}>
+                  <b
+                    className={
+                      r.level === "low"
+                        ? "text-destructive-foreground"
+                        : r.level === "warn"
+                          ? "text-warning-foreground"
+                          : ""
+                    }
+                  >
                     {formatLeft(r.left)}%
                   </b>
                   <span className="truncate">{r.account}</span>
@@ -164,10 +176,16 @@ function FleetCanvasView() {
     const note = newNote(n, surface);
     update({ ...board, tiles: { ...board.tiles, [note.id]: note } });
   };
-  const zoom = (factor: number) => setView((v) => ({ ...v, k: Math.min(2, Math.max(0.3, v.k * factor)) }));
+  const zoom = (factor: number) =>
+    setView((v) => ({ ...v, k: Math.min(2, Math.max(0.3, v.k * factor)) }));
 
   return (
-    <div data-fleet="canvas" role="dialog" aria-label="Fleet canvas" className="absolute inset-0 z-30 flex flex-col bg-background text-foreground">
+    <div
+      data-fleet="canvas"
+      role="dialog"
+      aria-label="Fleet canvas"
+      className="absolute inset-0 z-30 flex flex-col bg-background text-foreground"
+    >
       <header className="flex flex-wrap items-center gap-2 border-b px-3 py-2">
         <h2 className="me-auto text-sm font-semibold">Fleet canvas</h2>
         <input
@@ -186,16 +204,38 @@ function FleetCanvasView() {
               role="radio"
               aria-checked={scope === s.id}
               onClick={() => setScope(s.id)}
-              className={cn("h-7 rounded px-2 text-xs", scope === s.id ? "bg-accent text-foreground" : "text-muted-foreground")}
+              className={cn(
+                "h-7 rounded px-2 text-xs",
+                scope === s.id ? "bg-accent text-foreground" : "text-muted-foreground",
+              )}
             >
               {s.label}
             </button>
           ))}
         </div>
         <div className="flex gap-1">
-          <button type="button" aria-label="Zoom out" onClick={() => zoom(0.8)} className="size-8 rounded-md border text-sm">−</button>
-          <button type="button" aria-label="Zoom in" onClick={() => zoom(1.25)} className="size-8 rounded-md border text-sm">+</button>
-          <button type="button" aria-label="Close Fleet canvas" onClick={() => setFleetCanvasOpen(false)} className="grid size-8 place-items-center rounded-md border">
+          <button
+            type="button"
+            aria-label="Zoom out"
+            onClick={() => zoom(0.8)}
+            className="size-8 rounded-md border text-sm"
+          >
+            −
+          </button>
+          <button
+            type="button"
+            aria-label="Zoom in"
+            onClick={() => zoom(1.25)}
+            className="size-8 rounded-md border text-sm"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            aria-label="Close Fleet canvas"
+            onClick={() => setFleetCanvasOpen(false)}
+            className="grid size-8 place-items-center rounded-md border"
+          >
             <XIcon className="size-4" />
           </button>
         </div>
@@ -203,11 +243,17 @@ function FleetCanvasView() {
 
       {needs.length ? (
         <section data-fleet="needs" aria-label="Needs input" className="border-b px-3 py-2">
-          <h3 className="text-xs font-medium text-warning-foreground">Needs input ({needs.length})</h3>
+          <h3 className="text-xs font-medium text-warning-foreground">
+            Needs input ({needs.length})
+          </h3>
           <ul className="mt-1 flex gap-2 overflow-x-auto">
             {needs.map((n) => (
               <li key={n.id} className="shrink-0">
-                <button type="button" onClick={() => setSelected(n.id)} className="max-w-56 truncate rounded-md border bg-card px-2 py-1 text-xs">
+                <button
+                  type="button"
+                  onClick={() => setSelected(n.id)}
+                  className="max-w-56 truncate rounded-md border bg-card px-2 py-1 text-xs"
+                >
                   {n.title} · {n.attention ?? n.state}
                 </button>
               </li>
@@ -242,18 +288,44 @@ function FleetCanvasView() {
         onWheel={(e) => zoom(e.deltaY < 0 ? 1.1 : 0.9)}
       >
         {!surface.cards.length && !surface.tiles.length ? (
-          <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">Nothing running right now</p>
+          <p className="absolute inset-0 grid place-items-center text-sm text-muted-foreground">
+            Nothing running right now
+          </p>
         ) : null}
-        <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${view.x - surface.left * view.k}px, ${view.y - surface.top * view.k}px) scale(${view.k})` }}>
-          <svg className="pointer-events-none absolute overflow-visible" width="1" height="1" aria-hidden>
+        <div
+          className="absolute left-0 top-0 origin-top-left"
+          style={{
+            transform: `translate(${view.x - surface.left * view.k}px, ${view.y - surface.top * view.k}px) scale(${view.k})`,
+          }}
+        >
+          <svg
+            className="pointer-events-none absolute overflow-visible"
+            width="1"
+            height="1"
+            aria-hidden
+          >
             {surface.paths.map((p) => (
-              <path key={`${p.d}${p.color}`} d={p.d} fill="none" stroke={color(p.color)} strokeWidth={1.5} strokeDasharray={p.remote ? "4 4" : undefined} opacity={p.active ? 0.9 : 0.4} />
+              <path
+                key={`${p.d}${p.color}`}
+                d={p.d}
+                fill="none"
+                stroke={color(p.color)}
+                strokeWidth={1.5}
+                strokeDasharray={p.remote ? "4 4" : undefined}
+                opacity={p.active ? 0.9 : 0.4}
+              />
             ))}
           </svg>
           {surface.hubs.map((h) => (
-            <div key={h.id} className="absolute rounded-xl border bg-card px-3 py-2 text-xs" style={{ left: h.x, top: h.y, width: h.w, height: h.h }}>
+            <div
+              key={h.id}
+              className="absolute rounded-xl border bg-card px-3 py-2 text-xs"
+              style={{ left: h.x, top: h.y, width: h.w, height: h.h }}
+            >
               <b>{h.name}</b>
-              <div className="text-muted-foreground">{h.online ? `${h.count} threads` : "Offline"}</div>
+              <div className="text-muted-foreground">
+                {h.online ? `${h.count} threads` : "Offline"}
+              </div>
             </div>
           ))}
           {surface.cards.map((n) => (
@@ -268,15 +340,31 @@ function FleetCanvasView() {
                 selected === n.id && "ring-2 ring-ring",
                 NEEDS.has(n.state) && "border-warning/60",
               )}
-              style={{ left: n.x, top: n.y, width: n.w, height: n.h, borderInlineStartColor: color(n.color), borderInlineStartWidth: 3 }}
+              style={{
+                left: n.x,
+                top: n.y,
+                width: n.w,
+                height: n.h,
+                borderInlineStartColor: color(n.color),
+                borderInlineStartWidth: 3,
+              }}
             >
               <div className="flex items-center gap-1.5">
-                <span className={cn("size-1.5 shrink-0 rounded-full", live(n.state) ? "bg-success" : "bg-muted-foreground")} />
+                <span
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-full",
+                    live(n.state) ? "bg-success" : "bg-muted-foreground",
+                  )}
+                />
                 <span className="truncate text-muted-foreground">{n.state}</span>
               </div>
               <div className="mt-1 line-clamp-2 text-sm font-medium">{n.title}</div>
-              <div className="mt-1 truncate text-muted-foreground">{[n.project, n.branch, n.model].filter(Boolean).join(" · ")}</div>
-              {n.info ? <div className="mt-1 line-clamp-2 text-muted-foreground">{n.info}</div> : null}
+              <div className="mt-1 truncate text-muted-foreground">
+                {[n.project, n.branch, n.model].filter(Boolean).join(" · ")}
+              </div>
+              {n.info ? (
+                <div className="mt-1 line-clamp-2 text-muted-foreground">{n.info}</div>
+              ) : null}
             </button>
           ))}
           {surface.tiles.map((t) => (
@@ -285,7 +373,22 @@ function FleetCanvasView() {
               data-fleet-note=""
               aria-label="Note"
               value={t.text ?? ""}
-              onChange={(e) => update({ ...board, tiles: { ...board.tiles, [t.id]: { id: t.id, type: t.type, ...(t.owner ? { owner: t.owner } : {}), ...(t.last ? { last: t.last } : {}), ...board.tiles[t.id], text: e.target.value } } })}
+              onChange={(e) =>
+                update({
+                  ...board,
+                  tiles: {
+                    ...board.tiles,
+                    [t.id]: {
+                      id: t.id,
+                      type: t.type,
+                      ...(t.owner ? { owner: t.owner } : {}),
+                      ...(t.last ? { last: t.last } : {}),
+                      ...board.tiles[t.id],
+                      text: e.target.value,
+                    },
+                  },
+                })
+              }
               className="absolute resize-none rounded-lg border bg-card p-2 text-xs"
               style={{ left: t.x, top: t.y, width: t.w, height: t.h }}
             />
@@ -300,20 +403,37 @@ function FleetCanvasView() {
           >
             <div className="flex items-start gap-2">
               <div className="min-w-0 flex-1">
-                <div className="text-xs text-muted-foreground">{chosen.state} · {chosen.host}</div>
+                <div className="text-xs text-muted-foreground">
+                  {chosen.state} · {chosen.host}
+                </div>
                 <h3 className="font-semibold">{chosen.title}</h3>
               </div>
-              <button type="button" aria-label="Close quick view" onClick={() => setSelected(null)} className="grid size-8 place-items-center rounded-md border">
+              <button
+                type="button"
+                aria-label="Close quick view"
+                onClick={() => setSelected(null)}
+                className="grid size-8 place-items-center rounded-md border"
+              >
                 <XIcon className="size-4" />
               </button>
             </div>
-            {chosen.attention ? <p className="mt-2 text-warning-foreground">{chosen.attention}</p> : null}
+            {chosen.attention ? (
+              <p className="mt-2 text-warning-foreground">{chosen.attention}</p>
+            ) : null}
             {chosen.info ? <p className="mt-2 text-muted-foreground">{chosen.info}</p> : null}
             <div className="mt-3 flex gap-2">
-              <button type="button" onClick={() => open(chosen)} className="h-8 rounded-md bg-primary px-3 text-xs text-primary-foreground">
+              <button
+                type="button"
+                onClick={() => open(chosen)}
+                className="h-8 rounded-md bg-primary px-3 text-xs text-primary-foreground"
+              >
                 Open thread
               </button>
-              <button type="button" onClick={() => addNote(chosen)} className="flex h-8 items-center gap-1 rounded-md border px-3 text-xs">
+              <button
+                type="button"
+                onClick={() => addNote(chosen)}
+                className="flex h-8 items-center gap-1 rounded-md border px-3 text-xs"
+              >
                 <PlusIcon className="size-3.5" /> Add note
               </button>
             </div>
