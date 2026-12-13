@@ -68,6 +68,9 @@ it.each([
     true,
   );
 
+  await expect
+    .element(screen.getByRole("button", { name: "Group by project" }))
+    .toHaveAttribute("aria-pressed", "false");
   await userEvent.click(screen.getByRole("button", { name: "Group by project" }));
   await expect
     .element(screen.getByRole("button", { name: "Group by project" }))

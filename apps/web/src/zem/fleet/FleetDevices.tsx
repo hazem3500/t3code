@@ -75,7 +75,7 @@ export function TerminalTile({
       cancelled = true;
       closePty(pty);
     };
-  }, [environmentId, cwd, terminalId, threadId, openPty, closePty]);
+  }, [terminalId, threadId, openPty, closePty]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes new PTY output into the imperative Ghostty surface
   useEffect(() => {
