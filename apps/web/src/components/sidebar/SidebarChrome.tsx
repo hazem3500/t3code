@@ -1,4 +1,5 @@
 import { ZemSpaceBar } from "~/zem/ZemSpaces";
+import { FleetEntry } from "~/zem/fleet/FleetEntry";
 import { ArrowLeftIcon, ArrowRightIcon, ChartNoAxesColumnIcon, SettingsIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { T, useGT } from "gt-react";
@@ -331,6 +332,7 @@ const SidebarUtilityMenu = memo(function SidebarUtilityMenu() {
               onClick={handleUsageClick}
             />
           ) : null}
+          <FleetEntry onOpen={closeMobileSidebar} />
         </>
       )}
       <SidebarThreadUndoNotice />

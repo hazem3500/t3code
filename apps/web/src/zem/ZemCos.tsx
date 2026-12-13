@@ -135,7 +135,7 @@ export function ZemFleetStrip({ bots }: { bots: readonly ZemFleetBot[] }) {
     return <span className="text-xs text-muted-foreground">No bots busy right now</span>;
   }
   return (
-    <div data-zem="fleet-strip" className="flex min-w-0 flex-wrap items-center gap-1">
+    <div data-zem="fleet-strip" aria-label="Bots" role="group" className="flex min-w-0 flex-wrap items-center gap-1">
       {busy.map((bot) => (
         <span
           key={bot.id}

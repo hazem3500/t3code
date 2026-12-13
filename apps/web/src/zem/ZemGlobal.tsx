@@ -1,6 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 import { useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { lazy, Suspense, useState } from "react";
 
 import {
   Select,
@@ -28,10 +28,19 @@ import {
 
 import "./zem.css";
 
+const FleetCanvas = lazy(() => import("./fleet/FleetCanvas").then((m) => ({ default: m.FleetCanvas })));
+
+
 /** Global Oz Lab pieces. Mounted once beside the sidebar layout. */
 export function ZemGlobal() {
+  const fleet = useZemFlag("fleetCanvas");
   return (
     <>
+      {fleet ? (
+        <Suspense fallback={null}>
+          <FleetCanvas />
+        </Suspense>
+      ) : null}
       <ZemJumpPalette />
       <ZemKanban />
       <ZemSpaceEffects />

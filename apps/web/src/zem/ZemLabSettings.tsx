@@ -155,6 +155,12 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
         description: "Checks, review and size on each card. Tap to read the PR beside its thread.",
       },
       {
+        flag: "fleetCanvas",
+        title: "Fleet canvas",
+        description:
+          "Every machine and agent on one pan-and-zoom canvas. Needs-input cards come first. Open it from the sidebar footer.",
+      },
+      {
         flag: "chiefOfStaff",
         title: "Ask Chief of Staff",
         description: "Ask Chief of Staff about the thread from a side tab. Pair it below.",
