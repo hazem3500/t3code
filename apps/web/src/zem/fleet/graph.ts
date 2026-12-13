@@ -91,6 +91,11 @@ export interface FleetItem {
   readonly fileName?: string;
   readonly toolName?: string;
   readonly text?: string;
+  readonly input?: string;
+  readonly output?: string;
+  readonly outputOmitted?: boolean;
+  readonly additions?: number;
+  readonly deletions?: number;
 }
 
 export interface FleetProjection {
