@@ -32,15 +32,33 @@ describe("fleet usage", () => {
       usageLimitSources: [
         {
           label: "Proxy",
-          accounts: [{ driver: "antigravity", usageLimits: { windows: [{ label: "Gemini Models · Weekly", usedPercent: 85 }] } }],
+          accounts: [
+            {
+              driver: "antigravity",
+              usageLimits: { windows: [{ label: "Gemini Models · Weekly", usedPercent: 85 }] },
+            },
+          ],
           quotaAccounts: [{ label: "<Team>", windows: [{ label: "7-day", usedPercent: 7 }] }],
         },
       ],
     }));
-    const left = new Map(report.sections.flatMap((s) => s.rows.map((r) => [s.title + "|" + r.account, r.left] as const)));
+    const left = new Map(
+      report.sections.flatMap((s) =>
+        s.rows.map((r) => [s.title + "|" + r.account, r.left] as const),
+      ),
+    );
     expect([...left.values()].sort((a, b) => a - b)).toEqual([0, 15, 67, 93]);
-    expect(report.sections.map((s) => s.title).sort()).toEqual(["Claude", "Claude · Fable", "Gemini Models".length ? "Antigravity · Gemini Models" : "", "Proxy"].sort());
-    expect(report.sections.some((s) => s.rows.some((r) => r.account.includes("<Team>")))).toBe(true);
+    expect(report.sections.map((s) => s.title).sort()).toEqual(
+      [
+        "Claude",
+        "Claude · Fable",
+        "Gemini Models".length ? "Antigravity · Gemini Models" : "",
+        "Proxy",
+      ].sort(),
+    );
+    expect(report.sections.some((s) => s.rows.some((r) => r.account.includes("<Team>")))).toBe(
+      true,
+    );
     expect(report.missing).toEqual(["Codex"]);
     expect(report.offline).toEqual(["Other"]);
     expect(JSON.stringify(report)).not.toMatch(/Five hour|undefined/);
