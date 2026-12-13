@@ -39,21 +39,6 @@ export function activity(projection: FleetProjection | undefined): string {
   return lines.join("\n\n").slice(-24000) || "Waiting for session output…";
 }
 
-export interface ContextUsage {
-  readonly usedTokens?: number;
-  readonly maxTokens?: number;
-}
-
-export function contextBadge(usage: ContextUsage | undefined) {
-  const used = usage?.usedTokens;
-  const max = usage?.maxTokens;
-  if (used === undefined || !Number.isFinite(used) || !max || !(max > 0)) return null;
-  return {
-    label: `Context ${Math.round((100 * used) / max)}%`,
-    title: `Context window · ${used.toLocaleString()} of ${max.toLocaleString()} tokens`,
-  };
-}
-
 export const SCREENSHOT_LIMIT = 25 * 1024 * 1024;
 export const screenshotError = "Choose a PNG, JPEG or WebP under 25 MB.";
 export const acceptScreenshot = (file: { type: string; size: number }) =>
