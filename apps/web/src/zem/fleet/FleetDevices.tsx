@@ -57,18 +57,25 @@ export function TerminalTile({
     void resize({ environmentId, input: { ...target, cols, rows } });
   });
 
+  const openPty = useStableCallback((pty: { threadId: string; terminalId: string }) =>
+    open({ environmentId, input: { ...pty, cwd } }),
+  );
+  const closePty = useStableCallback((pty: { threadId: string; terminalId: string }) => {
+    void close({ environmentId, input: { ...pty, deleteHistory: true } });
+  });
+
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- opens the shell PTY on mount and closes it on unmount
   useEffect(() => {
     let cancelled = false;
-    void open({ environmentId, input: { ...target, cwd } }).then((result) => {
+    const pty = { threadId, terminalId };
+    void openPty(pty).then((result) => {
       if (!cancelled && result._tag !== "Success") setError("Terminal could not start.");
     });
     return () => {
       cancelled = true;
-      void close({ environmentId, input: { ...target, deleteHistory: true } });
+      closePty(pty);
     };
-    // oxlint-disable-next-line react-hooks/exhaustive-deps -- the PTY identity is fixed for this tile
-  }, [environmentId, cwd, terminalId, threadId]);
+  }, [environmentId, cwd, terminalId, threadId, openPty, closePty]);
 
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- writes new PTY output into the imperative Ghostty surface
   useEffect(() => {

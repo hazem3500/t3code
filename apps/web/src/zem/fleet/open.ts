@@ -20,3 +20,11 @@ export function useFleetCanvasOpen() {
     () => false,
   );
 }
+
+export function useNow(intervalMs: number) {
+  const subscribe = (onChange: () => void) => {
+    const timer = setInterval(onChange, intervalMs);
+    return () => clearInterval(timer);
+  };
+  return useSyncExternalStore(subscribe, () => Math.floor(Date.now() / intervalMs) * intervalMs);
+}

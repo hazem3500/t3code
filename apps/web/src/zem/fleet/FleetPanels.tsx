@@ -6,6 +6,7 @@ import { Button } from "../../components/ui/button";
 import { Checkbox } from "../../components/ui/checkbox";
 import { Input } from "../../components/ui/input";
 import { Textarea } from "../../components/ui/textarea";
+import { randomUUID } from "../../lib/utils";
 import type { FleetTile } from "./canvas";
 import type { FleetNode, FleetProjection } from "./graph";
 import { useFleetGit } from "./fleetBindings";
@@ -22,7 +23,7 @@ export function NotePanel({
   onChange: (patch: Partial<FleetTile>) => void;
 }) {
   const [error, setError] = useState("");
-  const tasks = tile.tasks ?? [];
+  const tasks = (tile.tasks ?? []).map((t, i) => (t.id ? t : { ...t, id: `task-${i}` }));
   const photos = (tile.photos ?? []).filter((src) => src.startsWith(WEBP));
 
   const addFiles = async (files: readonly File[]) => {
@@ -74,7 +75,7 @@ export function NotePanel({
         onPaste={onPaste}
       />
       {tasks.map((task, i) => (
-        <label key={i} className="flex items-center gap-2 text-sm">
+        <label key={task.id} className="flex items-center gap-2 text-sm">
           <Checkbox
             checked={task.done}
             onCheckedChange={(done) =>
@@ -106,8 +107,8 @@ export function NotePanel({
       ))}
       {photos.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {photos.map((src, i) => (
-            <div key={i} className="relative">
+          {photos.map((src) => (
+            <div key={src} className="relative">
               <img alt="Pasted screenshot" className="max-h-24 rounded-md border" src={src} />
               <Button
                 className="absolute top-0 right-0"
@@ -131,21 +132,13 @@ export function NotePanel({
         <Button
           size="xs"
           variant="outline"
-          onClick={() => onChange({ tasks: [...tasks, { text: "", done: false }] })}
+          onClick={() => onChange({ tasks: [...tasks, { id: randomUUID(), text: "", done: false }] })}
         >
           ＋ Checklist
         </Button>
       </div>
     </div>
   );
-}
-
-interface PullRequestSummary {
-  readonly number: number;
-  readonly title: string;
-  readonly state: string;
-  readonly url: string;
-  readonly isDraft?: boolean;
 }
 
 export function GitPanel({
@@ -167,7 +160,7 @@ export function GitPanel({
     return <p className="p-3 text-muted-foreground text-sm">Git status unavailable</p>;
   if (!status.isRepo)
     return <p className="p-3 text-muted-foreground text-sm">No Git repository here</p>;
-  const pr: PullRequestSummary | null = status.pr ?? null;
+  const pr = status.pr ?? null;
   const files = status.workingTree.files;
   return (
     <div className="flex h-full flex-col gap-1 overflow-auto p-3 text-sm">
@@ -269,7 +262,7 @@ export function PreviewPanel({
           key={reloads}
           className="min-h-0 w-full flex-1 rounded-md border bg-white"
           referrerPolicy="no-referrer"
-          sandbox="allow-scripts allow-same-origin allow-forms"
+          sandbox="allow-scripts allow-forms"
           src={loaded}
           title="Local web preview"
         />

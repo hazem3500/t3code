@@ -21,86 +21,86 @@ export interface FleetRef {
 export interface FleetMachineInput {
   readonly environmentId: string;
   readonly environmentLabel: string;
-  readonly connectionState?: string;
-  readonly isEnabled?: boolean;
+  readonly connectionState?: string | undefined;
+  readonly isEnabled?: boolean | undefined;
 }
 
 export interface FleetProjectInput {
   readonly environmentId: string;
   readonly id: string | number;
-  readonly title?: string;
-  readonly isScratch?: boolean;
-  readonly workspaceRoot?: string;
+  readonly title?: string | undefined;
+  readonly isScratch?: boolean | undefined;
+  readonly workspaceRoot?: string | undefined;
 }
 
 export interface FleetThreadInput {
   readonly environmentId: string;
   readonly id: string;
   readonly projectId: string | number;
-  readonly title?: string;
-  readonly updatedAt?: string;
-  readonly archivedAt?: string | null;
-  readonly deletedAt?: string | null;
-  readonly worktreePath?: string | null;
-  readonly branch?: string | null;
-  readonly providerInstanceId?: string;
-  readonly modelSelection?: { readonly instanceId?: string; readonly model?: string } | null;
+  readonly title?: string | undefined;
+  readonly updatedAt?: string | undefined;
+  readonly archivedAt?: string | null | undefined;
+  readonly deletedAt?: string | null | undefined;
+  readonly worktreePath?: string | null | undefined;
+  readonly branch?: string | null | undefined;
+  readonly providerInstanceId?: string | undefined;
+  readonly modelSelection?: { readonly instanceId?: string | undefined; readonly model?: string | undefined } | null | undefined;
   readonly latestRun?: {
-    readonly status?: string;
-    readonly runId?: string;
-    readonly startedAt?: string;
-  } | null;
-  readonly lineage?: { readonly parentThreadId?: string | null } | null;
-  readonly delegatedFrom?: FleetRef | null;
-  readonly linkedPullRequest?: unknown;
-  readonly branchPullRequest?: unknown;
-  readonly hasPendingApprovals?: boolean;
-  readonly hasPendingUserInput?: boolean;
-  readonly pendingSubagentRequest?: string | null;
-  readonly runningSubagentCount?: number;
-  readonly settledAt?: string | null;
-  readonly settledOverride?: string | null;
-  readonly snoozedUntil?: string | null;
+    readonly status?: string | undefined;
+    readonly runId?: string | undefined;
+    readonly startedAt?: string | null | undefined;
+  } | null | undefined;
+  readonly lineage?: { readonly parentThreadId?: string | null | undefined } | null | undefined;
+  readonly delegatedFrom?: FleetRef | null | undefined;
+  readonly linkedPullRequest?: unknown | undefined;
+  readonly branchPullRequest?: unknown | undefined;
+  readonly hasPendingApprovals?: boolean | undefined;
+  readonly hasPendingUserInput?: boolean | undefined;
+  readonly pendingSubagentRequest?: string | null | undefined;
+  readonly runningSubagentCount?: number | undefined;
+  readonly settledAt?: string | null | undefined;
+  readonly settledOverride?: string | null | undefined;
+  readonly snoozedUntil?: string | null | undefined;
   readonly source?: {
-    readonly pullRequests?: readonly unknown[];
-    readonly lastError?: string;
-    readonly latestVisibleMessage?: { readonly text?: string } | null;
-  } | null;
+    readonly pullRequests?: readonly unknown[] | undefined;
+    readonly lastError?: string | undefined;
+    readonly latestVisibleMessage?: { readonly text?: string | undefined } | null | undefined;
+  } | null | undefined;
 }
 
 export interface FleetSubagentInput {
   readonly id: string;
-  readonly childThreadId?: string | null;
-  readonly remoteChild?: FleetRef | null;
-  readonly parentNodeId?: string | null;
-  readonly runId?: string | null;
-  readonly status?: string;
-  readonly title?: string;
-  readonly prompt?: string;
-  readonly workflow?: { readonly name?: string } | null;
-  readonly progress?: string;
-  readonly result?: string;
-  readonly model?: string;
-  readonly modelSelection?: { readonly model?: string } | null;
-  readonly updatedAt?: string;
-  readonly startedAt?: string;
+  readonly childThreadId?: string | null | undefined;
+  readonly remoteChild?: FleetRef | null | undefined;
+  readonly parentNodeId?: string | null | undefined;
+  readonly runId?: string | null | undefined;
+  readonly status?: string | undefined;
+  readonly title?: string | undefined;
+  readonly prompt?: string | undefined;
+  readonly workflow?: { readonly name?: string | undefined } | null | undefined;
+  readonly progress?: string | undefined;
+  readonly result?: string | undefined;
+  readonly model?: string | undefined;
+  readonly modelSelection?: { readonly model?: string | undefined } | null | undefined;
+  readonly updatedAt?: string | undefined;
+  readonly startedAt?: string | null | undefined;
 }
 
 export interface FleetItem {
-  readonly type?: string;
-  readonly fileName?: string;
-  readonly toolName?: string;
-  readonly text?: string;
-  readonly input?: string;
-  readonly output?: string;
-  readonly outputOmitted?: boolean;
-  readonly additions?: number;
-  readonly deletions?: number;
+  readonly type?: string | undefined;
+  readonly fileName?: string | undefined;
+  readonly toolName?: string | undefined;
+  readonly text?: string | undefined;
+  readonly input?: string | undefined;
+  readonly output?: string | undefined;
+  readonly outputOmitted?: boolean | undefined;
+  readonly additions?: number | undefined;
+  readonly deletions?: number | undefined;
 }
 
 export interface FleetProjection {
-  readonly visibleTurnItems?: readonly { readonly item?: FleetItem }[];
-  readonly subagents?: readonly FleetSubagentInput[];
+  readonly visibleTurnItems?: readonly { readonly item?: FleetItem | undefined }[] | undefined;
+  readonly subagents?: readonly FleetSubagentInput[] | undefined;
 }
 
 export interface FleetGraphInput {

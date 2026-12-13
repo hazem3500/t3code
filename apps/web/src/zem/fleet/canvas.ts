@@ -33,7 +33,7 @@ export interface FleetTile extends Partial<Box> {
   floating?: boolean;
   last?: { x: number; y: number };
   color?: number;
-  tasks?: { text: string; done: boolean }[];
+  tasks?: { id?: string; text: string; done: boolean }[];
   photos?: string[];
   url?: string;
   env?: string;
