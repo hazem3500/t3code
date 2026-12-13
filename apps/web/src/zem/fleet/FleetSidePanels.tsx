@@ -524,10 +524,7 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
           ) : null}
           <div className="flex h-2 overflow-hidden rounded-full bg-muted">
             {parts.map(([name, value], i) => (
-              <i
-                key={name}
-                style={{ background: BREAKDOWN_COLORS[i], flex: value }}
-              />
+              <i key={name} style={{ background: BREAKDOWN_COLORS[i], flex: value }} />
             ))}
           </div>
           <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
