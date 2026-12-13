@@ -21,13 +21,16 @@ export function previewURL(input: string, origin = globalThis.location?.origin):
   }
 }
 
+const text = (value: unknown) =>
+  typeof value === "string" ? value : value == null ? "" : JSON.stringify(value);
+
 export function activity(projection: FleetProjection | undefined): string {
   const lines: string[] = [];
   for (const { item } of (projection?.visibleTurnItems ?? []).slice(-100)) {
     if (!item) continue;
     if (item.type === "command_execution")
       lines.push(
-        `$ ${item.input ?? ""}\n${item.output?.slice(-5000) ?? (item.outputOmitted ? "[output omitted]" : "")}`,
+        `$ ${text(item.input)}\n${text(item.output).slice(-5000) || (item.outputOmitted ? "[output omitted]" : "")}`,
       );
     if (item.type === "file_change")
       lines.push(
