@@ -28,8 +28,9 @@ import {
 
 import "./zem.css";
 
-const FleetCanvas = lazy(() => import("./fleet/FleetCanvas").then((m) => ({ default: m.FleetCanvas })));
-
+const FleetCanvas = lazy(() =>
+  import("./fleet/FleetCanvas").then((m) => ({ default: m.FleetCanvas })),
+);
 
 /** Global Oz Lab pieces. Mounted once beside the sidebar layout. */
 export function ZemGlobal() {

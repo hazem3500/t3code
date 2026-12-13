@@ -1,6 +1,14 @@
 // Ported from Lxvi101/t3-grid (MIT, Copyright (c) 2026 Levi B). See ./LICENSE.
 import { describe, expect, it } from "vite-plus/test";
-import { H, filterGraph, key, layout, readGraph, type FleetProjection, type FleetThreadInput } from "./graph";
+import {
+  H,
+  filterGraph,
+  key,
+  layout,
+  readGraph,
+  type FleetProjection,
+  type FleetThreadInput,
+} from "./graph";
 
 const now = Date.parse("2026-12-10T12:00:00.000Z");
 type Row = Partial<FleetThreadInput> & { s?: string };
@@ -70,13 +78,19 @@ describe("fleet graph", () => {
   it("applies scope, search, hidden hosts and archived threads", () => {
     const d = load([
       { id: "archived", archivedAt: "yesterday" },
-      { s: "ready", latestRun: { status: "completed" }, updatedAt: new Date(now - 2 * 86400000).toISOString() },
+      {
+        s: "ready",
+        latestRun: { status: "completed" },
+        updatedAt: new Date(now - 2 * 86400000).toISOString(),
+      },
       { id: "waiting", s: "approval" },
     ]);
     expect(filterGraph(d, "24h", "", now).matches).toBe(1);
     expect(filterGraph(d, "7d", "Example", now).matches).toBe(2);
     expect(filterGraph(d, "7d", "", now, "C").matches).toBe(0);
-    expect(filterGraph(d, "live", "", now).visible.get(key("A", "waiting"))!.state).toBe("Approval");
+    expect(filterGraph(d, "live", "", now).visible.get(key("A", "waiting"))!.state).toBe(
+      "Approval",
+    );
   });
 
   it("lays out 96 rows with a cycle and repeated ids without overlaps", () => {
@@ -104,7 +118,10 @@ describe("fleet graph", () => {
       ],
       new Map([[key("A", "root"), { subagents: [{ id: "one", status: "running" }] }]]),
     );
-    expect([...nodes.values()].filter((n) => n.attention).map((n) => n.ref.threadId)).toEqual(["root", "question"]);
+    expect([...nodes.values()].filter((n) => n.attention).map((n) => n.ref.threadId)).toEqual([
+      "root",
+      "question",
+    ]);
     expect(nodes.get(key("A", "guest"))!.state).toBe("Message");
   });
 });

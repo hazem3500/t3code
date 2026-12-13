@@ -97,7 +97,14 @@ export function bounds(items: readonly Box[]) {
 
 export const NOTE_SIZE = [300, 232] as const;
 
-export function newNote(owner: Box & { id: string }, surface: { cards: readonly (Box & { fixed?: boolean })[]; tiles: readonly Box[]; hubs: readonly Box[] }): FleetTile & Box {
+export function newNote(
+  owner: Box & { id: string },
+  surface: {
+    cards: readonly (Box & { fixed?: boolean })[];
+    tiles: readonly Box[];
+    hubs: readonly Box[];
+  },
+): FleetTile & Box {
   const [w, h] = NOTE_SIZE;
   const box = { x: owner.x + owner.w + 34, y: owner.y, w, h };
   const used = [...surface.cards, ...surface.tiles, ...surface.hubs];
@@ -108,7 +115,10 @@ export function newNote(owner: Box & { id: string }, surface: { cards: readonly 
     { ...box, x: owner.x, y: owner.y - h - 32 },
   ];
   const fixed = [...surface.tiles, ...surface.hubs, ...surface.cards.filter((n) => n.fixed)];
-  const target = options.find((b) => !used.some((a) => overlaps(a, b))) || options.find((b) => !fixed.some((a) => overlaps(a, b))) || box;
+  const target =
+    options.find((b) => !used.some((a) => overlaps(a, b))) ||
+    options.find((b) => !fixed.some((a) => overlaps(a, b))) ||
+    box;
   clearBelow(target, fixed);
   return { id: randomUUID(), type: "note", owner: owner.id, text: "", ...geometry(target, owner) };
 }
@@ -152,14 +162,25 @@ function freeTiles(state: FleetBoard, allNodes: ReadonlyMap<string, FleetNode>, 
   return tiles;
 }
 
-function pinnedTiles(state: FleetBoard, allNodes: ReadonlyMap<string, FleetNode>, index: ReadonlyMap<string, FleetNode>) {
+function pinnedTiles(
+  state: FleetBoard,
+  allNodes: ReadonlyMap<string, FleetNode>,
+  index: ReadonlyMap<string, FleetNode>,
+) {
   const tiles: (FleetTile & Box)[] = [];
   for (const tile of Object.values(state.tiles)) {
     if (!tile.floating || !tile.owner) continue;
     const owner = index.get(tile.owner);
     const base = { x: 0, y: 0, w: 0, h: 0, ...tile };
-    if (owner) tiles.push({ ...base, x: owner.x + (tile.x ?? 0), y: owner.y + (tile.y ?? 0), color: owner.color });
-    else if (!allNodes.has(tile.owner) && tile.last) tiles.push({ ...base, ...tile.last, color: 3 });
+    if (owner)
+      tiles.push({
+        ...base,
+        x: owner.x + (tile.x ?? 0),
+        y: owner.y + (tile.y ?? 0),
+        color: owner.color,
+      });
+    else if (!allNodes.has(tile.owner) && tile.last)
+      tiles.push({ ...base, ...tile.last, color: 3 });
   }
   return tiles;
 }
@@ -176,7 +197,13 @@ export interface FleetSurface {
   height: number;
 }
 
-function finish(cards: FleetNode[], hubs: (FleetHub & Box)[], frames: FleetSurface["frames"], tiles: FleetSurface["tiles"], paths: FleetPath[]): FleetSurface {
+function finish(
+  cards: FleetNode[],
+  hubs: (FleetHub & Box)[],
+  frames: FleetSurface["frames"],
+  tiles: FleetSurface["tiles"],
+  paths: FleetPath[],
+): FleetSurface {
   const index = new Map(cards.map((n) => [n.id, n]));
   for (const t of tiles) {
     const owner = t.owner ? index.get(t.owner) : undefined;
@@ -187,7 +214,12 @@ function finish(cards: FleetNode[], hubs: (FleetHub & Box)[], frames: FleetSurfa
 
 const hubBox = (g: FleetHub): FleetHub & Box => ({ ...g, x: g.x - 147, w: 294, h: HUB_HEIGHT });
 
-export function arrange(graph: FilteredGraph, state: FleetBoard, allNodes: ReadonlyMap<string, FleetNode>, query = ""): FleetSurface {
+export function arrange(
+  graph: FilteredGraph,
+  state: FleetBoard,
+  allNodes: ReadonlyMap<string, FleetNode>,
+  query = "",
+): FleetSurface {
   if (state.projects) return arrangeProjects(graph, state, allNodes, query);
   const base = layout(graph);
   const cards: FleetNode[] = [];
@@ -217,7 +249,8 @@ export function arrange(graph: FilteredGraph, state: FleetBoard, allNodes: Reado
   if (!changed) paths.push(...base.paths);
   else
     for (const n of cards) {
-      const parent: Rect & { env?: string } | undefined = (n.parent ? index.get(n.parent) : undefined) || hosts.get(n.env);
+      const parent: (Rect & { env?: string }) | undefined =
+        (n.parent ? index.get(n.parent) : undefined) || hosts.get(n.env);
       if (parent && parent !== n) {
         n.topPort = parent.y + parent.h <= n.y;
         paths.push(edge(parent, n, live(n.state), !!parent.env && parent.env !== n.env));
@@ -227,14 +260,21 @@ export function arrange(graph: FilteredGraph, state: FleetBoard, allNodes: Reado
   return finish(cards, hubs, [], tiles, paths);
 }
 
-function arrangeProjects(graph: FilteredGraph, state: FleetBoard, allNodes: ReadonlyMap<string, FleetNode>, query: string): FleetSurface {
+function arrangeProjects(
+  graph: FilteredGraph,
+  state: FleetBoard,
+  allNodes: ReadonlyMap<string, FleetNode>,
+  query: string,
+): FleetSurface {
   const base = layoutProjects(graph, query ? {} : state.collapsed);
   const hubs = base.hubs.map(hubBox);
   const cards: FleetNode[] = [];
   const frames: FleetSurface["frames"] = [];
   const paths: FleetPath[] = [];
   const taken: Box[] = [...hubs];
-  const order = [...base.frames].sort((a, b) => Number(!!state.frames[b.id]) - Number(!!state.frames[a.id]));
+  const order = [...base.frames].sort(
+    (a, b) => Number(!!state.frames[b.id]) - Number(!!state.frames[a.id]),
+  );
   for (const f of order) {
     const manual = !f.loose ? state.frames[f.id] : undefined;
     const origin = f.loose ? { x: 0, y: 0 } : manual ? { ...manual } : { x: f.x, y: f.y };
@@ -290,7 +330,8 @@ function arrangeProjects(graph: FilteredGraph, state: FleetBoard, allNodes: Read
     if (hub) paths.push({ ...edge(hub, f, f.active), color: hub.color });
   }
   for (const n of cards) {
-    const parent: (Rect & { env?: string }) | undefined | false = (n.parent ? index.get(n.parent) : undefined) || (!n.frame && hosts.get(n.env));
+    const parent: (Rect & { env?: string }) | undefined | false =
+      (n.parent ? index.get(n.parent) : undefined) || (!n.frame && hosts.get(n.env));
     if (parent && parent !== n) {
       n.topPort = parent.y + parent.h <= n.y;
       paths.push(edge(parent, n, live(n.state), !!parent.env && parent.env !== n.env));

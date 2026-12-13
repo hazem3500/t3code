@@ -32,6 +32,7 @@ export function useFleetGraph(hosts: readonly FleetHost[]): FleetGraph {
     })),
     projects,
     threads: threads as unknown as FleetThreadInput[],
-    status: (t) => resolveThreadListStatus(t as unknown as Parameters<typeof resolveThreadListStatus>[0]),
+    status: (t) =>
+      resolveThreadListStatus(t as unknown as Parameters<typeof resolveThreadListStatus>[0]),
   });
 }

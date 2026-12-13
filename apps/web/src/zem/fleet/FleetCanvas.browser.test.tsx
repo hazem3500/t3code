@@ -28,26 +28,26 @@ it.each([
   ["desktop", 1280, 800],
   ["390px phone", 390, 800],
 ] as const)("opens and closes the Fleet canvas on %s", async (_name, width, height) => {
-    using stack = new DisposableStack();
-    const style = document.createElement("style");
-    style.textContent = appCss;
-    document.head.append(style);
-    stack.defer(() => style.remove());
-    stack.defer(() => setFleetCanvasOpen(false));
-    document.body.className = "bg-background text-foreground";
-    await page.viewport(width, height);
-    vi.mocked(useProjects).mockReturnValue([]);
-    vi.mocked(useThreadShells).mockReturnValue([THREAD]);
+  using stack = new DisposableStack();
+  const style = document.createElement("style");
+  style.textContent = appCss;
+  document.head.append(style);
+  stack.defer(() => style.remove());
+  stack.defer(() => setFleetCanvasOpen(false));
+  document.body.className = "bg-background text-foreground";
+  await page.viewport(width, height);
+  vi.mocked(useProjects).mockReturnValue([]);
+  vi.mocked(useThreadShells).mockReturnValue([THREAD]);
 
-    await using screen = await render(<FleetCanvas />);
-    expect(document.querySelector('[data-fleet="canvas"]')).toBeNull();
+  await using screen = await render(<FleetCanvas />);
+  expect(document.querySelector('[data-fleet="canvas"]')).toBeNull();
 
-    setFleetCanvasOpen(true);
-    await expect.element(screen.getByRole("dialog", { name: "Fleet canvas" })).toBeVisible();
-    expect(document.documentElement.hasAttribute("data-zem-fleet-open")).toBe(true);
-    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+  setFleetCanvasOpen(true);
+  await expect.element(screen.getByRole("dialog", { name: "Fleet canvas" })).toBeVisible();
+  expect(document.documentElement.hasAttribute("data-zem-fleet-open")).toBe(true);
+  expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
 
-    await userEvent.click(screen.getByRole("button", { name: "Close Fleet canvas" }));
-    expect(document.querySelector('[data-fleet="canvas"]')).toBeNull();
-    expect(document.documentElement.hasAttribute("data-zem-fleet-open")).toBe(false);
+  await userEvent.click(screen.getByRole("button", { name: "Close Fleet canvas" }));
+  expect(document.querySelector('[data-fleet="canvas"]')).toBeNull();
+  expect(document.documentElement.hasAttribute("data-zem-fleet-open")).toBe(false);
 });

@@ -23,7 +23,9 @@ describe("fleet resources", () => {
     expect(s.gpu).toBeNull();
     expect(snapshot({ ...result, value: { cpuUtilization: 0 } }, now).cpu).toBe(0);
     expect(snapshot({ ...result, value: { cpuUtilization: null } }, now).cpu).toBeNull();
-    expect(snapshot({ ...result, value: { totalMemoryBytes: 0, availableMemoryBytes: 0 } }, now).ram).toBeNull();
+    expect(
+      snapshot({ ...result, value: { totalMemoryBytes: 0, availableMemoryBytes: 0 } }, now).ram,
+    ).toBeNull();
     expect(snapshot(result, now + 36000).status).toBe("Stale");
     expect(snapshot({ _tag: "Failure" }).status).toBe("Unavailable");
     expect(snapshot(undefined).status).toBe("Sampling…");

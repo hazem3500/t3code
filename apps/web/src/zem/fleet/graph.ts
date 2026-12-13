@@ -1,7 +1,17 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 // Ported from Lxvi101/t3-grid (MIT, Copyright (c) 2026 Levi B). See ./LICENSE.
 
-export type FleetState = "Running" | "Waiting" | "Message" | "Input" | "Approval" | "Limited" | "Failed" | "Stopped" | "Done" | "Idle";
+export type FleetState =
+  | "Running"
+  | "Waiting"
+  | "Message"
+  | "Input"
+  | "Approval"
+  | "Limited"
+  | "Failed"
+  | "Stopped"
+  | "Done"
+  | "Idle";
 
 export interface FleetRef {
   readonly environmentId: string;
@@ -35,7 +45,11 @@ export interface FleetThreadInput {
   readonly branch?: string | null;
   readonly providerInstanceId?: string;
   readonly modelSelection?: { readonly instanceId?: string; readonly model?: string } | null;
-  readonly latestRun?: { readonly status?: string; readonly runId?: string; readonly startedAt?: string } | null;
+  readonly latestRun?: {
+    readonly status?: string;
+    readonly runId?: string;
+    readonly startedAt?: string;
+  } | null;
   readonly lineage?: { readonly parentThreadId?: string | null } | null;
   readonly delegatedFrom?: FleetRef | null;
   readonly linkedPullRequest?: unknown;
@@ -100,11 +114,11 @@ export interface FleetNode {
   title: string;
   project: string;
   projectKey: string;
-  cwd?: string | null;
+  cwd?: string | null | undefined;
   pr?: unknown | undefined;
   provider?: string | undefined;
   model: string;
-  branch?: string | null;
+  branch?: string | null | undefined;
   state: FleetState;
   attention: string | null;
   updated: number;
@@ -123,7 +137,7 @@ export interface FleetNode {
   w: number;
   h: number;
   color: number;
-  frame?: string | null;
+  frame?: string | null | undefined;
   topPort?: boolean | undefined;
 }
 
@@ -153,14 +167,21 @@ export interface FilteredGraph {
 
 export type FleetScope = "live" | "24h" | "7d";
 
-export const key = (env: string, id: string | number | readonly unknown[]) => JSON.stringify([env, id]);
-const refKey = (ref: FleetRef | null | undefined) => (ref ? key(ref.environmentId, ref.threadId) : undefined);
+export const key = (env: string, id: string | number | readonly unknown[]) =>
+  JSON.stringify([env, id]);
+const refKey = (ref: FleetRef | null | undefined) =>
+  ref ? key(ref.environmentId, ref.threadId) : undefined;
 const time = (date: string | undefined | null) => Date.parse(date ?? "") || 0;
-const clean = (value: unknown) => String(value ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
+const clean = (value: unknown) =>
+  String(value ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 200);
 
 export const live = (s: string) =>
   ["Running", "Waiting", "Message", "Input", "Approval", "Limited"].includes(s);
-const rank = (s: string) => (["Input", "Approval", "Limited"].includes(s) ? 0 : live(s) ? 1 : s === "Failed" ? 2 : 3);
+const rank = (s: string) =>
+  ["Input", "Approval", "Limited"].includes(s) ? 0 : live(s) ? 1 : s === "Failed" ? 2 : 3;
 
 const SPECIAL_STATUS: Record<string, FleetState> = {
   approval: "Approval",
@@ -219,10 +240,17 @@ function describe(item: FleetItem | undefined) {
 
 const blank = { x: 0, y: 0, w: 0, h: 0, color: 0, children: [], context: false } as const;
 
-export function readGraph(input: FleetGraphInput, projections: ReadonlyMap<string, FleetProjection | undefined> = new Map()): FleetGraph {
+export function readGraph(
+  input: FleetGraphInput,
+  projections: ReadonlyMap<string, FleetProjection | undefined> = new Map(),
+): FleetGraph {
   const hosts = input.machines
     .filter((m) => m.isEnabled !== false)
-    .map((m) => ({ id: m.environmentId, name: m.environmentLabel, online: m.connectionState === "connected" }));
+    .map((m) => ({
+      id: m.environmentId,
+      name: m.environmentLabel,
+      online: m.connectionState === "connected",
+    }));
   const names = new Map(hosts.map((m) => [m.id, m.name]));
   const labels = new Map(input.projects.map((p) => [key(p.environmentId, p.id), p]));
   const nodes = new Map<string, FleetNode>();
@@ -267,9 +295,14 @@ export function readGraph(input: FleetGraphInput, projections: ReadonlyMap<strin
       updated: time(t.updatedAt),
       started: time(t.latestRun?.startedAt),
       subCount: t.runningSubagentCount || 0,
-      open: t.settledAt == null && t.settledOverride !== "settled" && !(Date.parse(t.snoozedUntil ?? "") > Date.now()),
+      open:
+        t.settledAt == null &&
+        t.settledOverride !== "settled" &&
+        !(Date.parse(t.snoozedUntil ?? "") > Date.now()),
       run: t.latestRun?.runId,
-      info: activity || clean(raw?.lastError && s === "Failed" ? raw.lastError : raw?.latestVisibleMessage?.text),
+      info:
+        activity ||
+        clean(raw?.lastError && s === "Failed" ? raw.lastError : raw?.latestVisibleMessage?.text),
     });
   }
   for (const [id, projection] of projections) {
@@ -277,7 +310,8 @@ export function readGraph(input: FleetGraphInput, projections: ReadonlyMap<strin
     if (!root || !projection) continue;
     const ids = new Map<string, string>();
     for (const a of projection.subagents ?? []) {
-      const child = refKey(a.remoteChild) || (a.childThreadId ? key(root.env, a.childThreadId) : undefined);
+      const child =
+        refKey(a.remoteChild) || (a.childThreadId ? key(root.env, a.childThreadId) : undefined);
       const existing = child ? nodes.get(child) : undefined;
       if (child && existing) {
         ids.set(a.id, child);
@@ -324,9 +358,18 @@ export function filterGraph(
   for (const n of nodes.values()) {
     if (machine && n.env !== machine) continue;
     if (!pins.has(n.id) && !live(n.state) && (scope === "live" || n.updated < cutoff)) continue;
-    if (q && ![n.title, n.project, n.model, n.branch, n.host, n.info].join(" ").toLowerCase().includes(q)) continue;
+    if (
+      q &&
+      ![n.title, n.project, n.model, n.branch, n.host, n.info].join(" ").toLowerCase().includes(q)
+    )
+      continue;
     matches.add(n.id);
-    for (let p: FleetNode | undefined = n; p && !keep.has(p.id); p = p.parent ? nodes.get(p.parent) : undefined) keep.add(p.id);
+    for (
+      let p: FleetNode | undefined = n;
+      p && !keep.has(p.id);
+      p = p.parent ? nodes.get(p.parent) : undefined
+    )
+      keep.add(p.id);
   }
   const visible = new Map<string, FleetNode>(
     [...keep].map((id) => [id, { ...nodes.get(id)!, children: [], context: !matches.has(id) }]),
@@ -359,7 +402,10 @@ export function filterGraph(
     );
   }
   const shown = groups.filter((g) => g.roots.length);
-  shown.sort((a, b) => Number(b.roots.some((n) => live(n.state))) - Number(a.roots.some((n) => live(n.state))));
+  shown.sort(
+    (a, b) =>
+      Number(b.roots.some((n) => live(n.state))) - Number(a.roots.some((n) => live(n.state))),
+  );
   return { groups: shown, links, visible, matches: matches.size };
 }
 
@@ -391,7 +437,8 @@ export function layout(graph: FilteredGraph): FleetLayout {
   const hubs: FleetHub[] = [];
   let x = 0;
   let height = 0;
-  const line = (d: string, g: FleetGroup, active = false) => paths.push({ d, color: g.color, active });
+  const line = (d: string, g: FleetGroup, active = false) =>
+    paths.push({ d, color: g.color, active });
   const drop = (from: number[], to: number[], mid: number) =>
     `M${from[0]} ${from[1]} C${from[0]} ${mid} ${to[0]} ${mid} ${to[0]} ${to[1]}`;
   for (const g of graph.groups) {
@@ -485,7 +532,10 @@ export interface FleetProjectLayout {
   cards: FleetNode[];
 }
 
-export function layoutProjects(graph: FilteredGraph, collapsed: Record<string, boolean> = {}): FleetProjectLayout {
+export function layoutProjects(
+  graph: FilteredGraph,
+  collapsed: Record<string, boolean> = {},
+): FleetProjectLayout {
   const hubs: FleetHub[] = [];
   const frames: FleetFrame[] = [];
   const cards: FleetNode[] = [];
@@ -506,13 +556,25 @@ export function layoutProjects(graph: FilteredGraph, collapsed: Record<string, b
       const folded = !loose && !!collapsed[id];
       const color = hash(id);
       const members: FleetNode[] = [];
-      const cols = folded ? 1 : roots.length <= 2 ? roots.length : Math.min(3, Math.ceil(Math.sqrt(roots.length / 1.3)));
+      const cols = folded
+        ? 1
+        : roots.length <= 2
+          ? roots.length
+          : Math.min(3, Math.ceil(Math.sqrt(roots.length / 1.3)));
       const heights = Array<number>(cols).fill(0);
       const place = (n: FleetNode, left: number, top: number, depth: number): number => {
-        Object.assign(n, { x: left, y: top, w: W - depth * 22, h: H, color: loose ? g.color : color, frame: loose ? null : id });
+        Object.assign(n, {
+          x: left,
+          y: top,
+          w: W - depth * 22,
+          h: H,
+          color: loose ? g.color : color,
+          frame: loose ? null : id,
+        });
         members.push(n);
         let bottom = top + H;
-        for (const c of n.children) bottom = place(c, left + (depth < 5 ? 22 : 0), bottom + 16, Math.min(depth + 1, 5));
+        for (const c of n.children)
+          bottom = place(c, left + (depth < 5 ? 22 : 0), bottom + 16, Math.min(depth + 1, 5));
         return bottom;
       };
       if (!folded)
