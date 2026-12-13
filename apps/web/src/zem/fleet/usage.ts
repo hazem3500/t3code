@@ -47,6 +47,7 @@ export interface LimitConfig {
   }[];
   readonly usageLimitSources?: readonly {
     readonly label: string;
+    readonly error?: unknown;
     readonly accounts?: readonly {
       readonly driver: string;
       readonly plan?: string;

@@ -71,3 +71,40 @@ export const gib = (bytes: number) =>
 export const percent = (n: number | null | undefined) => (n == null ? "-" : n + "%");
 export const loadLevel = (n: number | null | undefined) =>
   n == null ? "missing" : n >= 95 ? "high" : n >= 80 ? "busy" : "normal";
+
+export const GPU_COMMANDS: Record<string, string> = {
+  darwin: `/usr/sbin/ioreg -r -d 1 -c IOAccelerator | /usr/bin/awk -F '"Device Utilization %"=' 'NF>1 {print "FLEET_GPU=" int($2)} END {print "FLEET_END"}'`,
+  linux: `/bin/sh -c 'if command -v nvidia-smi >/dev/null; then nvidia-smi --query-gpu=utilization.gpu --format=csv,noheader,nounits; else for f in /sys/class/drm/card*/device/gpu_busy_percent; do if [ -r "$f" ]; then cat "$f"; fi; done; fi' | /usr/bin/awk '/^[0-9]+$/ {print "FLEET_GPU=" $1} END {print "FLEET_END"}'`,
+  windows: `powershell.exe -NoProfile -NonInteractive -Command "Get-CimInstance Win32_PerfFormattedData_GPUPerformanceCounters_GPUEngine | Select-Object Name,UtilizationPercentage | ConvertTo-Csv -NoTypeInformation; Write-Output FLEET_END"`,
+};
+
+const ANSI = /\x1b\[[0-?]*[ -/]*[@-~]/g;
+const ENGINE_ROW = /^"pid_\d+_(luid_[^"]+_phys_\d+_eng_\d+)_engtype_[^"]+","(\d+)"$/i;
+
+export function parseGPU(data: string): number | null | undefined {
+  const values: number[] = [];
+  const engines = new Map<string, number>();
+  for (const raw of data.replace(ANSI, "").split(/[\r\n]+/)) {
+    const line = raw.trim();
+    const sample = line.match(/^FLEET_GPU=(\d{1,3})$/);
+    if (sample && Number(sample[1]) <= 100) values.push(Number(sample[1]));
+    const row = line.match(ENGINE_ROW);
+    if (row) engines.set(row[1]!, (engines.get(row[1]!) ?? 0) + Number(row[2]));
+    if (line === "FLEET_END")
+      return values.length || engines.size
+        ? Math.min(100, Math.max(...values, ...engines.values()))
+        : null;
+  }
+  return undefined;
+}
+
+export interface TerminalChunk {
+  readonly startOffset: number;
+  readonly data: string;
+}
+export function readSince(chunks: readonly TerminalChunk[], start: number): string {
+  return chunks
+    .filter((chunk) => chunk.startOffset + chunk.data.length > start)
+    .map((chunk) => chunk.data.slice(Math.max(0, start - chunk.startOffset)))
+    .join("");
+}
