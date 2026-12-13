@@ -184,7 +184,9 @@ function FleetCanvasView() {
     [graph, scope, query, now, machine, board],
   );
   const needs = [...graph.nodes.values()].filter((n) => NEEDS.has(n.state));
-  const chosen = selected ? (surface.cards.find((n) => n.id === selected) ?? graph.nodes.get(selected)) : undefined;
+  const chosen = selected
+    ? (surface.cards.find((n) => n.id === selected) ?? graph.nodes.get(selected))
+    : undefined;
   const hasContent = surface.cards.length + surface.tiles.length > 0;
 
   const commit = (next: FleetBoard, persist = true) => {
@@ -268,7 +270,9 @@ function FleetCanvasView() {
       commit({ ...current, tiles: { ...current.tiles, [note.id]: note } });
       return;
     }
-    const existing = Object.values(current.tiles).find((t) => t.owner === node.id && t.type === kind);
+    const existing = Object.values(current.tiles).find(
+      (t) => t.owner === node.id && t.type === kind,
+    );
     if (existing) {
       const { [existing.id]: _removed, ...rest } = current.tiles;
       commit({ ...current, tiles: rest });
@@ -301,7 +305,10 @@ function FleetCanvasView() {
     const y = surface.top + ((rect?.height ?? 400) / 2 - view.y) / view.k - h / 2;
     const id = randomUUID();
     const current = boardRef.current;
-    commit({ ...current, tiles: { ...current.tiles, [id]: { id, type: "note", text: "", x, y, w, h } } });
+    commit({
+      ...current,
+      tiles: { ...current.tiles, [id]: { id, type: "note", text: "", x, y, w, h } },
+    });
   };
 
   const begin = (e: ReactPointerEvent, next: Drag) => {
@@ -312,7 +319,9 @@ function FleetCanvasView() {
   };
 
   const frameAt = (cx: number, cy: number) =>
-    surface.frames.find((f) => !f.folded && cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h);
+    surface.frames.find(
+      (f) => !f.folded && cx >= f.x && cx <= f.x + f.w && cy >= f.y && cy <= f.y + f.h,
+    );
 
   const moveCard = (d: Extract<Drag, { kind: "card" }>, dx: number, dy: number) => {
     const box = { ...d.box, x: d.box.x + dx, y: d.box.y + dy };
@@ -337,7 +346,11 @@ function FleetCanvasView() {
       const before = Math.hypot(previous.x - other.x, previous.y - other.y);
       const after = Math.hypot(moved.x - other.x, moved.y - other.y);
       if (before > 0 && after > 0)
-        zoomAt(after / before, (moved.x + other.x) / 2 - rect.left, (moved.y + other.y) / 2 - rect.top);
+        zoomAt(
+          after / before,
+          (moved.x + other.x) / 2 - rect.left,
+          (moved.y + other.y) / 2 - rect.top,
+        );
       return;
     }
     const d = drag.current;
@@ -356,7 +369,10 @@ function FleetCanvasView() {
     } else if (d.kind === "frame") {
       const current = boardRef.current;
       commit(
-        { ...current, frames: { ...current.frames, [d.id]: { x: d.origin.x + dx, y: d.origin.y + dy } } },
+        {
+          ...current,
+          frames: { ...current.frames, [d.id]: { x: d.origin.x + dx, y: d.origin.y + dy } },
+        },
         false,
       );
     } else if (d.kind === "tile") patchTile(d.id, { x: d.ox + dx, y: d.oy + dy }, false);
@@ -389,12 +405,17 @@ function FleetCanvasView() {
   const cwdFor = (environmentId: string) =>
     phone
       ? null
-      : (projects.find((p) => p.environmentId === environmentId && p.workspaceRoot)?.workspaceRoot ?? null);
+      : (projects.find((p) => p.environmentId === environmentId && p.workspaceRoot)
+          ?.workspaceRoot ?? null);
 
-  const machineLabel = machine ? (hosts.find((h) => h.id === machine)?.name ?? "All machines") : "All machines";
+  const machineLabel = machine
+    ? (hosts.find((h) => h.id === machine)?.name ?? "All machines")
+    : "All machines";
   const pinnedKinds = new Set<PinKind>(
     chosen
-      ? Object.values(board.tiles).flatMap((t) => (t.owner === chosen.id ? [t.type as PinKind] : []))
+      ? Object.values(board.tiles).flatMap((t) =>
+          t.owner === chosen.id ? [t.type as PinKind] : [],
+        )
       : [],
   );
 
@@ -483,20 +504,37 @@ function FleetCanvasView() {
         <Button size="icon-sm" variant="outline" aria-label="Fit to screen" onClick={fit}>
           <MaximizeIcon />
         </Button>
-        <Button size="icon-sm" variant="outline" aria-label="Zoom out" onClick={() => zoomCenter(0.8)}>
+        <Button
+          size="icon-sm"
+          variant="outline"
+          aria-label="Zoom out"
+          onClick={() => zoomCenter(0.8)}
+        >
           <MinusIcon />
         </Button>
-        <Button size="icon-sm" variant="outline" aria-label="Zoom in" onClick={() => zoomCenter(1.25)}>
+        <Button
+          size="icon-sm"
+          variant="outline"
+          aria-label="Zoom in"
+          onClick={() => zoomCenter(1.25)}
+        >
           <PlusIcon />
         </Button>
-        <Button size="icon-sm" variant="outline" aria-label="Close Fleet canvas" onClick={() => setFleetCanvasOpen(false)}>
+        <Button
+          size="icon-sm"
+          variant="outline"
+          aria-label="Close Fleet canvas"
+          onClick={() => setFleetCanvasOpen(false)}
+        >
           <XIcon />
         </Button>
       </header>
 
       {needs.length ? (
         <section data-fleet="needs" aria-label="Needs input" className="border-b px-3 py-2">
-          <h3 className="text-xs font-medium text-warning-foreground">Needs input ({needs.length})</h3>
+          <h3 className="text-xs font-medium text-warning-foreground">
+            Needs input ({needs.length})
+          </h3>
           <ul className="mt-1 flex gap-2 overflow-x-auto">
             {needs.map((n) => (
               <li key={n.id} className="shrink-0">
@@ -545,7 +583,12 @@ function FleetCanvasView() {
             transform: `translate(${view.x - surface.left * view.k}px, ${view.y - surface.top * view.k}px) scale(${view.k})`,
           }}
         >
-          <svg className="pointer-events-none absolute overflow-visible" width="1" height="1" aria-hidden>
+          <svg
+            className="pointer-events-none absolute overflow-visible"
+            width="1"
+            height="1"
+            aria-hidden
+          >
             {surface.paths.map((p, i) => (
               <path
                 key={`${i}${p.d}`}
@@ -562,13 +605,24 @@ function FleetCanvasView() {
             <div
               key={f.id}
               data-fleet-frame=""
-              className={cn("absolute rounded-2xl border border-dashed bg-muted/20", f.active && "border-solid")}
+              className={cn(
+                "absolute rounded-2xl border border-dashed bg-muted/20",
+                f.active && "border-solid",
+              )}
               style={{ left: f.x, top: f.y, width: f.w, height: f.h, borderColor: color(f.color) }}
             >
               <div
                 className="flex cursor-grab items-center gap-2 px-3 py-2 text-xs active:cursor-grabbing"
                 style={{ height: f.head }}
-                onPointerDown={(e) => begin(e, { kind: "frame", id: f.id, sx: e.clientX, sy: e.clientY, origin: f.origin })}
+                onPointerDown={(e) =>
+                  begin(e, {
+                    kind: "frame",
+                    id: f.id,
+                    sx: e.clientX,
+                    sy: e.clientY,
+                    origin: f.origin,
+                  })
+                }
               >
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-sm font-medium">{f.name}</div>
@@ -596,7 +650,9 @@ function FleetCanvasView() {
               style={{ left: h.x, top: h.y, width: h.w, height: h.h }}
             >
               <b>{h.name}</b>
-              <div className="text-muted-foreground">{h.online ? `${h.count} threads` : "Offline"}</div>
+              <div className="text-muted-foreground">
+                {h.online ? `${h.count} threads` : "Offline"}
+              </div>
             </div>
           ))}
           {surface.cards.map((n) => (
@@ -634,15 +690,24 @@ function FleetCanvasView() {
               }}
             >
               <div className="flex items-center gap-1.5">
-                <span className={cn("size-1.5 shrink-0 rounded-full", live(n.state) ? "bg-success" : "bg-muted-foreground")} />
+                <span
+                  className={cn(
+                    "size-1.5 shrink-0 rounded-full",
+                    live(n.state) ? "bg-success" : "bg-muted-foreground",
+                  )}
+                />
                 <span className="truncate text-muted-foreground">{n.state}</span>
-                {n.subCount ? <span className="ms-auto text-muted-foreground">{n.subCount} sub</span> : null}
+                {n.subCount ? (
+                  <span className="ms-auto text-muted-foreground">{n.subCount} sub</span>
+                ) : null}
               </div>
               <div className="mt-1 line-clamp-2 text-sm font-medium">{n.title}</div>
               <div className="mt-1 truncate text-muted-foreground">
                 {[n.project, n.branch, n.model].filter(Boolean).join(" · ")}
               </div>
-              {n.info ? <div className="mt-1 line-clamp-2 text-muted-foreground">{n.info}</div> : null}
+              {n.info ? (
+                <div className="mt-1 line-clamp-2 text-muted-foreground">{n.info}</div>
+              ) : null}
             </div>
           ))}
           {surface.tiles.map((t) => {
@@ -700,13 +765,21 @@ function FleetCanvasView() {
                   ) : t.type === "git" && owner ? (
                     <GitPanel node={owner} environmentIds={environmentIds} online={online} />
                   ) : t.type === "activity" && owner ? (
-                    <ActivityPanel projection={projections.get(key(owner.ref.environmentId, owner.ref.threadId))} />
+                    <ActivityPanel
+                      projection={projections.get(key(owner.ref.environmentId, owner.ref.threadId))}
+                    />
                   ) : t.type === "terminal" && environmentId && t.cwd && !phone ? (
-                    <TerminalTile environmentId={environmentId} cwd={t.cwd} terminalId={t.terminalId ?? t.id} />
+                    <TerminalTile
+                      environmentId={environmentId}
+                      cwd={t.cwd}
+                      terminalId={t.terminalId ?? t.id}
+                    />
                   ) : t.type === "device" && environmentId && !phone ? (
                     <DeviceTile environmentId={environmentId} />
                   ) : (
-                    <p className="p-3 text-sm text-muted-foreground">Not available on this device</p>
+                    <p className="p-3 text-sm text-muted-foreground">
+                      Not available on this device
+                    </p>
                   )}
                 </div>
                 {t.type !== "note" ? (
@@ -714,7 +787,14 @@ function FleetCanvasView() {
                     aria-hidden
                     className="absolute end-0 bottom-0 size-4 cursor-nwse-resize"
                     onPointerDown={(e) =>
-                      begin(e, { kind: "size", id: t.id, sx: e.clientX, sy: e.clientY, w: t.w, h: t.h })
+                      begin(e, {
+                        kind: "size",
+                        id: t.id,
+                        sx: e.clientX,
+                        sy: e.clientY,
+                        w: t.w,
+                        h: t.h,
+                      })
                     }
                   />
                 ) : null}
@@ -733,12 +813,22 @@ function FleetCanvasView() {
           >
             <div className="flex items-center justify-between border-b px-3 py-2">
               <h3 className="text-sm font-medium">{panel === "machines" ? "Machines" : "Usage"}</h3>
-              <Button size="icon-sm" variant="ghost" aria-label="Close panel" onClick={() => setPanel(null)}>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                aria-label="Close panel"
+                onClick={() => setPanel(null)}
+              >
                 <XIcon />
               </Button>
             </div>
             {panel === "machines" ? (
-              <MachinesPanel hosts={hosts} environmentIds={environmentIds} osFor={osFor} cwdFor={cwdFor} />
+              <MachinesPanel
+                hosts={hosts}
+                environmentIds={environmentIds}
+                osFor={osFor}
+                cwdFor={cwdFor}
+              />
             ) : (
               <UsagePanel hosts={hosts} configFor={limitConfig} now={now} />
             )}

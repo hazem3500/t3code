@@ -96,7 +96,10 @@ export function TerminalTile({
       onSelectionChange: () => {},
       beforeKey: (event) => event.key !== "Tab",
       onLinkActivate: (url) => {
-        if (/^https?:\/\//i.test(url)) void ensureLocalApi().shell.openExternal(url).catch(() => {});
+        if (/^https?:\/\//i.test(url))
+          void ensureLocalApi()
+            .shell.openExternal(url)
+            .catch(() => {});
       },
     })
       .then((terminal) => {

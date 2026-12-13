@@ -48,7 +48,11 @@ type GpuProbe =
   | { state: "running"; value: number | null }
   | { state: "error"; message: string };
 
-function useGpuProbe(environmentId: EnvironmentId | null, os: string | undefined, cwd: string | null) {
+function useGpuProbe(
+  environmentId: EnvironmentId | null,
+  os: string | undefined,
+  cwd: string | null,
+) {
   const open = useAtomCommand(terminalEnvironment.open, { reportFailure: false });
   const write = useAtomCommand(terminalEnvironment.write, { reportFailure: false });
   const close = useAtomCommand(terminalEnvironment.close, { reportFailure: false });
@@ -120,7 +124,15 @@ function useGpuProbe(environmentId: EnvironmentId | null, os: string | undefined
   return { probe, supported, start, stop };
 }
 
-function Meter({ label, value, detail }: { label: string; value: number | null | undefined; detail?: string }) {
+function Meter({
+  label,
+  value,
+  detail,
+}: {
+  label: string;
+  value: number | null | undefined;
+  detail?: string;
+}) {
   return (
     <div className="grid grid-cols-[2.5rem_1fr_auto] items-center gap-2 text-xs">
       <span className="text-muted-foreground">{label}</span>
@@ -160,7 +172,9 @@ function MachineRow({
   cwd: string | null;
 }) {
   const result = useAtomValue(serverEnvironment.liveHostResources({ environmentId, input: {} }));
-  const s = host.online ? snapshot(result as HostResourcesResult) : { status: "Unavailable" as const };
+  const s = host.online
+    ? snapshot(result as HostResourcesResult)
+    : { status: "Unavailable" as const };
   const gpu = useGpuProbe(environmentId, os, cwd);
   const gpuValue = s.gpu ?? (gpu.probe.state === "running" ? gpu.probe.value : null);
   const gpuLabel =
@@ -172,9 +186,16 @@ function MachineRow({
   return (
     <li className="grid gap-1.5 rounded-lg border bg-card p-3" data-fleet="host">
       <div className="flex items-center gap-1.5 text-sm font-medium">
-        <span className={cn("size-1.5 rounded-full", host.online ? "bg-success" : "bg-muted-foreground")} />
+        <span
+          className={cn(
+            "size-1.5 rounded-full",
+            host.online ? "bg-success" : "bg-muted-foreground",
+          )}
+        />
         <span className="truncate">{host.name}</span>
-        {os ? <span className="ml-auto text-xs font-normal text-muted-foreground">{os}</span> : null}
+        {os ? (
+          <span className="ml-auto text-xs font-normal text-muted-foreground">{os}</span>
+        ) : null}
       </div>
       {s.status ? (
         <p className="text-xs text-muted-foreground">{host.online ? s.status : "Offline"}</p>
@@ -197,7 +218,11 @@ function MachineRow({
               size="xs"
               variant="outline"
               className="justify-self-start"
-              onClick={() => (gpu.probe.state === "idle" || gpu.probe.state === "error" ? void gpu.start() : gpu.stop())}
+              onClick={() =>
+                gpu.probe.state === "idle" || gpu.probe.state === "error"
+                  ? void gpu.start()
+                  : gpu.stop()
+              }
             >
               {gpuLabel}
             </Button>
@@ -219,7 +244,8 @@ export function MachinesPanel({
   osFor: (environmentId: string) => string | undefined;
   cwdFor: (environmentId: string) => string | null;
 }) {
-  if (!hosts.length) return <p className="p-3 text-sm text-muted-foreground">No machines connected.</p>;
+  if (!hosts.length)
+    return <p className="p-3 text-sm text-muted-foreground">No machines connected.</p>;
   return (
     <ul className="grid gap-2 p-3">
       {hosts.map((h) => {
@@ -274,7 +300,11 @@ function Windows({ windows }: { windows: readonly LimitWindow[] | undefined }) {
               {reset ? (
                 <small className="text-muted-foreground">
                   {reset > Date.now() ? "Resets " : "Last reset "}
-                  {new Date(reset).toLocaleString([], { weekday: "short", hour: "2-digit", minute: "2-digit" })}
+                  {new Date(reset).toLocaleString([], {
+                    weekday: "short",
+                    hour: "2-digit",
+                    minute: "2-digit",
+                  })}
                 </small>
               ) : null}
             </div>
@@ -284,14 +314,23 @@ function Windows({ windows }: { windows: readonly LimitWindow[] | undefined }) {
   );
 }
 
-function AllLimits({ hosts, configFor }: { hosts: readonly FleetHost[]; configFor: (id: string) => LimitConfig | undefined }) {
+function AllLimits({
+  hosts,
+  configFor,
+}: {
+  hosts: readonly FleetHost[];
+  configFor: (id: string) => LimitConfig | undefined;
+}) {
   return (
     <div className="grid gap-3">
       {hosts.map((h) => {
         const config = h.online ? configFor(h.id) : undefined;
         const groups: { name: string; windows: readonly LimitWindow[] | undefined }[] = [];
         for (const p of config?.providers ?? [])
-          groups.push({ name: p.displayName || p.instanceId || p.driver, windows: p.usageLimits?.windows });
+          groups.push({
+            name: p.displayName || p.instanceId || p.driver,
+            windows: p.usageLimits?.windows,
+          });
         for (const s of config?.usageLimitSources ?? []) {
           for (const [i, a] of (s.accounts ?? []).entries())
             groups.push({
@@ -324,7 +363,15 @@ function AllLimits({ hosts, configFor }: { hosts: readonly FleetHost[]; configFo
   );
 }
 
-function Weekly({ hosts, configFor, now }: { hosts: readonly FleetHost[]; configFor: (id: string) => LimitConfig | undefined; now: number }) {
+function Weekly({
+  hosts,
+  configFor,
+  now,
+}: {
+  hosts: readonly FleetHost[];
+  configFor: (id: string) => LimitConfig | undefined;
+  now: number;
+}) {
   const report = weeklyReport(hosts, configFor, now);
   return (
     <div className="grid gap-3">
@@ -333,7 +380,9 @@ function Weekly({ hosts, configFor, now }: { hosts: readonly FleetHost[]; config
         <small className="text-muted-foreground">Remaining by account</small>
       </div>
       {report.missing.length ? (
-        <small className="text-muted-foreground">{report.missing.join(", ")} · No weekly quota reported</small>
+        <small className="text-muted-foreground">
+          {report.missing.join(", ")} · No weekly quota reported
+        </small>
       ) : null}
       {report.sections.length ? (
         report.sections.map((s) => (
@@ -350,14 +399,19 @@ function Weekly({ hosts, configFor, now }: { hosts: readonly FleetHost[]; config
                       r.level === "warn" && "text-warning-foreground",
                     )}
                   >
-                    {formatLeft(r.left)}% <small className="font-normal text-muted-foreground">left</small>
+                    {formatLeft(r.left)}%{" "}
+                    <small className="font-normal text-muted-foreground">left</small>
                   </strong>
                 </div>
                 <div className="h-1.5 overflow-hidden rounded-full bg-muted">
                   <div
                     className={cn(
                       "h-full rounded-full",
-                      r.level === "low" ? "bg-destructive" : r.level === "warn" ? "bg-warning" : "bg-success",
+                      r.level === "low"
+                        ? "bg-destructive"
+                        : r.level === "warn"
+                          ? "bg-warning"
+                          : "bg-success",
                     )}
                     style={{ width: `${r.left}%` }}
                   />
@@ -416,18 +470,24 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
         ))}
       </ToggleGroup>
       <small className="text-muted-foreground">
-        {input.sinceDay === input.untilDay ? input.untilDay : `${input.sinceDay} – ${input.untilDay}`} ·{" "}
-        {answered.length} of {hosts.length} machines reporting
+        {input.sinceDay === input.untilDay
+          ? input.untilDay
+          : `${input.sinceDay} – ${input.untilDay}`}{" "}
+        · {answered.length} of {hosts.length} machines reporting
       </small>
       {t.records ? (
         <>
           <div className="grid grid-cols-2 gap-2">
             <div className="grid">
               <small className="text-muted-foreground">Recorded tokens</small>
-              <strong title={`${t.totalTokens.toLocaleString()} tokens`}>{formatTokens(t.totalTokens)}</strong>
+              <strong title={`${t.totalTokens.toLocaleString()} tokens`}>
+                {formatTokens(t.totalTokens)}
+              </strong>
             </div>
             <div className="grid">
-              <small className="text-muted-foreground">Est. API value{unpriced ? " · partial" : ""}</small>
+              <small className="text-muted-foreground">
+                Est. API value{unpriced ? " · partial" : ""}
+              </small>
               <strong>{unpriced === 1 ? "—" : formatPrice(t.costUsd)}</strong>
             </div>
           </div>
@@ -439,14 +499,21 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
                   title={`${b.day} · ${b.tokens.toLocaleString()} tokens`}
                   className="flex h-full flex-1 items-end"
                 >
-                  <span className="w-full rounded-t-sm bg-info/70" style={{ height: `${b.height}%`, minHeight: b.tokens ? 2 : 0 }} />
+                  <span
+                    className="w-full rounded-t-sm bg-info/70"
+                    style={{ height: `${b.height}%`, minHeight: b.tokens ? 2 : 0 }}
+                  />
                 </div>
               ))}
             </div>
           ) : null}
           <div className="flex h-2 overflow-hidden rounded-full bg-muted">
             {parts.map(([name, value], i) => (
-              <i key={name} title={`${name} · ${value.toLocaleString()}`} style={{ background: BREAKDOWN_COLORS[i], flex: value }} />
+              <i
+                key={name}
+                title={`${name} · ${value.toLocaleString()}`}
+                style={{ background: BREAKDOWN_COLORS[i], flex: value }}
+              />
             ))}
           </div>
           <div className="grid grid-cols-2 gap-x-3 gap-y-1 text-xs">
@@ -460,10 +527,18 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
           </div>
           <small className="text-muted-foreground">
             {t.sessions.toLocaleString()} sessions
-            {t.reasoningTokens ? ` · Output includes ${formatTokens(t.reasoningTokens)} reasoning tokens` : ""}
+            {t.reasoningTokens
+              ? ` · Output includes ${formatTokens(t.reasoningTokens)} reasoning tokens`
+              : ""}
           </small>
-          {unpriced ? <p className="text-xs text-muted-foreground">Some records have no price. Cost covers priced activity only.</p> : null}
-          {t.duplicateSources.length ? <p className="text-xs text-muted-foreground">Shared sources count once in the total.</p> : null}
+          {unpriced ? (
+            <p className="text-xs text-muted-foreground">
+              Some records have no price. Cost covers priced activity only.
+            </p>
+          ) : null}
+          {t.duplicateSources.length ? (
+            <p className="text-xs text-muted-foreground">Shared sources count once in the total.</p>
+          ) : null}
           <h3 className="text-xs font-medium">Providers &amp; models</h3>
           <div className="grid gap-0.5 text-xs">
             {t.providers.map((p) => (
@@ -472,16 +547,25 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
                   <b>{providerName(p.provider)}</b>
                   <span>{formatTokens(p.totalTokens)}</span>
                   <span className="min-w-12 text-right">
-                    {t.models.some((m) => m.provider === p.provider && m.unpricedRecords < m.records) ? formatPrice(p.costUsd) : "—"}
+                    {t.models.some(
+                      (m) => m.provider === p.provider && m.unpricedRecords < m.records,
+                    )
+                      ? formatPrice(p.costUsd)
+                      : "—"}
                   </span>
                 </div>
                 {t.models
                   .filter((m) => m.provider === p.provider)
                   .map((m) => (
-                    <div key={m.model} className="grid grid-cols-[1fr_auto_auto] gap-2 text-muted-foreground">
+                    <div
+                      key={m.model}
+                      className="grid grid-cols-[1fr_auto_auto] gap-2 text-muted-foreground"
+                    >
                       <span className="truncate pl-2">{m.model}</span>
                       <span>{formatTokens(m.totalTokens)}</span>
-                      <span className="min-w-12 text-right">{m.unpricedRecords === m.records ? "—" : formatPrice(m.costUsd)}</span>
+                      <span className="min-w-12 text-right">
+                        {m.unpricedRecords === m.records ? "—" : formatPrice(m.costUsd)}
+                      </span>
                     </div>
                   ))}
               </div>
@@ -490,7 +574,11 @@ function Activity({ hosts }: { hosts: readonly FleetHost[] }) {
         </>
       ) : (
         <p className="text-sm text-muted-foreground">
-          {usage.isPending ? "Loading usage…" : answered.length ? "No activity recorded for this period." : "No reports available yet."}
+          {usage.isPending
+            ? "Loading usage…"
+            : answered.length
+              ? "No activity recorded for this period."
+              : "No reports available yet."}
         </p>
       )}
       <h3 className="text-xs font-medium">Machines</h3>

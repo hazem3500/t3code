@@ -4,7 +4,13 @@ import type { EnvironmentId } from "@t3tools/contracts";
 import { XIcon } from "lucide-react";
 
 import { Button } from "../../components/ui/button";
-import { Sheet, SheetDescription, SheetHeader, SheetPopup, SheetTitle } from "../../components/ui/sheet";
+import {
+  Sheet,
+  SheetDescription,
+  SheetHeader,
+  SheetPopup,
+  SheetTitle,
+} from "../../components/ui/sheet";
 import { useFleetDevice, useFleetTerminalAccess } from "./FleetDevices";
 import type { FleetNode, FleetProjection } from "./graph";
 
@@ -70,10 +76,14 @@ function Body({
             {subagents.map((s) => (
               <li key={s.id} className="rounded-md border px-2 py-1 text-xs">
                 <div className="flex justify-between gap-2">
-                  <span className="truncate font-medium">{s.title || s.workflow?.name || "Subagent"}</span>
+                  <span className="truncate font-medium">
+                    {s.title || s.workflow?.name || "Subagent"}
+                  </span>
                   <span className="shrink-0 text-muted-foreground">{s.status ?? ""}</span>
                 </div>
-                {s.progress ? <div className="line-clamp-2 text-muted-foreground">{s.progress}</div> : null}
+                {s.progress ? (
+                  <div className="line-clamp-2 text-muted-foreground">{s.progress}</div>
+                ) : null}
               </li>
             ))}
           </ul>
