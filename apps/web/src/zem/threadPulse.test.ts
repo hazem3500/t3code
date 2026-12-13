@@ -1,0 +1,165 @@
+import { describe, expect, it } from "vite-plus/test";
+import { activeOrderKeyAt } from "@t3tools/client-runtime/state/thread-sort";
+import {
+  orderPulseThreads,
+  pulseTitle,
+  pulseSubtitle,
+  shouldTidyPulsePin,
+  threadPulseStatus,
+  type PulseThread,
+} from "./threadPulse";
+
+function thread(patch: Partial<PulseThread> = {}): PulseThread {
+  return {
+    hasPendingApprovals: false,
+    hasPendingUserInput: false,
+    runtime: null,
+    interactionMode: "default",
+    hasActionableProposedPlan: false,
+    pullRequests: [],
+    pendingBackgroundTasks: [],
+    ...patch,
+  };
+}
+
+describe("status sidebar", () => {
+  it("puts actionable requests ahead of background work", () => {
+    expect(threadPulseStatus(thread({ hasPendingApprovals: true, remoteWorking: true }))).toBe(
+      "needs-you",
+    );
+    expect(threadPulseStatus(thread({ hasPendingUserInput: true }))).toBe("needs-you");
+    expect(threadPulseStatus(thread({ pendingGuestMessageCount: 1 }))).toBe("needs-you");
+    expect(
+      threadPulseStatus(thread({ interactionMode: "plan", hasActionableProposedPlan: true })),
+    ).toBe("needs-you");
+    expect(threadPulseStatus(thread({ runningSubagentCount: 1 }))).toBe("running");
+    expect(
+      threadPulseStatus(
+        thread({
+          interactionMode: "plan",
+          hasActionableProposedPlan: true,
+          runningSubagentCount: 1,
+        }),
+      ),
+    ).toBe("running");
+    expect(threadPulseStatus(thread({ pendingBackgroundTasks: undefined }))).toBe("done");
+    expect(threadPulseStatus(thread({ blockedOnThreadWait: true, remoteWorking: true }))).toBe(
+      "running",
+    );
+  });
+
+  it("settles only when work and open pull requests are gone", () => {
+    const pr = { number: 12, repository: "owner/repo", state: "open" as const };
+    expect(threadPulseStatus(thread({ remoteWorking: true }), [pr])).toBe("running");
+    expect(threadPulseStatus(thread(), [pr])).toBe("pr-waiting");
+    expect(threadPulseStatus(thread(), [{ ...pr, state: "merged" }])).toBe("done");
+    expect(threadPulseStatus(thread(), [{ ...pr, state: "closed" }])).toBe("done");
+    expect(threadPulseStatus(thread())).toBe("done");
+  });
+
+  it("tidies only observed completion transitions and respects Undo", () => {
+    expect(shouldTidyPulsePin({ status: "done", knownOpen: false }, "done", false)).toBe(false);
+    expect(shouldTidyPulsePin({ status: "running", knownOpen: false }, "done", false)).toBe(true);
+    expect(shouldTidyPulsePin({ status: "pr-waiting", knownOpen: false }, "done", false)).toBe(
+      false,
+    );
+    expect(shouldTidyPulsePin({ status: "pr-waiting", knownOpen: true }, "done", false)).toBe(true);
+    expect(shouldTidyPulsePin({ status: "running", knownOpen: false }, "done", true)).toBe(false);
+    expect(shouldTidyPulsePin({ status: "running", knownOpen: false }, "needs-you", false)).toBe(
+      false,
+    );
+  });
+
+  it("keeps native pin slots, then attention, then recent activity", () => {
+    const row = (id: string, patch = {}) => ({
+      ...thread(),
+      id,
+      pinnedAt: null,
+      pinOrderKey: null,
+      latestUserMessageAt: null,
+      latestRun: null,
+      updatedAt: "2026-12-13T10:00:00Z",
+      ...patch,
+    });
+    const rows = [
+      row("recent", { updatedAt: "2026-12-13T11:00:00Z" }),
+      row("pin-b", { pinnedAt: "2026-12-13", pinOrderKey: "b" }),
+      row("attention", { hasPendingUserInput: true }),
+      row("old"),
+      row("pin-a", { pinnedAt: "2026-12-13", pinOrderKey: "a" }),
+      row("invalid-date", { updatedAt: "invalid" }),
+    ];
+    expect(orderPulseThreads(rows).map((item) => item.id)).toEqual([
+      "pin-a",
+      "pin-b",
+      "attention",
+      "recent",
+      "old",
+      "invalid-date",
+    ]);
+    expect(rows[0]?.id).toBe("recent");
+    const arranged = row("arranged", {
+      activeOrderKey: activeOrderKeyAt(Date.parse("2026-12-13T11:30:00Z")),
+      activeOrderAt: "2026-12-13T12:00:00Z",
+    });
+    expect(orderPulseThreads([rows[0]!, arranged])[0]?.id).toBe("arranged");
+    expect(
+      orderPulseThreads([
+        rows[0]!,
+        {
+          ...arranged,
+          activeOrderAt: "2026-12-13T10:30:00Z",
+          latestUserMessageAt: "2026-12-13T10:45:00Z",
+        },
+      ])[0]?.id,
+    ).toBe("recent");
+    expect(orderPulseThreads(rows, (item) => item.id === "old").map((item) => item.id)).toEqual([
+      "pin-a",
+      "pin-b",
+      "old",
+      "recent",
+      "attention",
+      "invalid-date",
+    ]);
+  });
+
+  it("uses available assistant text without inventing an empty subtitle", () => {
+    const settled = { ...thread(), source: { latestVisibleMessage: null } };
+    expect(pulseSubtitle(settled, [], null, "\nFinished the sidebar.\nMore detail.")).toBe(
+      "Finished the sidebar.",
+    );
+    expect(pulseSubtitle(settled, [], null, "## Done\nMore detail.")).toBeNull();
+    expect(pulseSubtitle(settled, [], null, "Done.")).toBeNull();
+    expect(
+      pulseSubtitle(settled, [{ number: 342, repository: "owner/repo", state: "merged" }]),
+    ).toBe("#342 merged");
+    expect(pulseSubtitle(settled, [], null, "  \n ")).toBeNull();
+    expect(pulseSubtitle(settled, [])).toBeNull();
+    const pr = { number: 12, repository: "owner/repo", state: "open" as const };
+    expect(pulseSubtitle(settled, [pr], null, "Finished.")).toBe("#12 open");
+    expect(
+      pulseSubtitle(
+        { ...settled, hasPendingUserInput: true },
+        [pr],
+        "Which approach should I use?\nMore detail.",
+        "Finished.",
+      ),
+    ).toBe("Which approach should I use?");
+  });
+
+  it("shortens only clear short prefixes and preserves the original input", () => {
+    expect(pulseTitle("repo: fix the sidebar")).toEqual({ title: "Fix the sidebar", tag: "repo" });
+    expect(pulseTitle("Work | review changes")).toEqual({ title: "Review changes", tag: "Work" });
+    expect(pulseTitle("Keep the whole title", "owner/repo")).toEqual({
+      title: "Keep the whole title",
+      tag: "repo",
+    });
+    expect(pulseTitle("https://example.test")).toEqual({
+      title: "https://example.test",
+      tag: null,
+    });
+    expect(pulseTitle("A prefix far too long to be a tag: keep it").title).toBe(
+      "A prefix far too long to be a tag: keep it",
+    );
+  });
+});

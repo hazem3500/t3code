@@ -7,6 +7,8 @@ import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedProjectRef, ScopedThreadRef } from "@t3tools/contracts/environment";
 import type { ContextMenuSource } from "@t3tools/contracts/ipc";
 import type { ThreadGroup } from "@t3tools/contracts/orchestrationV2";
+import { hostPressureCulprit } from "@t3tools/contracts/resourceTelemetry";
+import type { EnvironmentServerConfig } from "@t3tools/client-runtime/connection";
 import {
   dropThreadContext,
   endThreadContextDrag,
@@ -123,7 +125,9 @@ import {
   zemSpaceMenuItems,
 } from "~/zem/ZemSpaces";
 import { zemOpenInTab } from "~/zem/ZemTitleTabs";
-import { useZemStore } from "~/zem/store";
+import { useZemStore, useZemFlag } from "~/zem/store";
+import { orderPulseThreads, pulseOrderKey, threadPulseStatus } from "~/zem/threadPulse";
+import { ThreadPulsePin } from "~/zem/ThreadPulsePin";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
@@ -178,7 +182,7 @@ import {
   useQuietThreadShells,
   readEnvironmentThreadGroupsEnabled,
 } from "../state/entities";
-import { environmentPresentations } from "../state/presentation";
+import { environmentHostPressureAtom, environmentPresentations } from "../state/presentation";
 import { primaryServerKeybindingsAtom } from "../state/server";
 import { environmentProjects, projectIconFallbacksByKeyAtom } from "../state/projects";
 import { threadEnvironment } from "../state/threads";
@@ -478,6 +482,7 @@ function deriveSidebarReorderKeys(input: {
   readonly draggableThreadKeys: ReadonlySet<string>;
   readonly threadByKey: ReadonlyMap<string, EnvironmentThreadShell>;
   readonly operableEnvironments: ReadonlySet<EnvironmentId>;
+  readonly pulseEnabled: boolean;
 }) {
   if (!input.enabled) {
     return {
@@ -498,6 +503,11 @@ function deriveSidebarReorderKeys(input: {
     input.visibleThreads,
   )) {
     activeKeysById.set(threadShellKey(thread), key);
+  }
+  if (input.pulseEnabled) {
+    for (const thread of input.threads) {
+      activeKeysById.set(threadShellKey(thread), pulseOrderKey(thread));
+    }
   }
   const reorderableKeys = new Set<string>();
   for (const key of input.draggableThreadKeys) {
@@ -569,6 +579,10 @@ function useSidebarThreads(input: {
     folderGroups,
     keepEmptyFolders: keepEmpty,
   } = input;
+  const pulseEnabled = useZemFlag("threadPulse");
+  const hostPressures = useAtomValue(environmentHostPressureAtom, (value) =>
+    pulseEnabled ? value : null,
+  );
   const shelfRouteThreadKey = routeRowThreadKey === departingThreadKey ? null : routeRowThreadKey;
   // Folders already separate the work, so boring mode has no Working shelf.
   const workingShelfEnabled =
@@ -630,7 +644,7 @@ function useSidebarThreads(input: {
       environmentIds: [...serverConfigs.keys()],
       scopedProjectKeys,
     }),
-    expanded: settledShelfExpanded,
+    expanded: pulseEnabled || settledShelfExpanded,
     visibleCount: settledVisibleCount,
   });
   const shelves = deriveThreadListShelves({
@@ -639,7 +653,7 @@ function useSidebarThreads(input: {
     settledThreads,
     workingShelfExpanded,
     snoozedShelfExpanded,
-    settledShelfExpanded,
+    settledShelfExpanded: pulseEnabled || settledShelfExpanded,
     workingRouteThreadKey: routeRowThreadKey,
     parkedRouteThreadKey: shelfRouteThreadKey,
     settledLimit: settledVisibleCount,
@@ -684,15 +698,26 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
-  const orderedThreads = [
-    ...pinnedThreads,
-    ...(projectFolders === null
-      ? activeThreads
-      : projectFolders.flatMap((folder) => folder.threads)),
-    ...visibleWorkingThreads,
-    ...visibleSnoozedThreads,
-    ...renderedSettledThreads,
-  ];
+  const orderedThreads = pulseEnabled
+    ? [
+        ...pinnedThreads,
+        ...orderPulseThreads(
+          [...activeThreads, ...workingThreads, ...snoozedThreads, ...renderedSettledThreads],
+          (thread) =>
+            threadPulseStatus(thread) === "needs-you" ||
+            (connectedEnvironmentIds.includes(thread.environmentId) &&
+              hostPressureCulprit(hostPressures?.get(thread.environmentId), thread.id) !== null),
+        ),
+      ]
+    : [
+        ...pinnedThreads,
+        ...(projectFolders === null
+          ? activeThreads
+          : projectFolders.flatMap((folder) => folder.threads)),
+        ...visibleWorkingThreads,
+        ...visibleSnoozedThreads,
+        ...renderedSettledThreads,
+      ];
   const sectionByThreadKey = new Map<string, SidebarSection>();
   for (const [list, section] of [
     [pinnedThreads, "pinned"],
@@ -701,7 +726,12 @@ function useSidebarThreads(input: {
     [snoozedThreads, "snoozed"],
     [settledThreads, "settled"],
   ] as const) {
-    for (const thread of list) sectionByThreadKey.set(threadShellKey(thread), section);
+    for (const thread of list) {
+      sectionByThreadKey.set(
+        threadShellKey(thread),
+        pulseEnabled && section !== "pinned" ? "active" : section,
+      );
+    }
   }
   return {
     ...partition,
@@ -753,7 +783,10 @@ function useSidebarThreads(input: {
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
-    activeKeys: activeThreads.map(threadShellKey),
+    activeKeys: (pulseEnabled
+      ? orderedThreads.filter((thread) => thread.pinnedAt === null)
+      : activeThreads
+    ).map(threadShellKey),
   };
 }
 
@@ -1354,6 +1387,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     setDepartingThreadKey((current) => (current === threadKey ? null : current));
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   // Oz Lab spaces: calm single-line rows (title and one status glyph).
+  const pulseEnabled = useZemFlag("threadPulse");
   const zemCalm = useZemCalmRows();
   const rowLayout = resolveSidebarRowLayout(zemCalm ? ZEM_CALM_ROW_LAYOUT : storedRowLayout);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
@@ -1520,18 +1554,19 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     delegatedUnderParent,
     routeRowThreadKey,
     departingThreadKey,
-    folderGroups: boringSidebarEnabled
-      ? scopedProjectGroups.length === 0
-        ? // An archived project keeps a folder for its active threads, below the rest.
-          [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
-        : scopedProjectGroups
-      : null,
+    folderGroups:
+      boringSidebarEnabled && !pulseEnabled
+        ? scopedProjectGroups.length === 0
+          ? // An archived project keeps a folder for its active threads, below the rest.
+            [...scopeGroups, ...projectGroups.filter((project) => project.archived)]
+          : scopedProjectGroups
+        : null,
     keepEmptyFolders: (group) =>
       scopedProjectGroups.length > 0 || (group.pinned && !group.archived),
   });
 
   const setThreadGroups = useSetThreadGroups();
-  const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys } =
+  const { outlines, groupOutlines, groupOutlinesByGroup, toggleGroup, orderedThreadKeys: outlineThreadKeys } =
     useSidebarOutlines({
       sections: [
         ["pinned", pinnedThreads],
@@ -1545,6 +1580,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       settledThreads,
       loadedThreads: threads,
     });
+  const orderedThreadKeys = pulseEnabled ? allOrderedThreadKeys : outlineThreadKeys;
   const pinnedByGroup = pinnedThreadsByGroup(threads);
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
     threadGroupPinTargets(
@@ -2521,6 +2557,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       ),
   );
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
+    if (pulseEnabled) {
+      const rows: SidebarListItem[] = [];
+      for (const [index, key] of orderedThreadKeys.entries()) {
+        rows.push({ kind: "thread", key, section: sectionByThreadKey.get(key) ?? "active" });
+        if (index + 1 === pinnedThreads.length)
+          rows.push({ kind: "marker", marker: "pinned-divider" });
+      }
+      return rows;
+    }
     const rowsOf = (
       list: readonly EnvironmentThreadShell[],
       section: SidebarSection,
@@ -2629,7 +2674,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       .join("\n") ?? "",
     draftIds.join("\n"),
   ].join("\0");
-  const listMotionAnimate = dragState === null && sidebarListItems.length + draftIds.length > 0;
+  const listMotionAnimate =
+    !pulseEnabled && dragState === null && sidebarListItems.length + draftIds.length > 0;
   // Cache on both fields so layout-key changes trigger the effect even when animate is unchanged.
   const listMotionPass = { layoutKey: listMotionLayoutKey, animate: listMotionAnimate };
   const shelfLayoutKey = [
@@ -2681,6 +2727,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     draggableThreadKeys,
     threadByKey,
     operableEnvironments,
+    pulseEnabled,
   });
   const draggedKey = dragState?.activeKey;
   const dragActivationY = dragState?.activationY;
@@ -2730,7 +2777,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
       activeKey,
       activeSection: source,
       activePinned: thread.pinnedAt != null,
-      activeSettled: thread.settledOverride === "settled",
+      activeSettled: !pulseEnabled && thread.settledOverride === "settled",
       supportsSettlement: serverConfigs.has(thread.environmentId),
       target,
       pinnedOrder: pinnedKeys,
@@ -4021,6 +4068,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               )}
             </div>
           ) : null}
+          {pulseEnabled
+            ? pinnedThreads
+                .filter(
+                  (thread) =>
+                    serverConfigs.has(thread.environmentId) &&
+                    readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope),
+                )
+                .map((thread) => (
+                  <ThreadPulsePin
+                    key={threadShellKey(thread)}
+                    thread={thread}
+                    unpin={unpinThread}
+                  />
+                ))
+            : null}
           {showThreadList ? (
             <DndContext
               sensors={dndSensors}
@@ -4476,7 +4538,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
-                  {settledShelfExpanded && hiddenSettledCount > 0 ? (
+                  {(pulseEnabled || settledShelfExpanded) && hiddenSettledCount > 0 ? (
                     <li className="list-none">
                       <button
                         type="button"

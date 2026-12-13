@@ -39,6 +39,7 @@ export const ZEM_FLAGS = [
   "chiefOfStaff",
   "spaces",
   "projectLogos",
+  "threadPulse",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -95,6 +96,7 @@ export interface ZemConfig {
   readonly pinsMigrated: boolean;
   /** The calm sidebar setup (Done folded away) ran once, the first time Spaces was on. */
   readonly spacesIntroduced: boolean;
+  readonly pulseKeepPinned: readonly string[];
 }
 
 export interface ZemState extends ZemConfig {
@@ -135,6 +137,7 @@ export const ZEM_DEFAULTS: ZemConfig = {
   spacePins: {},
   pinsMigrated: false,
   spacesIntroduced: false,
+  pulseKeepPinned: [],
 };
 
 /** Kept small: the newest links win. */
