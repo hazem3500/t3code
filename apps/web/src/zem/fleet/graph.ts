@@ -190,7 +190,7 @@ export const key = (env: string, id: string | number | readonly unknown[]) =>
 const refKey = (ref: FleetRef | null | undefined) =>
   ref ? key(ref.environmentId, ref.threadId) : undefined;
 const time = (date: string | DateTime.Utc | undefined | null) =>
-  DateTime.isDateTime(date) ? date.epochMillis : Date.parse(date ?? "") || 0;
+  DateTime.isDateTime(date) ? DateTime.toEpochMillis(date) : Date.parse(date ?? "") || 0;
 const clean = (value: unknown) =>
   String(value ?? "")
     .replace(/\s+/g, " ")
