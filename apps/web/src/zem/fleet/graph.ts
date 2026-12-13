@@ -44,12 +44,18 @@ export interface FleetThreadInput {
   readonly worktreePath?: string | null | undefined;
   readonly branch?: string | null | undefined;
   readonly providerInstanceId?: string | undefined;
-  readonly modelSelection?: { readonly instanceId?: string | undefined; readonly model?: string | undefined } | null | undefined;
-  readonly latestRun?: {
-    readonly status?: string | undefined;
-    readonly runId?: string | undefined;
-    readonly startedAt?: string | null | undefined;
-  } | null | undefined;
+  readonly modelSelection?:
+    | { readonly instanceId?: string | undefined; readonly model?: string | undefined }
+    | null
+    | undefined;
+  readonly latestRun?:
+    | {
+        readonly status?: string | undefined;
+        readonly runId?: string | undefined;
+        readonly startedAt?: string | null | undefined;
+      }
+    | null
+    | undefined;
   readonly lineage?: { readonly parentThreadId?: string | null | undefined } | null | undefined;
   readonly delegatedFrom?: FleetRef | null | undefined;
   readonly linkedPullRequest?: unknown | undefined;
@@ -61,11 +67,17 @@ export interface FleetThreadInput {
   readonly settledAt?: string | null | undefined;
   readonly settledOverride?: string | null | undefined;
   readonly snoozedUntil?: string | null | undefined;
-  readonly source?: {
-    readonly pullRequests?: readonly unknown[] | undefined;
-    readonly lastError?: string | null | undefined;
-    readonly latestVisibleMessage?: { readonly text?: string | null | undefined } | null | undefined;
-  } | null | undefined;
+  readonly source?:
+    | {
+        readonly pullRequests?: readonly unknown[] | undefined;
+        readonly lastError?: string | null | undefined;
+        readonly latestVisibleMessage?:
+          | { readonly text?: string | null | undefined }
+          | null
+          | undefined;
+      }
+    | null
+    | undefined;
 }
 
 export interface FleetSubagentInput {

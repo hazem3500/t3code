@@ -132,7 +132,9 @@ export function NotePanel({
         <Button
           size="xs"
           variant="outline"
-          onClick={() => onChange({ tasks: [...tasks, { id: randomUUID(), text: "", done: false }] })}
+          onClick={() =>
+            onChange({ tasks: [...tasks, { id: randomUUID(), text: "", done: false }] })
+          }
         >
           ＋ Checklist
         </Button>
