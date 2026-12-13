@@ -157,8 +157,7 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
       {
         flag: "fleetCanvas",
         title: "Fleet canvas",
-        description:
-          "Every machine and agent on one pan-and-zoom canvas. Needs-input cards come first. Open it from the sidebar footer.",
+        description: "Your machines, agents and threads on one live canvas.",
       },
       {
         flag: "chiefOfStaff",

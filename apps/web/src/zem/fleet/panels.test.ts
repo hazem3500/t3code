@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { acceptScreenshot, activity, contextBadge, previewURL } from "./panels";
+import { acceptScreenshot, activity, previewURL } from "./panels";
 
 describe("fleet panels", () => {
   it("only previews plain local addresses", () => {
@@ -23,9 +23,7 @@ describe("fleet panels", () => {
       }),
     ).toBe("$ ls\na\n\n∆ x.ts  +2 −1\n\ndone");
   });
-  it("shows context use and screenshot limits", () => {
-    expect(contextBadge({ usedTokens: 50, maxTokens: 200 })?.label).toBe("Context 25%");
-    expect(contextBadge({})).toBeNull();
+  it("limits screenshot uploads", () => {
     expect(acceptScreenshot({ type: "image/png", size: 10 })).toBe(true);
     expect(acceptScreenshot({ type: "image/gif", size: 10 })).toBe(false);
   });

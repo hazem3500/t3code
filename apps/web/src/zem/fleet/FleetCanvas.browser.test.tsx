@@ -6,9 +6,12 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
+import { SidebarMenu, SidebarProvider } from "../../components/ui/sidebar";
 import { useProjects, useThreadShells } from "../../state/entities";
 import { makeThreadFixture } from "../../test-fixtures";
+import { useZemStore } from "../store";
 import { FleetCanvas } from "./FleetCanvas";
+import { FleetEntry } from "./FleetEntry";
 import { setFleetCanvasOpen } from "./open";
 
 vi.mock("../../state/entities", { spy: true });
@@ -39,10 +42,25 @@ it.each([
   vi.mocked(useProjects).mockReturnValue([]);
   vi.mocked(useThreadShells).mockReturnValue([THREAD]);
 
-  await using screen = await render(<FleetCanvas />);
+  const flags = useZemStore.getState().flags;
+  stack.defer(() => useZemStore.setState({ flags }));
+  useZemStore.setState({ flags: { ...flags, fleetCanvas: false } });
+
+  await using screen = await render(
+    <SidebarProvider>
+      <SidebarMenu>
+        <FleetEntry />
+      </SidebarMenu>
+      <FleetCanvas />
+    </SidebarProvider>,
+  );
+  await expect
+    .element(screen.getByRole("button", { name: "Fleet canvas" }))
+    .not.toBeInTheDocument();
+  useZemStore.setState({ flags: { ...flags, fleetCanvas: true } });
   expect(document.querySelector('[data-fleet="canvas"]')).toBeNull();
 
-  setFleetCanvasOpen(true);
+  await userEvent.click(screen.getByRole("button", { name: "Fleet canvas" }));
   await expect.element(screen.getByRole("dialog", { name: "Fleet canvas" })).toBeVisible();
   expect(document.documentElement.hasAttribute("data-zem-fleet-open")).toBe(true);
   expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
