@@ -1,5 +1,6 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 // Ported from Lxvi101/t3-grid (MIT, Copyright (c) 2026 Levi B). See ./LICENSE.
+import { DateTime } from "effect";
 
 export type FleetState =
   | "Running"
@@ -94,8 +95,8 @@ export interface FleetSubagentInput {
   readonly result?: string | null | undefined;
   readonly model?: string | null | undefined;
   readonly modelSelection?: { readonly model?: string | undefined } | null | undefined;
-  readonly updatedAt?: string | null | undefined;
-  readonly startedAt?: string | null | undefined;
+  readonly updatedAt?: string | DateTime.Utc | null | undefined;
+  readonly startedAt?: string | DateTime.Utc | null | undefined;
 }
 
 export interface FleetItem {
@@ -188,7 +189,8 @@ export const key = (env: string, id: string | number | readonly unknown[]) =>
   JSON.stringify([env, id]);
 const refKey = (ref: FleetRef | null | undefined) =>
   ref ? key(ref.environmentId, ref.threadId) : undefined;
-const time = (date: string | undefined | null) => Date.parse(date ?? "") || 0;
+const time = (date: string | DateTime.Utc | undefined | null) =>
+  DateTime.isDateTime(date) ? date.epochMillis : Date.parse(date ?? "") || 0;
 const clean = (value: unknown) =>
   String(value ?? "")
     .replace(/\s+/g, " ")
