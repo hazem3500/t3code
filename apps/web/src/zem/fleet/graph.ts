@@ -103,8 +103,8 @@ export interface FleetItem {
   readonly fileName?: string | null | undefined;
   readonly toolName?: string | null | undefined;
   readonly text?: string | null | undefined;
-  readonly input?: string | null | undefined;
-  readonly output?: string | null | undefined;
+  readonly input?: unknown;
+  readonly output?: unknown;
   readonly outputOmitted?: boolean | undefined;
   readonly additions?: number | undefined;
   readonly deletions?: number | undefined;
