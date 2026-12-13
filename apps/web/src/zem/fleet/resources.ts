@@ -1,4 +1,3 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 // Ported from Lxvi101/t3-grid (MIT, Copyright (c) 2026 Levi B). See ./LICENSE.
 
 const FRESH_FOR_MS = 35000;
@@ -17,14 +16,14 @@ export interface HostResourcesResult {
 }
 
 export interface ResourceSnapshot {
-  status?: "Unavailable" | "Sampling…" | "Stale";
-  cpu?: number | null;
-  cores?: number;
-  ram?: number | null;
-  free?: number | null;
-  total?: number | null;
-  gpu?: number | null;
-  time?: number;
+  status?: "Unavailable" | "Sampling…" | "Stale" | undefined;
+  cpu?: number | null | undefined;
+  cores?: number | undefined;
+  ram?: number | null | undefined;
+  free?: number | null | undefined;
+  total?: number | null | undefined;
+  gpu?: number | null | undefined;
+  time?: number | undefined;
 }
 
 const ratio = (n: number | null | undefined) =>
@@ -52,6 +51,6 @@ export function snapshot(result: HostResourcesResult | undefined, now = Date.now
 }
 
 export const gib = (bytes: number) => (bytes / 1073741824).toLocaleString("en", { maximumFractionDigits: 1 }) + " GiB";
-export const percent = (n: number | null | undefined) => (n == null ? "—" : n + "%");
+export const percent = (n: number | null | undefined) => (n == null ? "-" : n + "%");
 export const loadLevel = (n: number | null | undefined) =>
   n == null ? "missing" : n >= 95 ? "high" : n >= 80 ? "busy" : "normal";

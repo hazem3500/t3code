@@ -1,4 +1,3 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 // Ported from Lxvi101/t3-grid (MIT, Copyright (c) 2026 Levi B). See ./LICENSE.
 import {
   FRAME_HEAD,
@@ -15,6 +14,8 @@ import {
   type FleetNode,
   type FleetPath,
 } from "./graph";
+
+import { randomUUID } from "../../lib/utils";
 
 export const storageKey = "fleet.canvas.v1";
 
@@ -63,7 +64,7 @@ export const newBoard = (): FleetBoard => ({
 export function kept(state: FleetBoard) {
   const ids = new Set(Object.keys(state.pins));
   for (const tile of Object.values(state.tiles)) if (tile.owner) ids.add(tile.owner);
-  for (const id of [...ids]) {
+  for (const id of ids) {
     const [env, ref] = JSON.parse(id) as [string, unknown];
     if (Array.isArray(ref)) ids.add(key(env, ref[0] as string));
   }
@@ -109,7 +110,7 @@ export function newNote(owner: Box & { id: string }, surface: { cards: readonly 
   const fixed = [...surface.tiles, ...surface.hubs, ...surface.cards.filter((n) => n.fixed)];
   const target = options.find((b) => !used.some((a) => overlaps(a, b))) || options.find((b) => !fixed.some((a) => overlaps(a, b))) || box;
   clearBelow(target, fixed);
-  return { id: crypto.randomUUID(), type: "note", owner: owner.id, text: "", ...geometry(target, owner) };
+  return { id: randomUUID(), type: "note", owner: owner.id, text: "", ...geometry(target, owner) };
 }
 
 export interface FleetEdge extends FleetPath {

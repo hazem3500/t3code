@@ -1,9 +1,9 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 // Ported from Lxvi101/t3-grid (MIT, Copyright (c) 2026 Levi B). See ./LICENSE.
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { arrange, geometry, kept, newBoard, newNote, type FleetBoard } from "./canvas";
 import { filterGraph, key, type FleetNode } from "./graph";
 
+const NOW = Date.parse("2026-12-10T12:00:00.000Z");
 const id = key("a", "b");
 const node = (n: Record<string, unknown>) => n as unknown as FleetNode;
 
@@ -12,7 +12,7 @@ function fixture(state: FleetBoard) {
     [id, node({ id, env: "a", projectKey: "acme", project: "Acme", state: "Done", title: "A", updated: 0 })],
     [key("a", "c"), node({ id: key("a", "c"), env: "a", projectKey: "next", state: "Running", title: "B" })],
   ]);
-  return arrange(filterGraph({ hosts: [{ id: "a", name: "a", online: true }], nodes }, "live", "", Date.now(), "", kept(state)), state, nodes);
+  return arrange(filterGraph({ hosts: [{ id: "a", name: "a", online: true }], nodes }, "live", "", NOW, "", kept(state)), state, nodes);
 }
 
 const hostA = [{ id: "a", name: "a", online: true }];

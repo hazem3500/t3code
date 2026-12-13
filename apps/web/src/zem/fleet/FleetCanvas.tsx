@@ -4,7 +4,7 @@ import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { PlusIcon, XIcon } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 import { serverEnvironment } from "../../state/server";
@@ -46,9 +46,18 @@ function saveBoard(board: FleetBoard) {
   }
 }
 
+function useNow(intervalMs: number) {
+  const subscribe = (onChange: () => void) => {
+    const timer = setInterval(onChange, intervalMs);
+    return () => clearInterval(timer);
+  };
+  return useSyncExternalStore(subscribe, () => Math.floor(Date.now() / intervalMs) * intervalMs);
+}
+
 export function FleetCanvas() {
   const open = useFleetCanvasOpen();
   const host = useSyncExternalStore(noSubscribe, insetHost, noHost);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- Esc listener on window is an external subscription
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setFleetCanvasOpen(false);
@@ -88,7 +97,8 @@ function HostLoad({ id, name, online }: { id: string; name: string; online: bool
 
 function WeeklyLimits({ hosts }: { hosts: ReturnType<typeof useFleetHosts> }) {
   const configs = useFleetLimitConfigs();
-  const report = useMemo(() => weeklyReport(hosts, (id) => configs.get(id), Date.now()), [hosts, configs]);
+  const now = useNow(60_000);
+  const report = weeklyReport(hosts, (id) => configs.get(id), now);
   if (!report.sections.length && !report.missing.length && !report.offline.length) return null;
   return (
     <section data-fleet="weekly" className="rounded-lg border bg-card px-3 py-2 text-xs">
@@ -136,9 +146,10 @@ function FleetCanvasView() {
   const [view, setView] = useState({ x: 24, y: 24, k: 1 });
   const drag = useRef<{ x: number; y: number } | null>(null);
 
-  const filtered = useMemo(() => filterGraph(graph, scope, query, Date.now(), "", new Set(Object.keys(board.pins))), [graph, scope, query, board.pins]);
-  const surface = useMemo(() => arrange(filtered, board, graph.nodes, query), [filtered, board, graph.nodes, query]);
-  const needs = useMemo(() => [...graph.nodes.values()].filter((n) => NEEDS.has(n.state)), [graph.nodes]);
+  const now = useNow(30_000);
+  const filtered = filterGraph(graph, scope, query, now, "", new Set(Object.keys(board.pins)));
+  const surface = arrange(filtered, board, graph.nodes, query);
+  const needs = [...graph.nodes.values()].filter((n) => NEEDS.has(n.state));
   const chosen = selected ? graph.nodes.get(selected) : undefined;
 
   const update = (next: FleetBoard) => {
@@ -235,8 +246,8 @@ function FleetCanvasView() {
         ) : null}
         <div className="absolute left-0 top-0 origin-top-left" style={{ transform: `translate(${view.x - surface.left * view.k}px, ${view.y - surface.top * view.k}px) scale(${view.k})` }}>
           <svg className="pointer-events-none absolute overflow-visible" width="1" height="1" aria-hidden>
-            {surface.paths.map((p, i) => (
-              <path key={i} d={p.d} fill="none" stroke={color(p.color)} strokeWidth={1.5} strokeDasharray={p.remote ? "4 4" : undefined} opacity={p.active ? 0.9 : 0.4} />
+            {surface.paths.map((p) => (
+              <path key={`${p.d}${p.color}`} d={p.d} fill="none" stroke={color(p.color)} strokeWidth={1.5} strokeDasharray={p.remote ? "4 4" : undefined} opacity={p.active ? 0.9 : 0.4} />
             ))}
           </svg>
           {surface.hubs.map((h) => (
@@ -274,7 +285,7 @@ function FleetCanvasView() {
               data-fleet-note=""
               aria-label="Note"
               value={t.text ?? ""}
-              onChange={(e) => update({ ...board, tiles: { ...board.tiles, [t.id]: { id: t.id, type: t.type, ...(t.owner ? { owner: t.owner } : {}), ...(t.last ? { last: t.last } : {}), ...(board.tiles[t.id] ?? {}), text: e.target.value } } })}
+              onChange={(e) => update({ ...board, tiles: { ...board.tiles, [t.id]: { id: t.id, type: t.type, ...(t.owner ? { owner: t.owner } : {}), ...(t.last ? { last: t.last } : {}), ...board.tiles[t.id], text: e.target.value } } })}
               className="absolute resize-none rounded-lg border bg-card p-2 text-xs"
               style={{ left: t.x, top: t.y, width: t.w, height: t.h }}
             />
