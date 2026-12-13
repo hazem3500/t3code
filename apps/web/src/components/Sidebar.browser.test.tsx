@@ -358,6 +358,9 @@ describe("status sidebar", () => {
     );
     const title = screen.getByText(enabled ? "Review the changes" : thread.title, { exact: true });
     await expect.element(title).toBeInTheDocument();
+    expect(document.querySelector('[data-zem="thread-pulse-subtitle"]')?.textContent).toBe(
+      enabled ? "web" : undefined,
+    );
     const button = screen.getByRole("button", { name: "Unpin thread", exact: true });
     const pin = button.element();
     expect(getComputedStyle(pin).opacity).toBe(enabled ? "0" : "1");
@@ -371,6 +374,9 @@ describe("status sidebar", () => {
     await act(() => pin.focus());
     expect(getComputedStyle(pin).opacity).toBe("1");
     expect(document.querySelectorAll("[data-zem-status]").length).toBe(enabled ? 1 : 0);
+    expect(document.querySelectorAll('[data-zem="sidebar-footer-rule"]').length).toBe(
+      enabled ? 1 : 0,
+    );
   });
 });
 

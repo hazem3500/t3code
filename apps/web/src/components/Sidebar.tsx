@@ -4446,6 +4446,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               label={gt({ context: "sidebar section" })`Active`}
                               visible={from !== null}
                               isDropTarget={dragTargetSection === "active"}
+                              {...(pulseEnabled ? { rule: true } : {})}
                             />,
                           );
                           break;
@@ -4580,6 +4581,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           ) : null}
         </SidebarGroup>
       </SidebarContent>
+      {pulseEnabled ? (
+        <div
+          aria-hidden
+          data-zem="sidebar-footer-rule"
+          className="mx-[var(--sidebar-content-inset)] shrink-0 border-t border-sidebar-border"
+        />
+      ) : null}
       <SidebarChromeFooter isElectron={isElectron} />
     </SidebarFolderDrop>
   );

@@ -110,6 +110,16 @@ export function pulseTitle(
   return { title: rest.charAt(0).toUpperCase() + rest.slice(1), tag: tag || null };
 }
 
+export type PulseSubtitle =
+  | { readonly kind: "running" }
+  | { readonly kind: "text"; readonly text: string; readonly failing: boolean };
+
+const PR_CHECKS_LABEL = {
+  passing: "checks passing",
+  failing: "checks failing",
+  pending: "checks running",
+} as const;
+
 export function pulseSubtitle(
   thread: PulseThread & {
     readonly source: Pick<EnvironmentThreadShell["source"], "latestVisibleMessage">;
@@ -117,33 +127,31 @@ export function pulseSubtitle(
   prs: ReadonlyArray<PulsePullRequest>,
   requestText?: string | null,
   assistantText?: string | null,
-): string | null {
+): PulseSubtitle | null {
   const line = (value: string) =>
     value
       .trim()
       .split("\n")
       .find((part) => part.trim())
       ?.trim() ?? null;
-  if (threadPulseStatus(thread, prs) === "needs-you" && requestText) return line(requestText);
+  const text = (value: string | null, failing = false): PulseSubtitle | null =>
+    value ? { kind: "text", text: value, failing } : null;
+  const status = threadPulseStatus(thread, prs);
+  if (status === "needs-you" && requestText) return text(line(requestText));
+  if (status === "running") return { kind: "running" };
   const newest = prs.toSorted((a, b) => (b.linkedAt ?? "").localeCompare(a.linkedAt ?? ""));
   const pr = newest.find((item) => item.state === "open") ?? newest[0];
   if (pr) {
-    const check =
-      pr.state !== "open"
-        ? pr.state
-        : pr.checksState === "passing"
-          ? "✓"
-          : pr.checksState === "failing"
-            ? "✕ checks failed"
-            : pr.checksState === "pending"
-              ? "running"
-              : "open";
-    return `#${pr.number} ${check}`;
+    const checks = pr.state === "open" && pr.checksState ? pr.checksState : null;
+    return text(
+      `#${pr.number} ${checks ? PR_CHECKS_LABEL[checks] : pr.state}`,
+      checks === "failing",
+    );
   }
   const latest = thread.source.latestVisibleMessage;
   const assistantLine = line(latest?.role === "assistant" ? latest.text : (assistantText ?? ""));
   const plain = assistantLine ? markdownPlainText(assistantLine.slice(0, 1_500)).trim() : "";
-  return !plain || /^done[.!]?$/i.test(plain) ? null : plain;
+  return !plain || /^done[.!]?$/i.test(plain) ? null : text(plain);
 }
 
 export function orderPulseThreads<T extends PulseActivityThread>(
