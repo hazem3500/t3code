@@ -1,0 +1,55 @@
+import appCss from "../../index.css?inline";
+import "../zem.css";
+
+import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
+import { expect, it, vi } from "vite-plus/test";
+import { page, userEvent } from "vite-plus/test/browser";
+
+import { render } from "../../../test/render";
+import { useProjects, useThreadShells } from "../../state/entities";
+import { makeThreadFixture } from "../../test-fixtures";
+import { FleetCanvas } from "./FleetCanvas";
+import { setFleetCanvasOpen } from "./open";
+
+vi.mock("../../state/entities", { spy: true });
+vi.mock("../../state/session", { spy: true });
+vi.mock("../../localApi", { spy: true });
+vi.mock("../ZemThreadChrome", () => ({ useOpenThread: () => vi.fn() }));
+
+const ENV = EnvironmentId.make("local");
+const THREAD = makeThreadFixture({
+  environmentId: ENV,
+  id: ThreadId.make("billing-1"),
+  projectId: ProjectId.make("acme-billing"),
+  title: "Invoices: CSV export",
+});
+
+for (const [name, width, height] of [
+  ["desktop", 1280, 800],
+  ["390px phone", 390, 800],
+] as const) {
+  it(`opens and closes the Fleet canvas on ${name}`, async () => {
+    using stack = new DisposableStack();
+    const style = document.createElement("style");
+    style.textContent = appCss;
+    document.head.append(style);
+    stack.defer(() => style.remove());
+    stack.defer(() => setFleetCanvasOpen(false));
+    document.body.className = "bg-background text-foreground";
+    await page.viewport(width, height);
+    vi.mocked(useProjects).mockReturnValue([]);
+    vi.mocked(useThreadShells).mockReturnValue([THREAD]);
+
+    await using screen = await render(<FleetCanvas />);
+    expect(document.querySelector('[data-fleet="canvas"]')).toBeNull();
+
+    setFleetCanvasOpen(true);
+    await expect.element(screen.getByRole("dialog", { name: "Fleet canvas" })).toBeVisible();
+    expect(document.documentElement.hasAttribute("data-zem-fleet-open")).toBe(true);
+    expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(width);
+
+    await userEvent.click(screen.getByRole("button", { name: "Close Fleet canvas" }));
+    expect(document.querySelector('[data-fleet="canvas"]')).toBeNull();
+    expect(document.documentElement.hasAttribute("data-zem-fleet-open")).toBe(false);
+  });
+}
