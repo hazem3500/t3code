@@ -160,7 +160,10 @@ describe("status sidebar", () => {
   });
 
   it("uses available assistant text without inventing an empty subtitle", () => {
-    const settled = { ...thread(), source: { latestVisibleMessage: null } };
+    const settled = {
+      ...thread(),
+      source: { latestVisibleMessage: null, pendingRuntimeRequest: null },
+    };
     const text = (value: string, failing = false) => ({ kind: "text", text: value, failing });
     expect(pulseSubtitle(settled, [], null, "\nFinished the sidebar.\nMore detail.")).toEqual(
       text("Finished the sidebar."),
