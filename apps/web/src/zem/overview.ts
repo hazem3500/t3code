@@ -208,6 +208,8 @@ export function statusLine(status: ThreadListStatus): string {
       return "Waiting for your approval";
     case "input":
       return "Waiting for your answer";
+    case "action":
+      return "Waiting for you to do something";
     case "request":
       return "A guest message is waiting for you";
     case "preparing":
