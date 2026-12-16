@@ -32,7 +32,8 @@ import {
 import { Toggle, ToggleGroup } from "../../components/ui/toggle-group";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
 import { cn, randomUUID } from "../../lib/utils";
-import { useProjects, useThreadShells } from "../../state/entities";
+import { useProjects } from "../../state/entities";
+import { useThreadShells } from "../threadShells";
 import { useOpenThread } from "../ZemThreadChrome";
 import {
   arrange,
