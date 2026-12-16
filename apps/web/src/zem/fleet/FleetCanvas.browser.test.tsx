@@ -7,7 +7,8 @@ import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../../test/render";
 import { SidebarMenu, SidebarProvider } from "../../components/ui/sidebar";
-import { useProjects, useThreadShells } from "../../state/entities";
+import { useProjects } from "../../state/entities";
+import { useThreadShells } from "../threadShells";
 import { makeThreadFixture } from "../../test-fixtures";
 import { useZemStore } from "../store";
 import { FleetCanvas } from "./FleetCanvas";
@@ -15,6 +16,7 @@ import { FleetEntry } from "./FleetEntry";
 import { setFleetCanvasOpen } from "./open";
 
 vi.mock("../../state/entities", { spy: true });
+vi.mock("../threadShells", { spy: true });
 vi.mock("../../state/session", { spy: true });
 vi.mock("../../localApi", { spy: true });
 vi.mock("../ZemThreadChrome", () => ({ useOpenThread: () => vi.fn() }));

@@ -5,7 +5,8 @@ import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-st
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
 import { Atom } from "effect/reactivity";
 
-import { useProjects, useThreadShells } from "../../state/entities";
+import { useProjects } from "../../state/entities";
+import { useThreadShells } from "../threadShells";
 import { environmentThreadDetails } from "../../state/threads";
 import { environmentPresentations } from "../../state/presentation";
 import { environmentServerConfigsAtom } from "../../state/server";
