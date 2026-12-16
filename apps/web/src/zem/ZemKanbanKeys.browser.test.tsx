@@ -6,7 +6,8 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
-import { useProjects, useQuietThreadShells, useThreadShells } from "../state/entities";
+import { useProjects, useQuietThreadShells } from "../state/entities";
+import { useThreadShells } from "./threadShells";
 import { makeThreadFixture } from "../test-fixtures";
 import type { Project } from "../types";
 import { useZemStore } from "./store";
@@ -14,6 +15,7 @@ import { ZemKanban } from "./ZemKanban";
 
 vi.mock("../state/assets", { spy: true });
 vi.mock("../state/entities", { spy: true });
+vi.mock("./threadShells", { spy: true });
 vi.mock("../state/session", { spy: true });
 vi.mock("../localApi", { spy: true });
 
