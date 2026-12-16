@@ -4,7 +4,8 @@ import { SearchIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { cn, isMacPlatform } from "../lib/utils";
-import { useProjects, useThreadShells } from "../state/entities";
+import { useProjects } from "../state/entities";
+import { useThreadShells } from "./threadShells";
 import { Kbd } from "../components/ui/kbd";
 import { ZemStatusDot, threadTone, useOpenThread } from "./ZemThreadChrome";
 import { useZemFlag, useZemStore } from "./store";
