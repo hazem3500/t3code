@@ -7,7 +7,8 @@ import { expect, it, vi } from "vite-plus/test";
 import { page, userEvent } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
-import { useProjects, useQuietThreadShells, useThreadShells } from "../state/entities";
+import { useProjects, useQuietThreadShells } from "../state/entities";
+import { useThreadShells } from "./threadShells";
 import * as entities from "../state/entities";
 import * as environments from "../state/environments";
 import { makeThreadFixture } from "../test-fixtures";
@@ -22,6 +23,7 @@ import { ZemJumpPalette } from "./ZemPalette";
 
 vi.mock("../state/assets", { spy: true });
 vi.mock("../state/entities", { spy: true });
+vi.mock("./threadShells", { spy: true });
 vi.mock("../state/environments", { spy: true });
 vi.mock("../state/session", { spy: true });
 vi.mock("../localApi", { spy: true });
