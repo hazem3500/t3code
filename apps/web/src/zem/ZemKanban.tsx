@@ -49,7 +49,8 @@ import { PullRequestGlyph } from "../components/pullRequest/pullRequestIcons";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { isElectron } from "../env";
 import { cn, isMacPlatform } from "../lib/utils";
-import { useProjects, useThreadShells } from "../state/entities";
+import { useProjects } from "../state/entities";
+import { useThreadShells } from "./threadShells";
 import {
   ZEM_KANBAN_COLUMNS,
   zemBuildKanban,
