@@ -1,6 +1,18 @@
 {
   "customNotices": [
     {
+      "bundles": ["web"],
+      "license": "MIT",
+      "name": "Fleet canvas (ported from t3-grid)",
+      "sourceUrl": "https://github.com/Lxvi101/t3-grid",
+      "generatedNotices": [
+        {
+          "licenseId": "MIT",
+          "copyrights": ["Copyright (c) 2026 Levi B"]
+        }
+      ]
+    },
+    {
       "bundles": ["desktop", "mobile"],
       "license": "MIT",
       "name": "Apple Speech engine (adapted from @react-native-ai/apple)",
