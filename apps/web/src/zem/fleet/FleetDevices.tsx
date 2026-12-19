@@ -14,7 +14,7 @@ import { useEnvironmentScope } from "../../state/session";
 import { terminalEnvironment } from "../../state/terminal";
 import { attachedTerminalSessionAtom } from "../../state/terminalSessions";
 import { useAtomCommand } from "../../state/use-atom-command";
-import { GhosttyTerminalSurface } from "../../terminal/ghostty/surface";
+import { GhosttyTerminalSurface } from "@t3tools/terminal-ghostty/surface";
 import { readSince } from "./resources";
 
 const TERMINAL_THREAD = "fleet-terminal";
