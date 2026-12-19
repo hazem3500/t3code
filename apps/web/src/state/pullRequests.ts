@@ -883,6 +883,45 @@ export function useLinkedThreadPullRequestSummary(
   return useAtomValue(linkedThreadPullRequestSummaryAtom(environmentId, projectId, link));
 }
 
+const emptyThreadPulsePullRequests = Atom.make<
+  ReadonlyArray<import("../zem/threadPulse").PulsePullRequest>
+>([]);
+const threadPulsePullRequests = Atom.family((key: string) => {
+  const [environmentId, projectId, links] = JSON.parse(key) as [
+    EnvironmentId,
+    ProjectId,
+    ReadonlyArray<ThreadPullRequestLink>,
+  ];
+  return Atom.make((get) =>
+    links
+      .filter((link) => link.source !== "stack-dismissed")
+      .map((link) => {
+        const summary =
+          get(linkedThreadPullRequestSummaryAtom(environmentId, projectId, link)) ?? link.snapshot;
+        return {
+          number: link.number,
+          repository: link.repository,
+          state: summary?.state ?? ("open" as const),
+          linkedAt: link.linkedAt,
+          stateKnown: summary !== undefined && summary !== null,
+          checksState: summary?.checksState,
+        };
+      }),
+  ).pipe(Atom.withEquality((a, b) => JSON.stringify(a) === JSON.stringify(b)));
+});
+
+export function useThreadPulsePullRequests(
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  links: ReadonlyArray<ThreadPullRequestLink> | undefined,
+) {
+  return useAtomValue(
+    links?.length
+      ? threadPulsePullRequests(JSON.stringify([environmentId, projectId, links]))
+      : emptyThreadPulsePullRequests,
+  );
+}
+
 const emptyThreadPullRequestBadge = Atom.make(null);
 const threadPullRequestBadges = Atom.family((key: string) => {
   const [environmentId, projectId, links] = JSON.parse(key) as [

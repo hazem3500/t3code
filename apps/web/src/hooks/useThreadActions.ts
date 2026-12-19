@@ -971,7 +971,10 @@ export function useThreadActions() {
     return result;
   };
 
-  const unpinThread = async (target: ScopedThreadRef) => {
+  const unpinThread = async (
+    target: ScopedThreadRef,
+    options?: { summary: string; onUndo: () => void },
+  ) => {
     if (!readEnvironmentServerConfigLoaded(target.environmentId)) {
       return AsyncResult.failure(
         Cause.fail(
@@ -993,7 +996,12 @@ export function useThreadActions() {
       showThreadUndoNotice({
         action: "Unpinned",
         claim: action,
-        undo: () => runUndoPlan(target, undoPlan),
+        ...(options ? { summary: options.summary } : {}),
+        undo: async () => {
+          const restored = await runUndoPlan(target, undoPlan);
+          if (restored._tag === "Success") options?.onUndo();
+          return restored;
+        },
         failureTitle: msg("Failed to undo unpin"),
       });
     } else {
