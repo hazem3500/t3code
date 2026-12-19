@@ -2,7 +2,7 @@
 /**
  * Oz Lab: personal beta features for this fork. Everything here is saved on this device only
  * (localStorage), never in server settings, so the installed T3 Code server never sees a field it
- * does not know. Every flag starts off.
+ * does not know. Project logos default on. The other flags start off.
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -140,10 +140,16 @@ export const ZEM_DEFAULTS: ZemConfig = {
 /** Kept small: the newest links win. */
 const BOARD_LINKS_MAX = 300;
 
-const ALL_OFF = Object.fromEntries(ZEM_FLAGS.map((flag) => [flag, false])) as Record<
-  ZemFlag,
-  boolean
->;
+export function resolveZemFlags(
+  saved?: Partial<Record<ZemFlag, boolean>>,
+): Record<ZemFlag, boolean> {
+  return Object.fromEntries(
+    ZEM_FLAGS.map((flag) => {
+      const value = saved?.[flag];
+      return [flag, typeof value === "boolean" ? value : flag === "projectLogos"];
+    }),
+  ) as Record<ZemFlag, boolean>;
+}
 
 export function migrateZemConfig(persisted: unknown, version: number): ZemState {
   let saved = { ...(persisted as Partial<ZemState> | null) };
@@ -221,7 +227,7 @@ export const useZemStore = create<ZemState>()(
   persist(
     (set) => ({
       ...ZEM_DEFAULTS,
-      flags: ALL_OFF,
+      flags: resolveZemFlags(),
       boardOpen: false,
       kanbanOpen: false,
       setFlag: (flag, on) => set((state) => ({ flags: { ...state.flags, [flag]: on } })),
@@ -256,10 +262,7 @@ export const useZemStore = create<ZemState>()(
         return {
           ...current,
           ...saved,
-          // A flag added later starts off; unknown saved flags are dropped.
-          flags: Object.fromEntries(
-            ZEM_FLAGS.map((flag) => [flag, saved.flags?.[flag] === true]),
-          ) as Record<ZemFlag, boolean>,
+          flags: resolveZemFlags(saved.flags),
         };
       },
     },
