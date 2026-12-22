@@ -58,7 +58,7 @@ export function zemOpenInTab(ref: ScopedThreadRef) {
   useZemTabs.setState({ pinNext: scopedThreadKey(ref) });
 }
 
-type Tone = "running" | "waiting" | "failed" | "done" | "idle";
+type Tone = "running" | "waiting" | "failed" | "idle";
 
 function toneOf(thread: EnvironmentThreadShell | null): Tone {
   if (!thread) return "idle";
@@ -74,29 +74,32 @@ function toneOf(thread: EnvironmentThreadShell | null): Tone {
   )
     return "running";
   if (status === "failed") return "failed";
-  if (thread.latestRun?.status === "completed") return "done";
   return "idle";
 }
 
-function TabDot({ tone }: { tone: Tone }) {
+const TONE_LABEL = { running: "Running", waiting: "Waiting on you", failed: "Failed" } as const;
+
+/** Only a thread that needs a look gets a mark; a finished or idle one shows its title alone. */
+function TabDot({ tone }: { tone: Exclude<Tone, "idle"> }) {
   return (
     <span
-      aria-hidden
       data-zem-dot={tone}
       className={cn(
-        "relative inline-flex size-1.5 shrink-0 rounded-full",
-        tone === "running" && "bg-info",
+        "size-1.5 shrink-0 rounded-full",
+        tone === "running" && "bg-info ring-[3px] ring-info/25",
         tone === "waiting" && "bg-warning",
         tone === "failed" && "bg-destructive",
-        tone === "done" && "bg-success",
-        tone === "idle" && "bg-muted-foreground/35",
       )}
     >
-      {tone === "running" ? (
-        <span className="absolute inset-0 rounded-full bg-info opacity-70 motion-safe:animate-ping" />
-      ) : null}
+      <span className="sr-only">{TONE_LABEL[tone]}</span>
     </span>
   );
+}
+
+/** A leading "[from Somewhere]" marker costs the tab its whole width; the tooltip keeps it. */
+function tabLabel(title: string) {
+  const rest = title.replace(/^(\[[^\]]*\]\s*)+/, "");
+  return rest.length > 0 ? rest : title;
 }
 
 function isEditable(target: EventTarget | null) {
@@ -160,6 +163,8 @@ function ZemTitleTab(props: {
   /** Path from the root to the shown thread when this tab is active. */
   path: readonly string[] | null;
   preview: boolean;
+  /** The open tabs span several projects, so each one names its own. */
+  showProject: boolean;
   onActivate: () => void;
   onOpen: (key: string) => void;
   onClose: () => void;
@@ -179,6 +184,10 @@ function ZemTitleTab(props: {
   const path = props.path ?? [props.root];
   const nested = path.length > 1;
   const title = rootThread?.title ?? "Thread";
+  const tone = toneOf(active ? shownThread : rootThread);
+  const hint = [title, project?.title, props.preview ? "Preview: double-click to keep" : null]
+    .filter(Boolean)
+    .join(" · ");
   const segments: ReactNode[] = [];
   if (active && nested) {
     const middle = path.length > 3 ? path.slice(1, -1) : [];
@@ -244,12 +253,12 @@ function ZemTitleTab(props: {
         }
       }}
       className={cn(
-        "group/zemtab relative flex h-[calc(100%-6px)] cursor-pointer select-none items-center gap-1.5 self-end rounded-t-lg border border-b-0 px-2.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
+        // The pad behind the label is the hover and focus cue; the underline belongs to the open tab.
+        "group/zemtab relative isolate flex h-full cursor-pointer select-none items-center gap-1.5 px-2.5 text-xs font-medium outline-none transition-colors before:absolute before:inset-x-0 before:inset-y-[11px] before:-z-10 before:rounded-md before:transition-colors focus-visible:before:ring-2 focus-visible:before:ring-ring focus-visible:before:ring-inset motion-reduce:transition-none motion-reduce:before:transition-none",
         active
           ? // A fixed cap: the strip is sized by its tabs, so a percentage of it collapses the tab.
-            // The active tab alone gives way when the bar is narrow, down to a readable title.
-            "z-[1] -mb-px max-w-[32rem] min-w-32 shrink border-border bg-background pb-px text-foreground shadow-xs/10 sm:min-w-44"
-          : "max-w-48 min-w-0 shrink-0 border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+            "max-w-[22rem] min-w-32 shrink text-foreground after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-t-full after:bg-foreground sm:min-w-44"
+          : "max-w-56 min-w-20 shrink text-muted-foreground hover:text-foreground hover:before:bg-accent",
         props.preview && "italic",
       )}
     >
@@ -267,35 +276,45 @@ function ZemTitleTab(props: {
           <ArrowLeftIcon className="size-3" />
         </button>
       ) : null}
-      <SharedTooltipTrigger
-        render={<span className="inline-flex shrink-0 items-center" />}
-        label={project ? project.title : title}
-      >
-        {project ? (
+      {props.showProject && project ? (
+        <SharedTooltipTrigger
+          render={<span className="inline-flex shrink-0 items-center" />}
+          label={project.title}
+        >
           <ProjectFavicon project={project} className="size-3.5" />
-        ) : (
-          <span className="size-3.5" />
-        )}
-      </SharedTooltipTrigger>
-      <TabDot tone={toneOf(active ? shownThread : rootThread)} />
+        </SharedTooltipTrigger>
+      ) : null}
+      {tone === "idle" ? null : <TabDot tone={tone} />}
       {segments.length > 0 ? (
         <span className="flex min-w-0 items-center gap-1" data-zem="tab-path">
           {segments}
         </span>
       ) : (
         <SharedTooltipTrigger
-          render={<span className="min-w-0 truncate font-medium" />}
-          label={project ? `${title} · ${project.title}` : title}
+          render={
+            <span
+              className={cn(
+                "min-w-0 truncate",
+                // The close button lies over the end of a resting tab's title, which fades under it.
+                !active &&
+                  "group-focus-within/zemtab:[mask-image:linear-gradient(to_left,transparent_1.25rem,black_2.5rem)] group-hover/zemtab:[mask-image:linear-gradient(to_left,transparent_1.25rem,black_2.5rem)]",
+              )}
+            />
+          }
+          label={hint}
         >
-          {title}
+          {tabLabel(title)}
         </SharedTooltipTrigger>
       )}
       <button
         type="button"
         aria-label={`Close ${title}`}
         className={cn(
-          "-me-1 shrink-0 rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
-          active ? "opacity-100" : "opacity-0 group-hover/zemtab:opacity-100",
+          "shrink-0 rounded-sm p-0.5 text-muted-foreground hover:bg-foreground/10 hover:text-foreground focus-visible:opacity-100 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset",
+          // Resting tabs keep no room for it, so their titles get the width and the gaps stay even.
+          active
+            ? "-me-1"
+            : "absolute top-1/2 right-1 -translate-y-1/2 opacity-0 group-hover/zemtab:opacity-100",
         )}
         onClick={(event) => {
           event.stopPropagation();
@@ -390,6 +409,7 @@ function ZemTitleTabStrip(props: {
   }, [apply, currentKey, root, sentAt]);
 
   const order = zemTabsOrder({ tabs, preview, at });
+  const showProject = new Set(order.map((key) => byKey.get(key)?.projectId)).size > 1;
   const showKey = (key: string) => {
     const ref = parseScopedThreadKey(key);
     if (ref) open(ref);
@@ -486,7 +506,7 @@ function ZemTitleTabStrip(props: {
 
   const dragKey = useRef<string | null>(null);
   const chevron =
-    "shrink-0 self-center rounded-sm p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground";
+    "shrink-0 self-center rounded-sm p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
   return (
     <div
       data-zem="title-tabs"
@@ -510,7 +530,7 @@ function ZemTitleTabStrip(props: {
         role="tablist"
         aria-label="Open threads"
         data-drag-region-clipped-no-drag
-        className="flex min-w-0 flex-initial items-stretch gap-0.5 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="flex min-w-0 flex-initial items-stretch gap-1 overflow-x-auto overflow-y-hidden [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {order.map((key) => (
           <ZemTitleTab
@@ -518,6 +538,7 @@ function ZemTitleTabStrip(props: {
             root={key}
             path={key === root ? path : null}
             preview={key === preview}
+            showProject={showProject}
             onActivate={() => {
               if (key === root) return;
               showKey(at[key] ?? key);

@@ -1,7 +1,7 @@
 import appCss from "../index.css?inline";
 import "./zem.css";
 
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts";
 import { expect, it, vi } from "vite-plus/test";
 import { page } from "vite-plus/test/browser";
@@ -31,8 +31,14 @@ const THREAD = makeThreadFixture({
   projectId: ProjectId.make("acme-billing"),
   title: "Data fetching for the invoices calendar",
 });
+const RESTING = makeThreadFixture({
+  environmentId: ENV,
+  id: ThreadId.make("acme-billing-2"),
+  projectId: ProjectId.make("acme-billing"),
+  title: "[from Phone] Fix flaky login test",
+});
 
-it("shows the active tab's title in an empty title bar, with Spaces on", async () => {
+it("shows whole titles and one clear open tab, with Spaces on", async () => {
   using stack = new DisposableStack();
   const style = document.createElement("style");
   style.textContent = appCss;
@@ -40,11 +46,17 @@ it("shows the active tab's title in an empty title bar, with Spaces on", async (
   stack.defer(() => style.remove());
   document.body.className = "bg-background text-foreground";
   vi.mocked(useProject).mockReturnValue(null);
-  vi.mocked(useQuietThreadShells).mockReturnValue([THREAD]);
-  vi.mocked(useThreadShell).mockReturnValue(THREAD);
+  vi.mocked(useQuietThreadShells).mockReturnValue([THREAD, RESTING]);
+  vi.mocked(useThreadShell).mockImplementation((ref) =>
+    ref?.threadId === RESTING.id ? RESTING : THREAD,
+  );
   const state = useZemStore.getState();
   useZemStore.setState({ flags: { ...state.flags, threadTabs: true, spaces: true } });
-  useZemTabs.setState({ ...ZEM_TABS_EMPTY, pinNext: null });
+  useZemTabs.setState({
+    ...ZEM_TABS_EMPTY,
+    tabs: [scopedThreadKey(scopeThreadRef(ENV, RESTING.id))],
+    pinNext: null,
+  });
 
   await page.viewport(1440, 800);
   await using screen = await render(
@@ -65,4 +77,12 @@ it("shows the active tab's title in an empty title bar, with Spaces on", async (
   expect(title!.getBoundingClientRect().width).toBeGreaterThan(120);
   // Nothing is cut off while the bar has room.
   expect(title!.scrollWidth).toBeLessThanOrEqual(title!.clientWidth);
+  // Only the open tab is underlined.
+  expect(getComputedStyle(tab.element(), "::after").height).toBe("2px");
+
+  // A resting tab drops the "[from …]" marker and, in one project with nothing pending, any mark.
+  const resting = screen.getByRole("tab", { selected: false });
+  await expect.element(resting).toHaveTextContent(/^Fix flaky login test/);
+  expect(getComputedStyle(resting.element(), "::after").content).toBe("none");
+  expect(resting.element().querySelector("[data-zem-dot], img, svg:not(.lucide-x)")).toBeNull();
 });
