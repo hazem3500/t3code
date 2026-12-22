@@ -7,6 +7,7 @@ const p = (title: string, workspaceRoot: string) => ({ title, workspaceRoot });
 describe("zemLogoSlug", () => {
   it("matches Hazem's projects by title, Board name, folder and Toggl repo", () => {
     const cases: Array<[string, string, string | null]> = [
+      ["oz-site", "/personal/oz-site", "oz-site"],
       ["hifz", "/home/hazem/work/personal/hifz", "hifz"],
       ["Board", "/home/hazem/work/hazem3500/oz-board", "oz-board"],
       ["Infra", "/home/hazem/work/personal/oz-home", "oz-home"],
