@@ -212,3 +212,9 @@ html[data-zem-kanban-open] [data-workspace-titlebar-controls],
 html[data-zem-kanban-open] [data-panel-layout-controls] {
   visibility: hidden;
 }
+
+/* Thread tabs: the title bar gets a base line, so the open tab's underline stands on something and
+   thread text has an edge to scroll under. */
+[data-chat-header]:has([data-zem="title-tabs"]) {
+  box-shadow: inset 0 -1px 0 var(--border);
+}
