@@ -297,7 +297,7 @@ function ZemTitleTab(props: {
                 "min-w-0 truncate",
                 // The close button lies over the end of a resting tab's title, which fades under it.
                 !active &&
-                  "group-focus-within/zemtab:[mask-image:linear-gradient(to_left,transparent_1.25rem,black_2.5rem)] group-hover/zemtab:[mask-image:linear-gradient(to_left,transparent_1.25rem,black_2.5rem)]",
+                  "group-focus-within/zemtab:[mask-image:linear-gradient(to_left,transparent_1.25rem,black_2rem)] group-hover/zemtab:[mask-image:linear-gradient(to_left,transparent_1.25rem,black_2rem)]",
               )}
             />
           }
@@ -505,8 +505,9 @@ function ZemTitleTabStrip(props: {
     scroller.current?.scrollBy({ left: direction * 200, behavior: "smooth" });
 
   const dragKey = useRef<string | null>(null);
+  // A phone scrolls the strip by touch, so the chevrons leave their room to the tabs.
   const chevron =
-    "shrink-0 self-center rounded-sm p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
+    "shrink-0 self-center rounded-sm p-1 text-muted-foreground max-sm:hidden hover:bg-accent hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset";
   return (
     <div
       data-zem="title-tabs"
