@@ -570,7 +570,8 @@ function ZemTitleTabStrip(props: {
             .join(", ")}${waiting.length > 3 ? "…" : ""}. Click for the oldest.`}
         >
           <BellDotIcon className="size-3.5" />
-          <span className="tabular-nums">{waiting.length}</span> waiting elsewhere
+          <span className="tabular-nums">{waiting.length}</span>
+          <span className="max-sm:sr-only">waiting elsewhere</span>
         </SharedTooltipTrigger>
       ) : null}
       {boardOn ? (
