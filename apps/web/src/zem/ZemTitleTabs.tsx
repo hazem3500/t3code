@@ -244,10 +244,12 @@ function ZemTitleTab(props: {
         }
       }}
       className={cn(
-        "group/zemtab relative flex h-[calc(100%-6px)] min-w-0 shrink-0 cursor-pointer select-none items-center gap-1.5 self-end rounded-t-lg border border-b-0 px-2.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
+        "group/zemtab relative flex h-[calc(100%-6px)] cursor-pointer select-none items-center gap-1.5 self-end rounded-t-lg border border-b-0 px-2.5 text-xs outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset motion-reduce:transition-none",
         active
-          ? "z-[1] -mb-px max-w-[min(32rem,60%)] border-border bg-background pb-px text-foreground shadow-xs/10"
-          : "max-w-48 border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+          ? // A fixed cap: the strip is sized by its tabs, so a percentage of it collapses the tab.
+            // The active tab alone gives way when the bar is narrow, down to a readable title.
+            "z-[1] -mb-px max-w-[32rem] min-w-32 shrink border-border bg-background pb-px text-foreground shadow-xs/10 sm:min-w-44"
+          : "max-w-48 min-w-0 shrink-0 border-transparent text-muted-foreground hover:bg-accent/60 hover:text-foreground",
         props.preview && "italic",
       )}
     >
@@ -560,7 +562,7 @@ function ZemTitleTabStrip(props: {
             <button
               type="button"
               data-zem="title-waiting"
-              className="inline-flex shrink-0 items-center gap-1 self-center rounded-md px-1.5 py-0.5 text-xs text-warning hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
+              className="inline-flex shrink-0 items-center gap-1 self-center rounded-md px-1.5 py-0.5 text-xs text-warning-foreground hover:bg-accent focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
               onClick={() => open(scopeThreadRef(waiting[0]!.environmentId, waiting[0]!.id))}
             />
           }
