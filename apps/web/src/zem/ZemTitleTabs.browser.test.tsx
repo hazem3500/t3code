@@ -82,7 +82,8 @@ it("shows whole titles and one clear open tab, with Spaces on", async () => {
 
   // A resting tab drops the "[from …]" marker and, in one project with nothing pending, any mark.
   const resting = screen.getByRole("tab", { selected: false });
-  await expect.element(resting).toHaveTextContent(/^Fix flaky login test/);
+  await expect.element(resting).toBeVisible();
+  expect(resting.element().textContent).toBe("Fix flaky login test");
   expect(getComputedStyle(resting.element(), "::after").content).toBe("none");
   expect(resting.element().querySelector("[data-zem-dot], img, svg:not(.lucide-x)")).toBeNull();
 });
