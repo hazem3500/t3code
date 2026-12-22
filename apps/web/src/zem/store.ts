@@ -2,7 +2,7 @@
 /**
  * Oz Lab: personal beta features for this fork. Everything here is saved on this device only
  * (localStorage), never in server settings, so the installed T3 Code server never sees a field it
- * does not know. Every flag starts off.
+ * does not know. Every flag starts off, except the ones in ZEM_FLAGS_ON.
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -36,11 +36,15 @@ export const ZEM_FLAGS = [
   "kanban",
   "kanbanBacklog",
   "kanbanPr",
+  "boardApp",
   "chiefOfStaff",
   "spaces",
   "projectLogos",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
+
+/** Flags that start on: a device that never saved a choice for one gets it switched on. */
+const ZEM_FLAGS_ON: ReadonlySet<ZemFlag> = new Set(["boardApp"]);
 
 export type ZemGroup = "work" | "personal";
 export type ZemFilterMode = "all" | ZemGroup;
@@ -101,6 +105,10 @@ export interface ZemState extends ZemConfig {
   readonly flags: Readonly<Record<ZemFlag, boolean>>;
   readonly boardOpen: boolean;
   readonly kanbanOpen: boolean;
+  /** The Board app covers the main area. */
+  readonly boardAppOpen: boolean;
+  /** What needs you on the Board, as the Board itself says; null while nobody can tell. */
+  readonly boardAppCount: number | null;
   setFlag: (flag: ZemFlag, on: boolean) => void;
   update: (patch: Partial<ZemConfig>) => void;
   setBoardOpen: (open: boolean) => void;
@@ -140,10 +148,9 @@ export const ZEM_DEFAULTS: ZemConfig = {
 /** Kept small: the newest links win. */
 const BOARD_LINKS_MAX = 300;
 
-const ALL_OFF = Object.fromEntries(ZEM_FLAGS.map((flag) => [flag, false])) as Record<
-  ZemFlag,
-  boolean
->;
+const FLAG_DEFAULTS = Object.fromEntries(
+  ZEM_FLAGS.map((flag) => [flag, ZEM_FLAGS_ON.has(flag)]),
+) as Record<ZemFlag, boolean>;
 
 export function migrateZemConfig(persisted: unknown, version: number): ZemState {
   let saved = { ...(persisted as Partial<ZemState> | null) };
@@ -221,9 +228,11 @@ export const useZemStore = create<ZemState>()(
   persist(
     (set) => ({
       ...ZEM_DEFAULTS,
-      flags: ALL_OFF,
+      flags: FLAG_DEFAULTS,
       boardOpen: false,
       kanbanOpen: false,
+      boardAppOpen: false,
+      boardAppCount: null,
       setFlag: (flag, on) => set((state) => ({ flags: { ...state.flags, [flag]: on } })),
       update: (patch) => set(patch),
       setBoardOpen: (open) => set({ boardOpen: open }),
@@ -249,6 +258,8 @@ export const useZemStore = create<ZemState>()(
         setKanbanOpen: _e,
         kanbanOpen: _f,
         rememberBoardLink: _g,
+        boardAppOpen: _h,
+        boardAppCount: _i,
         ...rest
       }) => rest,
       merge: (persisted, current) => {
@@ -256,9 +267,9 @@ export const useZemStore = create<ZemState>()(
         return {
           ...current,
           ...saved,
-          // A flag added later starts off; unknown saved flags are dropped.
+          // A flag added later takes its default; unknown saved flags are dropped.
           flags: Object.fromEntries(
-            ZEM_FLAGS.map((flag) => [flag, saved.flags?.[flag] === true]),
+            ZEM_FLAGS.map((flag) => [flag, saved.flags?.[flag] ?? FLAG_DEFAULTS[flag]]),
           ) as Record<ZemFlag, boolean>,
         };
       },

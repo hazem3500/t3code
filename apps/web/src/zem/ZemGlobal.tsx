@@ -11,6 +11,7 @@ import {
 } from "../components/ui/select";
 import { cn } from "../lib/utils";
 import { useProjects, useQuietThreadShells } from "../state/entities";
+import { ZemBoardApp, ZemBoardAppEntry } from "./ZemBoardApp";
 import { ZemKanban, ZemKanbanEntry } from "./ZemKanban";
 import { ZemJumpPalette } from "./ZemPalette";
 import { ZemSpaceEffects, ZemSpaceHeader, useZemSpaceOf } from "./ZemSpaces";
@@ -34,6 +35,7 @@ export function ZemGlobal() {
     <>
       <ZemJumpPalette />
       <ZemKanban />
+      <ZemBoardApp />
       <ZemSpaceEffects />
     </>
   );
@@ -120,9 +122,11 @@ function ZemFilterSegments(props: {
 }
 
 export function ZemSidebarFilterBar() {
+  // The Board takes the Kanban's row; the Kanban keeps its shortcut and its switch in Settings.
+  const boardApp = useZemFlag("boardApp");
   return (
     <>
-      <ZemKanbanEntry />
+      {boardApp ? <ZemBoardAppEntry /> : <ZemKanbanEntry />}
       <ZemSpaceHeader />
       <ZemSidebarFilters />
     </>
