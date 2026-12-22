@@ -86,7 +86,7 @@ function TabDot({ tone }: { tone: Exclude<Tone, "idle"> }) {
       data-zem-dot={tone}
       className={cn(
         "size-1.5 shrink-0 rounded-full",
-        tone === "running" && "bg-info ring-[3px] ring-info/25",
+        tone === "running" && "bg-info ring-2 ring-info/25",
         tone === "waiting" && "bg-warning",
         tone === "failed" && "bg-destructive",
       )}
