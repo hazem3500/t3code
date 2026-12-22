@@ -75,7 +75,7 @@ Fallback: open the server's own address (stock UI). To remove it, stop the servi
 | Jump palette | Mod+Alt+J: recent threads first, type to match title, project, branch or label. Idea from Orca's jump palette. |
 | Thread labels | Your own labels per thread (thread strip), and a label picker in the sidebar. Idea from Amp's thread labels. |
 | Kanban | Threads in four columns by live state: Working, Waiting on you, In review (open PR), Done (marked done or merged in the last week). Follows the All / Work / Personal space. Sidebar entry or Mod+Alt+K, Esc closes. Cards show project, PR state and checks, running workers, and on Waiting cards a read-only link to the thread's Board card. A view only: nothing is dragged or stored, the Board stays the to-do list. Layout idea from [t3kanban](https://github.com/what1f/t3kanban). |
-| Spaces | Arc-style spaces you make yourself, each with its own projects, colour and icon. Switch at the foot of the sidebar, with a sideways swipe, Ctrl+1–9 (Alt+Shift+1–9 off Mac) or Ctrl+0 for All. Work defaults to blue and Personal to green. |
+| Spaces | Arc-style spaces you make yourself, each with its own projects, colour and icon. Switch at the foot of the sidebar, with a sideways swipe, Ctrl+1–9 (Alt+Shift+1–9 off Mac) or Ctrl+0 for All. Work defaults to blue and Personal to green. Thread tabs stay put when you switch spaces; with both on, Mod+Alt+←/→ moves between tabs and adding Shift moves between spaces. |
 | Ask Chief of Staff | A right-panel tab that asks your OpenMausBot Chief of Staff about the thread. Pair it in Settings → Labs → Oz Lab: Panels. |
 
 Work vs Personal comes from config only: a list of patterns matched against each project's

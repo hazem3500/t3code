@@ -18,8 +18,9 @@ const keyHint = (label: string) => <Kbd>{label}</Kbd>;
 export function useZemSpacePaletteItems(): CommandPaletteActionItem[] {
   const on = useZemFlag("spaces");
   const spaces = useZemStore((state) => state.spaces);
+  const tabsOn = useZemFlag("threadTabs");
   if (!on) return [];
-  const keys = zemSpaceKeys();
+  const keys = zemSpaceKeys(tabsOn);
   return [
     ...spaces.map((space, index): CommandPaletteActionItem => ({
       kind: "action",
@@ -73,8 +74,9 @@ export function useZemSpacePaletteItems(): CommandPaletteActionItem[] {
 /** Read-only list of the space shortcuts at the foot of Settings → Keyboard. */
 export function ZemSpaceKeybindings() {
   const on = useZemFlag("spaces");
+  const tabsOn = useZemFlag("threadTabs");
   if (!on) return null;
-  const keys = zemSpaceKeys();
+  const keys = zemSpaceKeys(tabsOn);
   const rows: Array<{ title: string; description: string; keys: string[] }> = [
     {
       title: "Go to space 1–9",

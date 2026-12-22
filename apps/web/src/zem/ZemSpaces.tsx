@@ -123,13 +123,17 @@ export function zemAssignThread(threadKey: string, spaceId: string | null) {
 
 const isMac = () => typeof navigator !== "undefined" && isMacPlatform(navigator.platform);
 
-/** Shortcut labels, as shown in the switcher, the palette and Keyboard settings. */
-export function zemSpaceKeys() {
+/**
+ * Shortcut labels, as shown in the switcher, the palette and Keyboard settings. Thread tabs cycle
+ * on Mod+Alt+←/→, so while they are on the space step takes Shift as well.
+ */
+export function zemSpaceKeys(tabsOn: boolean) {
   const mac = isMac();
+  const step = mac ? (tabsOn ? "⌘⌥⇧" : "⌘⌥") : tabsOn ? "Ctrl+Alt+Shift+" : "Ctrl+Alt+";
   return {
     jump: (index: number) => (mac ? `⌃${index}` : `Alt+Shift+${index}`),
-    next: mac ? "⌘⌥→" : "Ctrl+Alt+→",
-    previous: mac ? "⌘⌥←" : "Ctrl+Alt+←",
+    next: `${step}→`,
+    previous: `${step}←`,
     cycle: mac ? "⌃Tab" : "Ctrl+Tab",
     cycleBack: mac ? "⌃⇧Tab" : "Ctrl+Shift+Tab",
   };
@@ -154,9 +158,9 @@ function onSpaceKeyDown(event: KeyboardEvent) {
   }
   if (event.key === "ArrowLeft" || event.key === "ArrowRight") {
     const held = mac
-      ? event.metaKey && event.altKey && !event.ctrlKey && !event.shiftKey
-      : event.ctrlKey && event.altKey && !event.metaKey && !event.shiftKey;
-    if (!held) return;
+      ? event.metaKey && event.altKey && !event.ctrlKey
+      : event.ctrlKey && event.altKey && !event.metaKey;
+    if (!held || event.shiftKey !== useZemStore.getState().flags.threadTabs) return;
     event.preventDefault();
     zemStepActiveSpace(event.key === "ArrowRight" ? 1 : -1);
     return;
@@ -447,7 +451,7 @@ function ZemSpaceBarLive(props: { active: string }) {
     const space = spaceOf(shell);
     if (space !== null) waiting[space] = (waiting[space] ?? 0) + 1;
   }
-  const keys = zemSpaceKeys();
+  const keys = zemSpaceKeys(useZemFlag("threadTabs"));
   const landed = useLandedStore((state) => state.landed);
   return (
     <div className="-mx-2 -mt-1">
