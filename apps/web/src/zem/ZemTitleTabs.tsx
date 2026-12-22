@@ -317,9 +317,7 @@ export function ZemTitleTabs(props: {
   fallback: ReactNode;
 }) {
   const enabled = useZemFlag("threadTabs");
-  // Spaces replace the tab strip: pins and the space badge do its job.
-  const spacesOn = useZemFlag("spaces");
-  if (!enabled || spacesOn || props.currentRef === null) return props.fallback;
+  if (!enabled || props.currentRef === null) return props.fallback;
   return <ZemTitleTabStrip {...props} currentRef={props.currentRef} />;
 }
 
@@ -432,7 +430,8 @@ function ZemTitleTabStrip(props: {
         up();
         return;
       }
-      if (!mod || !event.altKey || list.length === 0) return;
+      // With Shift the arrows step spaces instead.
+      if (!mod || !event.altKey || event.shiftKey || list.length === 0) return;
       const index = list.indexOf(root);
       let target: string | undefined;
       if (event.key === "ArrowRight") target = list[(index + 1) % list.length];
