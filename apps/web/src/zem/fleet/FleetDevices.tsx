@@ -1,7 +1,8 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 // Ported from Lxvi101/t3-grid (MIT, Copyright (c) 2026 Levi B). See ./LICENSE.
 import { useAtomValue } from "@effect/atom-react";
-import { AuthTerminalOperateScope, type EnvironmentId } from "@t3tools/contracts";
+import { AuthTerminalOperateScope } from "@t3tools/contracts/auth";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 import { useEffect, useRef, useState } from "react";
 
 import { needsDeviceSetup } from "../../components/chat/useRightPanelActions";

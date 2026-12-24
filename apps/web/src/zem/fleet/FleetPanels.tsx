@@ -11,7 +11,7 @@ import type { FleetTile } from "./canvas";
 import type { FleetNode, FleetProjection } from "./graph";
 import { useFleetGit } from "./fleetBindings";
 import { activity, acceptScreenshot, previewURL, screenshotError, toWebp } from "./panels";
-import type { EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
 
 const WEBP = "data:image/webp;base64,";
 

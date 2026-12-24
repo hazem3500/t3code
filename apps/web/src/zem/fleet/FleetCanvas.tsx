@@ -1,7 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 // Ported from Lxvi101/t3-grid (MIT, Copyright (c) 2026 Levi B). See ./LICENSE.
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import {
   FolderTreeIcon,
   MaximizeIcon,

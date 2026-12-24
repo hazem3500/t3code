@@ -1,5 +1,5 @@
 // Ported from Lxvi101/t3-grid (MIT, Copyright (c) 2026 Levi B). See ./LICENSE.
-import { UsageDay } from "@t3tools/contracts";
+import { UsageDay } from "@t3tools/contracts/usage";
 
 export interface UsagePeriod {
   sinceDay: UsageDay;
