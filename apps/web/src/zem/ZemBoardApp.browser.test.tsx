@@ -86,6 +86,18 @@ function demoBoard(view: HTMLElement) {
   </div>`;
 }
 
+/** A stand-in for the sign-in page the Board sends a signed-out visitor to. */
+function demoSignIn(view: HTMLElement) {
+  view.style.display = "block";
+  view.innerHTML = `<div style="display:grid;place-items:center;height:100%;background:#222;font:14px system-ui">
+    <div style="background:#fff;color:#111;border-radius:12px;padding:24px;width:min(320px,85%)">
+      <p style="font-size:18px;margin-bottom:16px">Log in to the demo board</p>
+      <div style="border:1px solid #ddd;border-radius:8px;padding:10px;color:#888;margin-bottom:10px">you@example.com</div>
+      <div style="background:#2563eb;color:#fff;border-radius:8px;padding:10px;text-align:center">Send login code</div>
+    </div>
+  </div>`;
+}
+
 function setup() {
   const stack = new DisposableStack();
   const style = document.createElement("style");
@@ -173,6 +185,7 @@ it("has a state for signing in and for no connection, down to a phone", async ()
   await using screen = await render(<App />);
   await vi.waitFor(() => expect(boardView(`${BOARD}/oz/`)).toBeTruthy());
   const login = boardView("https://login.example.net/board");
+  demoSignIn(login);
   await act(() => useZemStore.setState({ boardAppOpen: true }));
   await act(() => login.dispatchEvent(new Event("dom-ready")));
   await expect.element(screen.getByText("Sign in below, just once")).toBeVisible();
