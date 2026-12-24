@@ -7,7 +7,8 @@ import {
   activeOrderKeyAt,
   resolveThreadActivityTimestamp,
 } from "@t3tools/client-runtime/state/thread-sort";
-import type { PullRequestSummary, ThreadPullRequestLink } from "@t3tools/contracts";
+import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { markdownPlainText } from "../components/chat/timelineMinimapItems";
 
 export type ThreadPulseStatus = "needs-you" | "running" | "pr-waiting" | "done";

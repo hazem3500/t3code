@@ -325,15 +325,8 @@ describe("status sidebar", () => {
       title: "web: review the changes",
       pinnedAt: "2026-12-13T10:00:00Z",
     };
-    vi.mocked(useServerConfigs).mockReturnValue(
-      new Map([
-        [
-          web.environmentId,
-          { environment: { capabilities: {} } } as unknown as EnvironmentServerConfig,
-        ],
-      ]),
-    );
-    stack.defer(() => vi.mocked(useServerConfigs).mockReset());
+    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([web.environmentId]));
+    stack.defer(() => vi.mocked(useServerConfigEnvironmentIds).mockReset());
     const threadRef = scopeThreadRef(thread.environmentId, thread.id);
     vi.mocked(useProjects).mockReturnValue([web]);
     vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
