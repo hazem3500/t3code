@@ -357,7 +357,7 @@ function BoardCover({
         </EmptyHeader>
         {action ? (
           <EmptyContent>
-            <Button variant="outline" size="sm" onClick={action.run}>
+            <Button variant="outline" size="sm" className="h-11 sm:h-8" onClick={action.run}>
               {action.label}
             </Button>
           </EmptyContent>

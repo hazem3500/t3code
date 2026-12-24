@@ -197,7 +197,11 @@ it("has a state for signing in and for no connection, down to a phone", async ()
   // A page that is not the Board cannot set the count.
   await act(() => say(login, { type: "count", count: 9 }));
   expect(useZemStore.getState().boardAppCount).toBeNull();
+  // The sign-in page keeps its own look whatever T3's theme is, so it is shown in both.
   await page.screenshot({ path: "__screenshots__/board-app-sign-in-390.png" });
+  document.documentElement.classList.add("dark");
+  await page.screenshot({ path: "__screenshots__/board-app-sign-in-dark-390.png" });
+  document.documentElement.classList.remove("dark");
 
   await act(() =>
     login.dispatchEvent(
@@ -208,7 +212,10 @@ it("has a state for signing in and for no connection, down to a phone", async ()
   await page.screenshot({ path: "__screenshots__/board-app-offline-390.png" });
   const header = document.querySelector<HTMLElement>('[data-zem="board-app"] header')!;
   expect(header.scrollWidth).toBeLessThanOrEqual(header.clientWidth);
-  await screen.getByRole("button", { name: "Try again" }).click();
+  const retry = screen.getByRole("button", { name: "Try again" });
+  // A full-size tap target on a phone.
+  expect(retry.element().getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+  await retry.click();
   await expect.element(screen.getByText("Opening the Board…")).toBeVisible();
 });
 
