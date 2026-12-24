@@ -31,6 +31,7 @@ import {
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { WorkspacePageHeader } from "../components/WorkspacePageHeader";
 import { isElectron } from "../env";
+import { observeResize } from "../lib/observeResize";
 import { cn } from "../lib/utils";
 import {
   ZEM_BOARD_SESSION,
@@ -39,6 +40,7 @@ import {
   zemBoardIsHome,
   zemBoardLinkTarget,
   zemBoardUrl,
+  zemBoardZoom,
   zemParseBoardMessage,
 } from "./boardApp";
 import { useThreadShells } from "./threadShells";
@@ -66,6 +68,7 @@ interface BoardWebview extends HTMLElement {
   reload: () => void;
   executeJavaScript: (code: string) => Promise<unknown>;
   insertCSS: (css: string) => Promise<string>;
+  setZoomFactor: (factor: number) => void;
 }
 
 type BoardSession =
@@ -155,10 +158,18 @@ function ZemBoardAppView({ open, floating }: { open: boolean; floating: boolean 
     close();
     openThread({ environmentId: thread.environmentId, threadId: thread.id });
   });
+  const fitPage = useEffectEvent((view: BoardWebview) => {
+    let home = true;
+    try {
+      home = zemBoardIsHome(boardUrl, view.getURL());
+    } catch {}
+    view.setZoomFactor?.(zemBoardZoom(home, view.clientWidth));
+  });
   const onPage = useEffectEvent((view: BoardWebview) => {
     const url = view.getURL();
     setCount(null);
     if (zemBoardIsHome(boardUrl, url)) void view.insertCSS(ZEM_BOARD_VIEW_CSS).catch(() => {});
+    fitPage(view);
     void view.executeJavaScript(ZEM_BOARD_VIEW_SCRIPT).catch(() => {});
   });
   const onGone = useEffectEvent(() => {
@@ -194,9 +205,11 @@ function ZemBoardAppView({ open, floating }: { open: boolean; floating: boolean 
     ];
     for (const [name, listener] of events) webview.addEventListener(name, listener);
     window.addEventListener("online", onOnline);
+    const stopResize = observeResize(webview, () => fitPage(webview));
     return () => {
       for (const [name, listener] of events) webview.removeEventListener(name, listener);
       window.removeEventListener("online", onOnline);
+      stopResize();
       setCount(null);
     };
   }, [webview]);

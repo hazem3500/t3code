@@ -66,6 +66,11 @@ function boardView(url: string) {
     reload: vi.fn(),
     executeJavaScript: vi.fn(async () => undefined),
     insertCSS: vi.fn(async () => ""),
+    // Stands in for Electron zooming the page.
+    setZoomFactor: vi.fn((factor: number) => {
+      const content = view.firstElementChild as HTMLElement | null;
+      if (content) content.style.zoom = String(factor);
+    }),
   });
   return view;
 }
@@ -89,8 +94,8 @@ function demoBoard(view: HTMLElement) {
 /** A stand-in for the sign-in page the Board sends a signed-out visitor to. */
 function demoSignIn(view: HTMLElement) {
   view.style.display = "block";
-  view.innerHTML = `<div style="display:grid;place-items:center;height:100%;background:#222;font:14px system-ui">
-    <div style="background:#fff;color:#111;border-radius:12px;padding:24px;width:min(320px,85%)">
+  view.innerHTML = `<div style="display:grid;place-items:center;height:100%;overflow:hidden;background:#222;font:14px system-ui">
+    <div style="background:#fff;color:#111;border-radius:12px;padding:24px;width:380px;box-sizing:border-box" data-demo-card>
       <p style="font-size:18px;margin-bottom:16px">Log in to the demo board</p>
       <p style="margin-bottom:6px">Email</p>
       <div style="border:1px solid #ddd;border-radius:8px;padding:10px;color:#888;margin-bottom:10px">example@email.com</div>
@@ -193,6 +198,11 @@ it("has a state for signing in and for no connection, down to a phone", async ()
   demoSignIn(login);
   await act(() => useZemStore.setState({ boardAppOpen: true }));
   await act(() => login.dispatchEvent(new Event("dom-ready")));
+  // The sign-in page is not ours and does not fit a phone-width panel, so it is shown smaller.
+  const card = login.querySelector<HTMLElement>("[data-demo-card]")!;
+  expect(card.getBoundingClientRect().right).toBeLessThanOrEqual(
+    login.getBoundingClientRect().right,
+  );
   await expect.element(screen.getByText("Log in to the demo board")).toBeVisible();
   // A page that is not the Board cannot set the count.
   await act(() => say(login, { type: "count", count: 9 }));

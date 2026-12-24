@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vite-plus/test";
 
-import { zemBoardIsHome, zemBoardLinkTarget, zemBoardUrl, zemParseBoardMessage } from "./boardApp";
+import {
+  zemBoardIsHome,
+  zemBoardLinkTarget,
+  zemBoardUrl,
+  zemBoardZoom,
+  zemParseBoardMessage,
+} from "./boardApp";
 
 const ENV = "11111111-2222-4333-8444-555555555555";
 
@@ -65,5 +71,15 @@ describe("zemBoardLinkTarget", () => {
     expect(zemBoardLinkTarget("javascript:alert(1)")).toBeNull();
     expect(zemBoardLinkTarget("file:///etc/passwd")).toBeNull();
     expect(zemBoardLinkTarget("not a url")).toBeNull();
+  });
+});
+
+describe("zemBoardZoom", () => {
+  it("shrinks only the sign-in page, and only in a narrow panel", () => {
+    expect(zemBoardZoom(true, 390)).toBe(1);
+    expect(zemBoardZoom(false, 800)).toBe(1);
+    expect(zemBoardZoom(false, 0)).toBe(1);
+    expect(zemBoardZoom(false, 390)).toBe(0.78);
+    expect(zemBoardZoom(false, 200)).toBe(0.6);
   });
 });

@@ -38,6 +38,18 @@ export function zemBoardIsHome(boardUrl: string, currentUrl: string): boolean {
   }
 }
 
+/** The sign-in page the Board sends you to is laid out for at least this width. */
+const SIGN_IN_MIN_WIDTH = 500;
+
+/**
+ * The Board fits any width itself, but its sign-in page is not ours and runs off a narrow panel,
+ * so in a narrow panel that page alone is shown smaller.
+ */
+export function zemBoardZoom(home: boolean, width: number): number {
+  if (home || width <= 0 || width >= SIGN_IN_MIN_WIDTH) return 1;
+  return Math.max(0.6, Math.round((width / SIGN_IN_MIN_WIDTH) * 100) / 100);
+}
+
 export type ZemBoardMessage =
   | { readonly type: "close" }
   | { readonly type: "count"; readonly count: number }
