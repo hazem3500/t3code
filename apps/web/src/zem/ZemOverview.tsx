@@ -9,12 +9,9 @@ import {
   resolveThreadListStatus,
   type ThreadListStatus,
 } from "@t3tools/client-runtime/state/thread-status";
-import type {
-  ProjectId,
-  ScopedThreadRef,
-  ThreadId,
-  ThreadPullRequestLink,
-} from "@t3tools/contracts";
+import type { ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { visibleThreadPullRequests } from "@t3tools/shared/threadPullRequests";
 import { useNavigate } from "@tanstack/react-router";
 import {

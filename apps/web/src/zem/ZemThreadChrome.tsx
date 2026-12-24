@@ -1,6 +1,7 @@
 /* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { EnvironmentId, ScopedThreadRef, ThreadId } from "@t3tools/contracts";
+import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
 import {
   BellRingIcon,

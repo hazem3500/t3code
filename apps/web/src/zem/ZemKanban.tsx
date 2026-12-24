@@ -5,7 +5,7 @@
  * so a card that waits on you only links its Board card.
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   BotIcon,
   CheckCircle2Icon,

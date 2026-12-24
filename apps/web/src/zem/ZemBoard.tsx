@@ -1,5 +1,5 @@
 /** Oz Lab: the per-thread Overview tab ("+" menu, Mod+Shift+B, the Overview chip). */
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { LayoutDashboardIcon } from "lucide-react";
 import { useEffect } from "react";
 
