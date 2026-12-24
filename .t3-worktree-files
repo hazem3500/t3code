@@ -1,0 +1,4 @@
+# What T3 checks out in a new worktree: everything except the vendored reference code (306 MB, over half of a checkout).
+# Read it with `git show HEAD:.repos/<path>`, or bring it all back with `git sparse-checkout disable`.
+/*
+!/.repos/
