@@ -4,7 +4,8 @@
  * browser view, signed in once and kept loaded so the sidebar count stays live. Anywhere that
  * cannot host it (a phone, a plain browser) the sidebar row opens the Board itself instead.
  */
-import type { DesktopPreviewWebviewConfig, EnvironmentId } from "@t3tools/contracts";
+import type { EnvironmentId } from "@t3tools/contracts/baseSchemas";
+import type { DesktopPreviewWebviewConfig } from "@t3tools/contracts/ipc";
 import { threadLinkCandidates } from "@t3tools/shared/threadLinks";
 import { useRouter } from "@tanstack/react-router";
 import {
