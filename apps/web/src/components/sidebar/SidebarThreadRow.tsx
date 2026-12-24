@@ -3,11 +3,12 @@ import { useZemProjectKind } from "~/zem/ZemGlobal";
 import { useSharedThreadPullRequestBadge, useThreadPulsePullRequests } from "~/state/pullRequests";
 import { useZemFlag } from "~/zem/store";
 import {
-  pulseTitle,
+  pulseLabel,
   pulseSubtitle,
   threadPulseStatus,
   THREAD_PULSE_LABEL,
   type PulseSubtitle,
+  type ThreadPulseStatus,
 } from "~/zem/threadPulse";
 import { ThreadPulseGlyph } from "~/zem/ThreadPulseGlyph";
 import { pendingDecisions } from "~/zem/overview";
@@ -908,6 +909,10 @@ type SidebarThreadRowProps = {
   /** Outline rows: the group's color, drawn behind the row. */
   groupTint?: ProjectIconColor | undefined;
   layout: SidebarRowLayout;
+  /** Status sidebar: the group the list put this row in. */
+  pulseStatus?: ThreadPulseStatus | undefined;
+  /** Status sidebar: false when every row would repeat the same tag. */
+  pulseTagShown?: boolean | undefined;
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
@@ -1374,8 +1379,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     pulseEnabled && !props.preview ? threadRef : null,
   )?.projection;
   const pressureNote = useThreadHostPressureNote(thread.environmentId, thread.id);
-  const pulseStatus = pressureNote ? "needs-you" : threadPulseStatus(thread, pulsePrs);
-  const shortened = pulseTitle(thread.title, pulsePrs[0]?.repository);
+  const pulseStatus =
+    props.pulseStatus ?? (pressureNote ? "needs-you" : threadPulseStatus(thread, pulsePrs));
+  const pulseName = pulseLabel(thread, props.projectDisplayName);
+  const pulseTitle =
+    pulseName.title ??
+    (props.projectDisplayName
+      ? gt`New thread in ${{ project: props.projectDisplayName }}`
+      : gt`New thread`);
+  const pulseTag = props.pulseTagShown === false ? null : pulseName.tag;
   const request = pulseProjection
     ? pendingDecisions(pulseProjection.runtimeRequests, pulseProjection.turnItems)[0]?.text
     : null;
@@ -1402,7 +1414,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       pulseLine?.text
     );
   const pulseLineParts = (truncate: boolean) =>
-    pulseLine || shortened.tag ? (
+    pulseLine || pulseTag ? (
       <>
         {pulseLine ? (
           <span
@@ -1414,10 +1426,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {pulseLineText}
           </span>
         ) : null}
-        {shortened.tag ? (
+        {pulseTag ? (
           <span className={cn(truncate && "shrink-0", "whitespace-pre")}>
             {pulseLine ? " · " : ""}
-            {shortened.tag}
+            {pulseTag}
           </span>
         ) : null}
       </>
@@ -1522,7 +1534,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       )}
       dir={textDirection(thread.title)}
     >
-      {pulseEnabled ? shortened.title : thread.title}
+      {pulseEnabled ? pulseTitle : thread.title}
       {isRegeneratingTitle ? (
         <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
       ) : null}

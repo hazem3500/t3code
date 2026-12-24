@@ -5,8 +5,10 @@ import { type ReactNode, useLayoutEffect } from "react";
 import { cn } from "~/lib/utils";
 import {
   animateSidebarLayoutChanges,
+  isSidebarStatusMarker,
   sidebarMarkerId,
   type SidebarListMarker,
+  type SidebarStatusMarker,
 } from "../Sidebar.logic";
 import { SIDEBAR_SORTABLE_DRAG_DISABLED } from "./SidebarThreadRow";
 
@@ -76,26 +78,31 @@ export function SidebarSectionPlaceholder(props: {
 }
 
 export function SidebarDragBoundary(props: {
-  marker: "pinned-header" | "pinned-divider";
+  marker: "pinned-header" | "pinned-divider" | SidebarStatusMarker;
   label: string;
   visible: boolean;
+  /** Shown without a drag, so it skips the reveal that waits for the list to open. */
+  atRest?: boolean;
   isDropTarget: boolean;
-  rule?: boolean;
 }) {
+  const heading = isSidebarStatusMarker(props.marker);
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
       className={cn(
         "pointer-events-none relative mx-0.5 -mb-px",
-        props.visible ? "h-6" : props.rule ? "h-2" : "h-0",
+        !props.visible ? "h-0" : heading ? "h-8" : "h-6",
       )}
     >
-      {!props.visible && props.rule ? (
-        <span aria-hidden className="absolute inset-x-2 top-1/2 h-px bg-sidebar-border" />
-      ) : null}
       {props.visible ? (
-        <div className="sidebar-drag-boundary-label absolute inset-x-2 top-1 flex h-4 items-center gap-2">
+        <div
+          className={cn(
+            "sidebar-drag-boundary-label absolute inset-x-2 flex h-4 items-center gap-2",
+            heading ? "top-3" : "top-1",
+            props.atRest && "animate-none!",
+          )}
+        >
           <span
             className={cn(
               "shrink-0 text-xs font-medium",

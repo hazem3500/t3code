@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import { activeOrderKeyAt } from "@t3tools/client-runtime/state/thread-sort";
 import {
   orderPulseThreads,
+  pulseLabel,
+  pulseTagsDiffer,
   pulseTitle,
   pulseSubtitle,
   shouldTidyPulsePin,
@@ -106,7 +108,7 @@ describe("status sidebar", () => {
     );
   });
 
-  it("keeps native pin slots, then attention, then recent activity", () => {
+  it("keeps native pin slots, then status groups, then recent activity", () => {
     const row = (id: string, patch = {}) => ({
       ...thread(),
       id,
@@ -149,14 +151,12 @@ describe("status sidebar", () => {
         },
       ])[0]?.id,
     ).toBe("recent");
-    expect(orderPulseThreads(rows, (item) => item.id === "old").map((item) => item.id)).toEqual([
-      "pin-a",
-      "pin-b",
-      "old",
-      "recent",
-      "attention",
-      "invalid-date",
-    ]);
+    const status = { old: "running", attention: "done", recent: "done" } as const;
+    expect(
+      orderPulseThreads(rows, (item) => status[item.id as keyof typeof status] ?? "pr-waiting").map(
+        (item) => item.id,
+      ),
+    ).toEqual(["pin-a", "pin-b", "old", "invalid-date", "recent", "attention"]);
   });
 
   it("uses available assistant text without inventing an empty subtitle", () => {
@@ -206,10 +206,6 @@ describe("status sidebar", () => {
       title: "Review changes",
       tag: "Oz Lab",
     });
-    expect(pulseTitle("Keep the whole title", "owner/repo")).toEqual({
-      title: "Keep the whole title",
-      tag: "repo",
-    });
     expect(pulseTitle("https://example.test")).toEqual({
       title: "https://example.test",
       tag: null,
@@ -217,5 +213,34 @@ describe("status sidebar", () => {
     expect(pulseTitle("A prefix far too long to be a tag: keep it").title).toBe(
       "A prefix far too long to be a tag: keep it",
     );
+  });
+
+  it("names an unnamed thread by the user's words, if there are any", () => {
+    const named = (title: string, role?: "user" | "assistant", text = "") => ({
+      title,
+      source: {
+        latestVisibleMessage: role
+          ? ({ role, text } as NonNullable<
+              Parameters<typeof pulseLabel>[0]["source"]["latestVisibleMessage"]
+            >)
+          : null,
+      },
+    });
+    expect(pulseLabel(named("New thread", "user", "Fix the login\nredirect"), "web")).toEqual({
+      title: "Fix the login redirect",
+      tag: "web",
+    });
+    expect(pulseLabel(named("New thread", "assistant", "On it."), "web")).toEqual({
+      title: null,
+      tag: null,
+    });
+    expect(pulseLabel(named(" "), "web").title).toBeNull();
+    expect(pulseLabel(named("Fix the login"), "web").tag).toBe("web");
+    expect(pulseLabel(named("Checkout: fix the total"), "web").tag).toBe("Checkout");
+  });
+
+  it("drops a tag that every row repeats", () => {
+    expect(pulseTagsDiffer(["web", "Web", null])).toBe(false);
+    expect(pulseTagsDiffer(["web", "api"])).toBe(true);
   });
 });

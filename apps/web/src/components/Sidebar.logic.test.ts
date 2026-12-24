@@ -603,6 +603,28 @@ describe("Working shelf (beta)", () => {
       expect(resolveSidebarDropVerb("active", "working")).toBeNull();
     });
 
+    it("moves a thread only within its status group, or in and out of Pinned", () => {
+      const statuses: readonly SidebarListItem[] = [
+        marker("pinned-header"),
+        row("p", "pinned"),
+        marker("pinned-divider"),
+        marker("status-needs-you"),
+        row("n", "active"),
+        marker("status-done"),
+        row("d1", "active"),
+        row("d2", "active"),
+      ];
+      expect(resolveSidebarDropTarget(statuses, "d2", "n")).toBeNull();
+      expect(resolveSidebarDropTarget(statuses, "n", "d1")).toBeNull();
+      expect(resolveSidebarDropTarget(statuses, "d2", "p")?.section).toBe("pinned");
+      expect(resolveSidebarDropTarget(statuses, "p", "d1")?.section).toBe("active");
+      // The rows of the group above hold keys from another order, so they never bound a drop.
+      expect(resolveSidebarDropTarget(statuses, "d2", "d1")).toMatchObject({
+        activeOrder: ["n", "d2", "d1"],
+        bounds: { before: null, after: "d1" },
+      });
+    });
+
     describe("thread groups", () => {
       const member = (key: string, group: string, hidden = false): SidebarListItem => ({
         kind: "thread",

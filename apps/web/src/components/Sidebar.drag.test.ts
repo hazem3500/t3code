@@ -38,7 +38,9 @@ function layout(
   const rects = items.map((item) => {
     const boundary =
       item.kind === "marker" &&
-      (item.marker === "pinned-header" || item.marker === "pinned-divider");
+      (item.marker === "pinned-header" ||
+        item.marker === "pinned-divider" ||
+        item.marker.startsWith("status-"));
     const height =
       item.kind === "group" || (item.kind === "thread" && item.group !== undefined)
         ? 36 * scale
@@ -455,6 +457,24 @@ describe("sidebar drag projection", () => {
     // The heading drags both members above the card.
     const lifted = preview(input, "heading", "a");
     expect(["a", "g1", "g2"].map((id) => lifted.get(id)?.y)).toEqual([111, -83, -83]);
+  });
+
+  it("keeps each status header above its rows while a thread moves", () => {
+    const items: SidebarListItem[] = [
+      pinnedHeader,
+      divider,
+      marker("status-needs-you"),
+      thread("n", "active"),
+      marker("status-done"),
+      thread("d1", "active"),
+      thread("d2", "active"),
+    ];
+    const offsets = preview({ items, settledOrder: [], settledExpanded: true }, "d2", "d1");
+    const y = (id: string) => offsets.get(id)?.y;
+    expect(["n", "d1"].map(y)).toEqual([0, 83]);
+    expect([sidebarMarkerId("status-needs-you"), sidebarMarkerId("status-done")].map(y)).toEqual([
+      0, 0,
+    ]);
   });
 
   // regression: #52953 a group drag counted an empty shelf's hint and lifted the bottom shelves

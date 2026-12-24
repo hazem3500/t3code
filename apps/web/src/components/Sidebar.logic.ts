@@ -14,6 +14,7 @@ import {
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import * as React from "react";
+import type { ThreadPulseStatus } from "~/zem/threadPulse";
 import { type M, mSource, msg } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import {
@@ -214,7 +215,28 @@ export type SidebarListMarker =
   | "pinned-divider"
   | "working-header"
   | "snoozed-header"
-  | "settled-header";
+  | "settled-header"
+  | SidebarStatusMarker;
+
+/** Oz Lab status sidebar: the header above each status group in Active. */
+export type SidebarStatusMarker = `status-${ThreadPulseStatus}`;
+
+export const isSidebarStatusMarker = (marker: SidebarListMarker): marker is SidebarStatusMarker =>
+  marker.startsWith("status-");
+
+/** The status header each row lists under. Pinned rows have none. */
+export function sidebarStatusMarkers(
+  items: readonly SidebarListItem[],
+): ReadonlyMap<string, SidebarStatusMarker> {
+  const markers = new Map<string, SidebarStatusMarker>();
+  let current: SidebarStatusMarker | null = null;
+  for (const item of items) {
+    if (item.kind !== "marker") {
+      if (current !== null) markers.set(item.key, current);
+    } else if (isSidebarStatusMarker(item.marker)) current = item.marker;
+  }
+  return markers;
+}
 
 export function sidebarMarkerId(marker: SidebarListMarker): string {
   return `${SIDEBAR_MARKER_PREFIX}${marker}`;
@@ -327,6 +349,17 @@ export function resolveSidebarDropTarget(
   const section = sectionAtSidebarSlot(moved, at);
   if (section === "working" || section === "snoozed") return null;
   if (active.kind === "group" && (section !== active.section || section === "settled")) return null;
+  // A thread's status picks its group, so a drag only moves it within that group.
+  const status = sidebarStatusMarkers(items).get(activeKey);
+  const grouped = items.some(
+    (item) => item.kind === "marker" && isSidebarStatusMarker(item.marker),
+  );
+  if (
+    status !== undefined &&
+    section === "active" &&
+    sidebarStatusMarkers(moved).get(activeKey) !== status
+  )
+    return null;
   const pinnedOrder: string[] = [];
   const activeOrder: string[] = [];
   const pinnedRows: string[] = [];
@@ -419,7 +452,7 @@ export function resolveSidebarDropTarget(
     activeOrder,
     rows: section === "pinned" ? pinnedRows : section === "active" ? activeRows : [],
     group,
-    ...(listsGroup && section !== "settled"
+    ...((listsGroup && section !== "settled") || (grouped && section === "active")
       ? {
           bounds: {
             before:

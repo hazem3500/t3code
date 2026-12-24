@@ -9,6 +9,7 @@ import {
 } from "@t3tools/client-runtime/state/thread-sort";
 import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
+import { threadTitleTextFromPrompt } from "@t3tools/client-runtime/operations";
 import { markdownPlainText } from "../components/chat/timelineMinimapItems";
 
 export type ThreadPulseStatus = "needs-you" | "running" | "pr-waiting" | "done";
@@ -18,6 +19,9 @@ export const THREAD_PULSE_LABEL = {
   "pr-waiting": "PR waiting",
   done: "Done",
 } as const;
+
+/** The groups the list shows, top to bottom. */
+export const THREAD_PULSE_GROUPS = ["needs-you", "running", "pr-waiting", "done"] as const;
 
 export type PulsePullRequest = Pick<ThreadPullRequestLink, "number" | "repository"> & {
   readonly state: "open" | "closed" | "merged";
@@ -100,15 +104,38 @@ export function shouldTidyPulsePin(
   );
 }
 
-export function pulseTitle(
-  full: string,
-  repository?: string,
-): { title: string; tag: string | null } {
+export function pulseTitle(full: string): { title: string; tag: string | null } {
   const match = /^([^:\n|]{1,28})(?::\s+| \| )(.+)$/s.exec(full.trim());
-  const tag = (match?.[1] ?? repository?.split("/").at(-1))?.replace(/^#\s*/, "").trim();
-  if (!match) return { title: full, tag: tag || null };
+  if (!match) return { title: full, tag: null };
   const rest = match[2]!.trim();
-  return { title: rest.charAt(0).toUpperCase() + rest.slice(1), tag: tag || null };
+  return {
+    title: rest.charAt(0).toUpperCase() + rest.slice(1),
+    tag: match[1]!.replace(/^#\s*/, "").trim() || null,
+  };
+}
+
+/** A row's name and tag. An unnamed thread goes by the user's words; with none, `title` is null. */
+export function pulseLabel(
+  thread: Pick<EnvironmentThreadShell, "title"> & {
+    readonly source: Pick<EnvironmentThreadShell["source"], "latestVisibleMessage">;
+  },
+  project: string | null,
+): { title: string | null; tag: string | null } {
+  const name = thread.title.trim();
+  if (name !== "" && name !== "New thread") {
+    const { title, tag } = pulseTitle(thread.title);
+    return { title, tag: tag ?? project };
+  }
+  const latest = thread.source.latestVisibleMessage;
+  const words = latest?.role === "user" ? threadTitleTextFromPrompt(latest.text) : "";
+  return words ? { title: words, tag: project } : { title: null, tag: null };
+}
+
+/** A tag that every row repeats tells them apart from nothing, so the list leaves it out. */
+export function pulseTagsDiffer(tags: Iterable<string | null>): boolean {
+  const distinct = new Set<string>();
+  for (const tag of tags) if (tag !== null) distinct.add(tag.toLowerCase());
+  return distinct.size > 1;
 }
 
 export type PulseSubtitle =
@@ -157,7 +184,7 @@ export function pulseSubtitle(
 
 export function orderPulseThreads<T extends PulseActivityThread>(
   threads: readonly T[],
-  needsAttention: (thread: T) => boolean = (thread) => threadPulseStatus(thread) === "needs-you",
+  statusOf: (thread: T) => ThreadPulseStatus = (thread) => threadPulseStatus(thread),
 ): T[] {
   return threads.toSorted((a, b) => {
     if (a.pinnedAt !== null || b.pinnedAt !== null) {
@@ -165,7 +192,8 @@ export function orderPulseThreads<T extends PulseActivityThread>(
       if (b.pinnedAt === null) return -1;
       return (a.pinOrderKey ?? a.pinnedAt).localeCompare(b.pinOrderKey ?? b.pinnedAt);
     }
-    const attention = Number(needsAttention(b)) - Number(needsAttention(a));
-    return attention || pulseOrderKey(a).localeCompare(pulseOrderKey(b));
+    const group =
+      THREAD_PULSE_GROUPS.indexOf(statusOf(a)) - THREAD_PULSE_GROUPS.indexOf(statusOf(b));
+    return group || pulseOrderKey(a).localeCompare(pulseOrderKey(b));
   });
 }

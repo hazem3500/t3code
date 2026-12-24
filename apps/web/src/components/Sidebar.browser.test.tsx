@@ -315,64 +315,74 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
 }
 
 describe("status sidebar", () => {
-  it.each([false, true])("keeps pinned actions available with status mode %s", async (enabled) => {
-    using stack = new DisposableStack();
-    const initial = useZemStore.getState();
-    stack.defer(() => useZemStore.setState(initial, true));
-    useZemStore.setState({ flags: { ...initial.flags, threadPulse: enabled } });
-    const web = project("web");
-    const thread = {
-      ...threadShell(web.id, 0),
-      title: "web: review the changes",
-      pinnedAt: "2026-12-13T10:00:00Z",
-    };
-    vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([web.environmentId]));
-    using _scope = vi.mocked(useEnvironmentScope).mockReturnValue(true);
-    stack.defer(() => vi.mocked(useServerConfigEnvironmentIds).mockReset());
-    const threadRef = scopeThreadRef(thread.environmentId, thread.id);
-    vi.mocked(useProjects).mockReturnValue([web]);
-    vi.mocked(useQuietThreadShells).mockReturnValue([thread]);
-    vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
-    vi.mocked(useHandleNewThread).mockReturnValue({
-      activeDraftThread: null,
-      activeThread: null,
-      defaultProjectRef: null,
-      defaultProjectFallbackReady: true,
-      handleNewThread: vi.fn(),
-      routeDraftId: null,
-      routeThreadRef: threadRef,
-    });
-    const style = document.createElement("style");
-    style.textContent = appCss;
-    document.head.append(style);
-    stack.defer(() => style.remove());
-    await using screen = await render(
-      <SidebarProvider>
-        <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
-      </SidebarProvider>,
-    );
-    const title = screen.getByText(enabled ? "Review the changes" : thread.title, { exact: true });
-    await expect.element(title).toBeInTheDocument();
-    expect(document.querySelector('[data-zem="thread-pulse-subtitle"]')?.textContent).toBe(
-      enabled ? "web" : undefined,
-    );
-    const button = screen.getByRole("button", { name: "Unpin thread", exact: true });
-    const pin = button.element();
-    expect(getComputedStyle(pin).opacity).toBe(enabled ? "0" : "1");
-    await userEvent.hover(title);
-    if (enabled) {
-      await expect.element(screen.getByText(thread.title, { exact: true })).toBeVisible();
-      expect(title.element().getAttribute("title")).toBeNull();
-    }
-    await vi.waitFor(() => expect(getComputedStyle(pin).opacity).toBe("1"));
-    await userEvent.unhover(title);
-    await act(() => pin.focus());
-    expect(getComputedStyle(pin).opacity).toBe("1");
-    expect(document.querySelectorAll("[data-zem-status]").length).toBe(enabled ? 1 : 0);
-    expect(document.querySelectorAll('[data-zem="sidebar-footer-rule"]').length).toBe(
-      enabled ? 1 : 0,
-    );
-  });
+  it.each([false, true])(
+    "groups rows and keeps pinned actions with status mode %s",
+    async (enabled) => {
+      using stack = new DisposableStack();
+      const initial = useZemStore.getState();
+      stack.defer(() => useZemStore.setState(initial, true));
+      useZemStore.setState({ flags: { ...initial.flags, threadPulse: enabled } });
+      const web = project("web");
+      const thread = {
+        ...threadShell(web.id, 0),
+        title: "web: review the changes",
+        pinnedAt: "2026-12-13T10:00:00Z",
+      };
+      const api = project("api");
+      const waiting = { ...threadShell(api.id, 1), hasPendingUserInput: true };
+      vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([web.environmentId]));
+      using _scope = vi.mocked(useEnvironmentScope).mockReturnValue(true);
+      stack.defer(() => vi.mocked(useServerConfigEnvironmentIds).mockReset());
+      const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+      vi.mocked(useProjects).mockReturnValue([web, api]);
+      vi.mocked(useQuietThreadShells).mockReturnValue([thread, waiting]);
+      vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+      vi.mocked(useHandleNewThread).mockReturnValue({
+        activeDraftThread: null,
+        activeThread: null,
+        defaultProjectRef: null,
+        defaultProjectFallbackReady: true,
+        handleNewThread: vi.fn(),
+        routeDraftId: null,
+        routeThreadRef: threadRef,
+      });
+      const style = document.createElement("style");
+      style.textContent = appCss;
+      document.head.append(style);
+      stack.defer(() => style.remove());
+      await using screen = await render(
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>,
+      );
+      expect(
+        [...document.querySelectorAll(".sidebar-drag-boundary-label")].map((el) => el.textContent),
+      ).toEqual(enabled ? ["Pinned", "Needs you"] : []);
+      const title = screen.getByText(enabled ? "Review the changes" : thread.title, {
+        exact: true,
+      });
+      await expect.element(title).toBeInTheDocument();
+      expect(document.querySelector('[data-zem="thread-pulse-subtitle"]')?.textContent).toBe(
+        enabled ? "web" : undefined,
+      );
+      const button = screen.getByRole("button", { name: "Unpin thread", exact: true });
+      const pin = button.element();
+      expect(getComputedStyle(pin).opacity).toBe(enabled ? "0" : "1");
+      await userEvent.hover(title);
+      if (enabled) {
+        await expect.element(screen.getByText(thread.title, { exact: true })).toBeVisible();
+        expect(title.element().getAttribute("title")).toBeNull();
+      }
+      await vi.waitFor(() => expect(getComputedStyle(pin).opacity).toBe("1"));
+      await userEvent.unhover(title);
+      await act(() => pin.focus());
+      expect(getComputedStyle(pin).opacity).toBe("1");
+      expect(document.querySelectorAll("[data-zem-status]").length).toBe(enabled ? 2 : 0);
+      expect(document.querySelectorAll('[data-zem="sidebar-footer-rule"]').length).toBe(
+        enabled ? 1 : 0,
+      );
+    },
+  );
 });
 
 describe("sidebar render isolation", () => {

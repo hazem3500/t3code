@@ -125,7 +125,16 @@ import {
 } from "~/zem/ZemSpaces";
 import { zemOpenInTab } from "~/zem/ZemTitleTabs";
 import { useZemStore, useZemFlag } from "~/zem/store";
-import { orderPulseThreads, pulseOrderKey, threadPulseStatus } from "~/zem/threadPulse";
+import {
+  orderPulseThreads,
+  pulseLabel,
+  pulseOrderKey,
+  pulseTagsDiffer,
+  threadPulseStatus,
+  THREAD_PULSE_GROUPS,
+  THREAD_PULSE_LABEL,
+} from "~/zem/threadPulse";
+import { useThreadPulsePullRequestsByThread } from "~/state/pullRequests";
 import { ThreadPulsePin } from "~/zem/ThreadPulsePin";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
@@ -271,7 +280,7 @@ import { threadChipCopyTarget } from "@t3tools/client-runtime/thread-reference";
 import { blockConfirmationShortcut, isInsideKeybindingCapture } from "../shortcuts/dispatcher";
 import { Button } from "./ui/button";
 import { SharedTooltipTrigger } from "./ui/shared-tooltip";
-import { SidebarContent, SidebarGroup, useSidebarMobile } from "./ui/sidebar";
+import { SidebarContent, SidebarGroup, SidebarTrigger, useSidebarMobile } from "./ui/sidebar";
 import {
   joinableGroups,
   openThreadGroupDialog,
@@ -697,15 +706,32 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
+  const pulseThreads = pulseEnabled
+    ? [
+        ...pinnedThreads,
+        ...activeThreads,
+        ...workingThreads,
+        ...snoozedThreads,
+        ...renderedSettledThreads,
+      ]
+    : EMPTY_THREADS;
+  const pulsePullRequests = useThreadPulsePullRequestsByThread(pulseThreads);
+  const pulseStatusByKey = new Map(
+    pulseThreads.map((thread) => {
+      const key = threadShellKey(thread);
+      const status =
+        connectedEnvironmentIds.includes(thread.environmentId) &&
+        hostPressureCulprit(hostPressures?.get(thread.environmentId), thread.id) !== null
+          ? "needs-you"
+          : threadPulseStatus(thread, pulsePullRequests.get(key));
+      return [key, status] as const;
+    }),
+  );
   const orderedThreads = pulseEnabled
     ? [
         ...pinnedThreads,
-        ...orderPulseThreads(
-          [...activeThreads, ...workingThreads, ...snoozedThreads, ...renderedSettledThreads],
-          (thread) =>
-            threadPulseStatus(thread) === "needs-you" ||
-            (connectedEnvironmentIds.includes(thread.environmentId) &&
-              hostPressureCulprit(hostPressures?.get(thread.environmentId), thread.id) !== null),
+        ...orderPulseThreads(pulseThreads.slice(pinnedThreads.length), (thread) =>
+          pulseStatusByKey.get(threadShellKey(thread))!,
         ),
       ]
     : [
@@ -781,6 +807,7 @@ function useSidebarThreads(input: {
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
+    pulseStatusByKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: (pulseEnabled
       ? orderedThreads.filter((thread) => thread.pinnedAt === null)
@@ -1541,6 +1568,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledThreadKeys,
     snoozedThreadKeys,
     sectionByThreadKey,
+    pulseStatusByKey,
     pinnedKeys,
     activeKeys,
   } = useSidebarThreads({
@@ -2431,6 +2459,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
   });
 
+  const pinnedLabelAtRest = pulseEnabled && pinnedThreads.length > 0;
   const handleThreadDragStart = (event: DragStartEvent) => {
     const activeKey = String(event.active.id);
     contextDragKeyRef.current = activeKey;
@@ -2453,7 +2482,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         ? {
             viewport,
             top: viewport.scrollTop,
-            labelHeight: labelHeight * (activeSection === "pinned" ? 1 : 2),
+            // The status sidebar's Pinned label is already open.
+            labelHeight:
+              labelHeight * ((activeSection === "pinned" ? 1 : 2) - Number(pinnedLabelAtRest)),
             outside: false,
           }
         : null;
@@ -2562,13 +2593,21 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   );
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     if (pulseEnabled) {
-      const rows: SidebarListItem[] = [];
-      for (const [index, key] of orderedThreadKeys.entries()) {
-        rows.push({ kind: "thread", key, section: sectionByThreadKey.get(key) ?? "active" });
-        if (index + 1 === pinnedThreads.length)
-          rows.push({ kind: "marker", marker: "pinned-divider" });
-      }
-      return rows;
+      if (orderedThreadKeys.length === 0) return [];
+      return [
+        { kind: "marker", marker: "pinned-header" },
+        ...pinnedKeys.map((key) => ({ kind: "thread", key, section: "pinned" }) as const),
+        { kind: "marker", marker: "pinned-divider" },
+        ...THREAD_PULSE_GROUPS.flatMap((status): SidebarListItem[] => {
+          const keys = activeKeys.filter((key) => pulseStatusByKey.get(key) === status);
+          return keys.length === 0
+            ? []
+            : [
+                { kind: "marker", marker: `status-${status}` },
+                ...keys.map((key) => ({ kind: "thread", key, section: "active" }) as const),
+              ];
+        }),
+      ];
     }
     const rowsOf = (
       list: readonly EnvironmentThreadShell[],
@@ -3842,9 +3881,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     shortcutLabelForCommand(keybindings, "chat.new") ??
     (canReuseCurrentProject ? shortcutLabelForCommand(keybindings, "chat.newLocal") : undefined);
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
+  // On a phone the status sidebar starts at search, so the toggle moves into the search row.
+  const pulsePhone = pulseEnabled && isMobile && !isElectron;
+  const pulseTagShown =
+    pulseEnabled &&
+    pulseTagsDiffer(
+      [...threadByKey.values()].map(
+        (thread) =>
+          pulseLabel(
+            thread,
+            projectDisplayNameByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null,
+          ).tag,
+      ),
+    );
   return (
     <SidebarFolderDrop>
-      <SidebarChromeHeader isElectron={isElectron} />
+      {pulsePhone ? null : <SidebarChromeHeader isElectron={isElectron} />}
       <SidebarContent
         ref={sidebarContentRef}
         className={cn(
@@ -3859,7 +3911,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         )}
         fixedHeader={
           <SidebarGroup
-            className="z-[1]"
+            className={cn("z-[1]", pulsePhone && "-mt-[var(--sidebar-content-inset)] -mb-1")}
             onBlur={(event) => {
               const next = event.relatedTarget;
               if (
@@ -3873,6 +3925,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             }}
           >
             <SidebarThreadHeader
+              leading={
+                pulsePhone ? <SidebarTrigger aria-label={gt`Toggle main sidebar`} /> : undefined
+              }
               hasProjects={projects.length > 0 || excludedIds.length > 0}
               projectScope={
                 <SidebarProjectScopeMenu
@@ -4238,6 +4293,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               `${thread.environmentId}:${thread.projectId}`,
                             ) ?? null
                           }
+                          pulseStatus={pulseStatusByKey.get(threadKey)}
+                          pulseTagShown={pulseTagShown}
                           providerEntryByInstanceId={
                             providerEntriesByEnvironment.get(thread.environmentId) ??
                             EMPTY_PROVIDER_ENTRIES
@@ -4374,6 +4431,22 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
                         continue;
                       }
+                      const status = THREAD_PULSE_GROUPS.find(
+                        (group) => item.marker === `status-${group}`,
+                      );
+                      if (status) {
+                        items.push(
+                          <SidebarDragBoundary
+                            key={item.marker}
+                            marker={`status-${status}`}
+                            label={THREAD_PULSE_LABEL[status]}
+                            visible
+                            atRest
+                            isDropTarget={false}
+                          />,
+                        );
+                        continue;
+                      }
                       if (projectFolders !== null && item.marker === "active-placeholder") {
                         for (const folder of projectFolders) {
                           const folderRow = sidebarFolderRowId(folder.group.projectKey);
@@ -4437,7 +4510,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               key="pinned-header"
                               marker="pinned-header"
                               label={gt({ context: "sidebar section" })`Pinned`}
-                              visible={from !== null}
+                              visible={from !== null || pinnedLabelAtRest}
+                              atRest={pinnedLabelAtRest}
                               isDropTarget={dragTargetSection === "pinned"}
                             />,
                           );
@@ -4450,7 +4524,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               label={gt({ context: "sidebar section" })`Active`}
                               visible={from !== null}
                               isDropTarget={dragTargetSection === "active"}
-                              {...(pulseEnabled ? { rule: true } : {})}
                             />,
                           );
                           break;
