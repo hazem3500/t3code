@@ -11,7 +11,7 @@ import {
   scopedThreadKey,
 } from "@t3tools/client-runtime/environment";
 import type { ContextMenuItem } from "@t3tools/contracts/ipc";
-import { Schema } from "effect";
+import * as Schema from "effect/Schema";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { create } from "zustand";
 
