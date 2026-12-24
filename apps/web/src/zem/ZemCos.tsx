@@ -4,7 +4,7 @@
  * about the thread on screen. It goes through the bridge zem-web serves at /zem/omb, which keeps
  * the pairing token; one OpenMausBot conversation per T3 thread.
  */
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   CloudOffIcon,
   ExternalLinkIcon,

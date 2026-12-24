@@ -4,7 +4,7 @@
  * the size of the change; a tap opens the PR in T3's own panel beside its thread. Behind the
  * "kanbanPr" flag.
  */
-import type { ScopedThreadRef } from "@t3tools/contracts";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import {
   CircleCheckIcon,
   CircleDashedIcon,
