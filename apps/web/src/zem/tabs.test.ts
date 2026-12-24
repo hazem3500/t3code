@@ -1,14 +1,21 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import {
+  ZEM_BUCKET_EMPTY,
   ZEM_TABS_EMPTY,
+  zemBucketsSettled,
+  zemBucketsWith,
+  zemSpaceIds,
+  zemTabsAdopt,
   zemTabsClose,
   zemTabsMove,
   zemTabsOpenPinned,
   zemTabsOrder,
   zemTabsPin,
+  zemTabsVisible,
   zemTabsVisit,
   zemThreadPath,
+  type ZemTabsBucket,
 } from "./tabs";
 
 describe("zem thread tabs", () => {
@@ -83,3 +90,90 @@ describe("zem thread tabs", () => {
     expect(zemThreadPath("e:a", byKey)).toEqual(["e:a"]);
   });
 });
+
+describe("zem tabs per space", () => {
+  const settledSet = (...keys: string[]) => (key: string) => keys.includes(key);
+
+  it("a settled tab closes wherever it is, unless it is the one on screen", () => {
+    let buckets: Record<string, ZemTabsBucket> = {};
+    buckets = zemBucketsWith(buckets, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"), "e:a");
+    buckets = zemBucketsWith(buckets, "home", (state) => zemTabsPin(zemTabsVisit(state, "e:b", "e:b"), "e:b"), "e:b");
+    const settled = settledSet("e:a", "e:b");
+
+    const shownA = zemBucketsSettled(buckets, "e:a", settled);
+    expect(zemTabsOrder(shownA.work!)).toEqual(["e:a"]);
+    expect(zemTabsOrder(shownA.home!)).toEqual([]);
+
+    const awayFromA = zemBucketsSettled(shownA, "e:b", settled);
+    expect(zemTabsOrder(awayFromA.work!)).toEqual([]);
+  });
+
+  it("a settled preview follows the same rule", () => {
+    const buckets = zemBucketsWith({}, "work", (state) => zemTabsVisit(state, "e:p", "e:p"), "e:p");
+    expect(zemBucketsSettled(buckets, "e:other", settledSet("e:p")).work!.preview).toBeNull();
+    expect(zemBucketsSettled(buckets, "e:p", settledSet("e:p")).work!.preview).toBe("e:p");
+  });
+
+  it("nothing to close returns the same buckets, so the store is not written", () => {
+    const buckets = zemBucketsWith({}, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"), "e:a");
+    expect(zemBucketsSettled(buckets, "e:a", settledSet())).toBe(buckets);
+  });
+
+  it("a settled tab that is not last shown leaves the last-shown tab in place", () => {
+    let buckets = zemBucketsWith({}, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"), "e:a");
+    buckets = zemBucketsWith(buckets, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:b", "e:b"), "e:b"), "e:b");
+    const after = zemBucketsSettled(buckets, "e:b", settledSet("e:a"));
+    expect(zemTabsOrder(after.work!)).toEqual(["e:b"]);
+    expect(after.work!.last).toBe("e:b");
+  });
+
+  it("saved tabs from before spaces move into the space of their thread", () => {
+    const legacy = {
+      tabs: ["e:a", "e:b", "e:c"],
+      preview: "e:p",
+      at: { "e:b": "e:b-worker" },
+    };
+    const spaceOf = (key: string) => (key === "e:c" ? "home" : "work");
+    const buckets = zemTabsAdopt(legacy, spaceOf, {});
+    expect(zemTabsOrder(buckets.work!)).toEqual(["e:a", "e:b", "e:p"]);
+    expect(buckets.work!.preview).toBe("e:p");
+    expect(buckets.work!.at).toEqual({ "e:b": "e:b-worker" });
+    expect(zemTabsOrder(buckets.home!)).toEqual(["e:c"]);
+    expect(buckets.work!.last).toBe("e:a");
+    expect(buckets.home!.last).toBe("e:c");
+  });
+
+  it("migration keeps tabs already opened in a space ahead of the saved ones", () => {
+    const opened = zemBucketsWith({}, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:new", "e:new"), "e:new"), "e:new");
+    const buckets = zemTabsAdopt({ tabs: ["e:old"], preview: null, at: {} }, () => "work", opened);
+    expect(zemTabsOrder(buckets.work!)).toEqual(["e:new", "e:old"]);
+    expect(buckets.work!.last).toBe("e:new");
+  });
+
+  it("All shows every space's tabs in space order; a space shows only its own", () => {
+    const buckets = {
+      home: { ...ZEM_BUCKET_EMPTY, tabs: ["e:h"], last: "e:h" },
+      work: { ...ZEM_BUCKET_EMPTY, tabs: ["e:w1", "e:w2"], preview: "e:wp", last: "e:w1" },
+    };
+    const spaces = [{ id: "work" }, { id: "home" }];
+    const all = zemTabsVisible(buckets, zemSpaceIds(spaces, buckets), "all");
+    expect(all.order).toEqual(["e:w1", "e:w2", "e:wp", "e:h"]);
+    expect(all.previews.has("e:wp")).toBe(true);
+    const work = zemTabsVisible(buckets, zemSpaceIds(spaces, buckets), "work");
+    expect(work.order).toEqual(["e:w1", "e:w2", "e:wp"]);
+    expect(zemTabsVisible(buckets, zemSpaceIds(spaces, buckets), "empty").order).toEqual([]);
+  });
+
+  it("closing and moving inside one space leave the other spaces alone", () => {
+    const buckets = zemBucketsWith(
+      zemBucketsWith({}, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"), "e:a"),
+      "home",
+      (state) => zemTabsPin(zemTabsVisit(state, "e:b", "e:b"), "e:b"),
+      "e:b",
+    );
+    const closed = zemTabsClose(buckets.work!, "e:a");
+    expect(closed.state.tabs).toEqual([]);
+    expect(zemTabsOrder(buckets.home!)).toEqual(["e:b"]);
+  });
+});
+
