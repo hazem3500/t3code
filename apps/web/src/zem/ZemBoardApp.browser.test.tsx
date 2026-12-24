@@ -92,7 +92,8 @@ function demoSignIn(view: HTMLElement) {
   view.innerHTML = `<div style="display:grid;place-items:center;height:100%;background:#222;font:14px system-ui">
     <div style="background:#fff;color:#111;border-radius:12px;padding:24px;width:min(320px,85%)">
       <p style="font-size:18px;margin-bottom:16px">Log in to the demo board</p>
-      <div style="border:1px solid #ddd;border-radius:8px;padding:10px;color:#888;margin-bottom:10px">you@example.com</div>
+      <p style="margin-bottom:6px">Email</p>
+      <div style="border:1px solid #ddd;border-radius:8px;padding:10px;color:#888;margin-bottom:10px">example@email.com</div>
       <div style="background:#2563eb;color:#fff;border-radius:8px;padding:10px;text-align:center">Send login code</div>
     </div>
   </div>`;
@@ -140,7 +141,9 @@ it("opens the Board from the sidebar row, shows its count and closes with Esc", 
   expect(document.querySelector('[data-zem="board-app-cover"]')).toBeNull();
 
   await act(() => say(view, { type: "count", count: 3 }));
-  await expect.element(screen.getByRole("button", { name: "Board: 3 need you" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Board: 3 waiting on you" }))
+    .toBeVisible();
   for (const theme of ["light", "dark"]) {
     document.documentElement.classList.toggle("dark", theme === "dark");
     await page.screenshot({ path: `__screenshots__/board-app-${theme}-1280.png` });
@@ -150,7 +153,9 @@ it("opens the Board from the sidebar row, shows its count and closes with Esc", 
   expect(useZemStore.getState().boardAppOpen).toBe(false);
   expect(region().checkVisibility({ visibilityProperty: true })).toBe(false);
   // The count outlives the view being closed.
-  await expect.element(screen.getByRole("button", { name: "Board: 3 need you" })).toBeVisible();
+  await expect
+    .element(screen.getByRole("button", { name: "Board: 3 waiting on you" }))
+    .toBeVisible();
 
   await row.click();
   await act(() => say(view, { type: "close" }));
@@ -188,7 +193,7 @@ it("has a state for signing in and for no connection, down to a phone", async ()
   demoSignIn(login);
   await act(() => useZemStore.setState({ boardAppOpen: true }));
   await act(() => login.dispatchEvent(new Event("dom-ready")));
-  await expect.element(screen.getByText("Sign in below, just once")).toBeVisible();
+  await expect.element(screen.getByText("Log in to the demo board")).toBeVisible();
   // A page that is not the Board cannot set the count.
   await act(() => say(login, { type: "count", count: 9 }));
   expect(useZemStore.getState().boardAppCount).toBeNull();

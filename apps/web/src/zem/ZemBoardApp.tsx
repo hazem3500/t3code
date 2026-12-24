@@ -117,8 +117,6 @@ function ZemBoardAppView({ open, floating }: { open: boolean; floating: boolean 
   const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
   const [webview, setWebview] = useState<BoardWebview | null>(null);
   const [load, setLoad] = useState<Load>("loading");
-  const [currentUrl, setCurrentUrl] = useState<string | null>(null);
-  const signedOut = currentUrl !== null && !zemBoardIsHome(boardUrl, currentUrl);
 
   const attach = (node: HTMLElement | null) => setWebview(node as BoardWebview | null);
   const close = () => zemToggleBoardApp(false);
@@ -159,7 +157,6 @@ function ZemBoardAppView({ open, floating }: { open: boolean; floating: boolean 
   });
   const onPage = useEffectEvent((view: BoardWebview) => {
     const url = view.getURL();
-    setCurrentUrl(url);
     setCount(null);
     if (zemBoardIsHome(boardUrl, url)) void view.insertCSS(ZEM_BOARD_VIEW_CSS).catch(() => {});
     void view.executeJavaScript(ZEM_BOARD_VIEW_SCRIPT).catch(() => {});
@@ -187,14 +184,12 @@ function ZemBoardAppView({ open, floating }: { open: boolean; floating: boolean 
       // -3 is a load the page itself replaced, such as the redirect to sign in.
       if (isMainFrame && errorCode !== -3) onGone();
     };
-    const navigated = () => setCurrentUrl(webview.getURL());
     const message = (event: Event) =>
       onMessage((event as Event & { message: string }).message, webview.getURL());
     const events: ReadonlyArray<[string, (event: Event) => void]> = [
       ["dom-ready", ready],
       ["did-fail-load", failed],
       ["render-process-gone", onGone],
-      ["did-navigate", navigated],
       ["console-message", message],
     ];
     for (const [name, listener] of events) webview.addEventListener(name, listener);
@@ -278,11 +273,6 @@ function ZemBoardAppView({ open, floating }: { open: boolean; floating: boolean 
       >
         <InboxIcon className="hidden size-4 shrink-0 text-muted-foreground sm:block" />
         <h1 className="shrink-0 text-sm font-medium">Board</h1>
-        {signedOut && !cover ? (
-          <p role="status" className="min-w-0 truncate text-xs text-muted-foreground">
-            Sign in below, just once
-          </p>
-        ) : null}
         <div className="ms-auto flex shrink-0 items-center gap-1">
           <SharedTooltipTrigger
             render={
@@ -377,7 +367,7 @@ function BoardCover({
   );
 }
 
-/** Sidebar row: opens the Board, with the number the Board itself says needs you. */
+/** Sidebar row: opens the Board, with the number the Board itself says is waiting on you. */
 export function ZemBoardAppEntry() {
   const open = useZemStore((state) => state.boardAppOpen);
   const count = useZemStore((state) => state.boardAppCount);
@@ -392,12 +382,12 @@ export function ZemBoardAppEntry() {
         embeds
           ? needs === null
             ? "Board"
-            : `Board: ${needs} ${needs === 1 ? "needs" : "need"} you`
+            : `Board: ${needs} waiting on you`
           : "Open the Board in your browser"
       }
       onClick={() => zemToggleBoardApp()}
       className={cn(
-        "mb-1.5 flex h-7 w-full items-center gap-2 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
+        "@container/board-row mb-1.5 flex h-7 w-full items-center gap-2 rounded-md px-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground",
         open && "bg-accent text-foreground",
       )}
     >
@@ -409,10 +399,11 @@ export function ZemBoardAppEntry() {
         ) : needs !== null ? (
           <SharedTooltipTrigger
             render={<span className="flex items-center gap-1" />}
-            label={`${needs} ${needs === 1 ? "needs" : "need"} you`}
+            label={`${needs} waiting on you`}
           >
-            <span aria-hidden className="size-1.5 rounded-full bg-warning" />
+            <span aria-hidden className="size-1.5 rounded-full bg-warning-foreground" />
             {needs}
+            <span className="@max-[10rem]/board-row:hidden">waiting</span>
           </SharedTooltipTrigger>
         ) : null}
       </span>
