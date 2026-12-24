@@ -47,6 +47,7 @@ import {
 import { projectFaviconUrlAtom } from "../state/assets";
 import { useEnvironmentIdentities } from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import { useEnvironmentScope } from "../state/session";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
@@ -326,6 +327,7 @@ describe("status sidebar", () => {
       pinnedAt: "2026-12-13T10:00:00Z",
     };
     vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([web.environmentId]));
+    using _scope = vi.mocked(useEnvironmentScope).mockReturnValue(true);
     stack.defer(() => vi.mocked(useServerConfigEnvironmentIds).mockReset());
     const threadRef = scopeThreadRef(thread.environmentId, thread.id);
     vi.mocked(useProjects).mockReturnValue([web]);
