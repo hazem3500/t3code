@@ -14,6 +14,7 @@ import * as Path from "effect/Path";
 import * as TestClock from "effect/testing/TestClock";
 import * as SqlClient from "effect/sql/SqlClient";
 
+import * as ServerConfig from "../config.ts";
 import * as SqlitePersistence from "../persistence/Sqlite.ts";
 import * as ColdToolOutput from "./ColdToolOutput.ts";
 import * as EventSink from "./EventSink.ts";
@@ -172,4 +173,37 @@ it.effect("cold tool output leaves the database and opens in full again", () =>
     assert.equal(after.removedThreadCount, 1);
     assert.deepEqual(yield* fs.readDirectory(directory), []);
   }).pipe(Effect.scoped, Effect.provide(layerTest)),
+);
+
+it.effect("opening a call reads moved output from the folder beside the database", () =>
+  Effect.gen(function* () {
+    const config = yield* ServerConfig.ServerConfig;
+    const path = yield* Path.Path;
+    const cold = ColdToolOutput.makeColdToolOutput({
+      sql: yield* SqlClient.SqlClient,
+      fs: yield* FileSystem.FileSystem,
+      path,
+      directory: path.join(path.dirname(config.dbPath), ColdToolOutput.COLD_TOOL_OUTPUT_DIRECTORY),
+    });
+    const now = yield* DateTime.now;
+    const archived = yield* start("served", now, { archivedAt: now });
+    yield* TestClock.adjust("4 days");
+    yield* cold.moveColdToolOutput(yield* DateTime.now, Effect.void);
+    const [, read] = yield* storedItems(archived.thread.id);
+    const restore = yield* ColdToolOutput.ColdToolOutputRestore;
+    assert.deepEqual(yield* restore(read!), archived.items[1]);
+  }).pipe(
+    Effect.provide(
+      ColdToolOutput.layerRestore.pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            layerTest,
+            ServerConfig.layerTest(process.cwd(), { prefix: "t3-cold-output-config-" }).pipe(
+              Layer.provide(NodeServices.layer),
+            ),
+          ),
+        ),
+      ),
+    ),
+  ),
 );
