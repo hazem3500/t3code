@@ -4,6 +4,8 @@ import {
   zemBoardIsHome,
   zemBoardLinkTarget,
   zemBoardUrl,
+  zemBoardIsSignIn,
+  zemBoardSignInCss,
   zemBoardZoom,
   zemParseBoardMessage,
 } from "./boardApp";
@@ -81,5 +83,23 @@ describe("zemBoardZoom", () => {
     expect(zemBoardZoom(false, 0)).toBe(1);
     expect(zemBoardZoom(false, 390)).toBe(0.78);
     expect(zemBoardZoom(false, 200)).toBe(0.6);
+  });
+});
+
+describe("zemBoardIsSignIn", () => {
+  it("knows the login provider's page and nothing else", () => {
+    expect(zemBoardIsSignIn("https://demo.cloudflareaccess.com/cdn-cgi/access/login/x")).toBe(true);
+    expect(zemBoardIsSignIn("https://board.example.com/oz/")).toBe(false);
+    expect(zemBoardIsSignIn("https://cloudflareaccess.com.example.net/")).toBe(false);
+    expect(zemBoardIsSignIn("nope")).toBe(false);
+  });
+});
+
+describe("zemBoardSignInCss", () => {
+  it("uses the app's colours and drops anything that is not a colour", () => {
+    const css = zemBoardSignInCss("rgb(252, 252, 252)", "oklab(0 0 0 / 0.1)");
+    expect(css).toContain("background: rgb(252, 252, 252) !important");
+    expect(css).toContain("0 0 0 1px oklab(0 0 0 / 0.1)");
+    expect(zemBoardSignInCss("red; } body { x: y", "red")).toContain("background: transparent");
   });
 });

@@ -65,7 +65,17 @@ function boardView(url: string) {
     getURL: () => url,
     reload: vi.fn(),
     executeJavaScript: vi.fn(async () => undefined),
-    insertCSS: vi.fn(async () => ""),
+    // Injected styles land inside the stand-in page; its root plays the page's html and body.
+    insertCSS: vi.fn(async (css: string) => {
+      const style = document.createElement("style");
+      style.dataset.key = String(Math.random());
+      style.textContent = css.replace("html, body", "[data-stand-in]");
+      view.append(style);
+      return style.dataset.key;
+    }),
+    removeInsertedCSS: vi.fn(async (key: string) => {
+      view.querySelector(`style[data-key="${key}"]`)?.remove();
+    }),
     // Stands in for Electron zooming the page.
     setZoomFactor: vi.fn((factor: number) => {
       const content = view.firstElementChild as HTMLElement | null;
@@ -94,8 +104,16 @@ function demoBoard(view: HTMLElement) {
 /** A stand-in for the sign-in page the Board sends a signed-out visitor to. */
 function demoSignIn(view: HTMLElement) {
   view.style.display = "block";
-  view.innerHTML = `<div style="display:grid;place-items:center;height:100%;overflow:hidden;background:#222;font:14px system-ui">
-    <div style="background:#fff;color:#111;border-radius:12px;padding:24px;width:380px;box-sizing:border-box" data-demo-card>
+  view.innerHTML = `<div data-stand-in style="height:100%;overflow:hidden;font:14px system-ui">
+    <style>
+      [data-stand-in] { background: #222; display: grid; place-content: center; justify-items: center; gap: 16px; }
+      .base_AccessLogo { color: #fff; font-weight: 600; font-size: 20px; }
+      .AuthBox { background: #fff; color: #111; border-radius: 12px; padding: 24px; width: 380px; box-sizing: border-box; }
+      .OrgAvatarLink { display: block; color: #666; margin-bottom: 12px; }
+    </style>
+    <div class="base_AccessLogo">Sign-in service</div>
+    <div class="AuthBox" data-demo-card>
+      <a class="OrgAvatarLink">demo-team</a>
       <p style="font-size:18px;margin-bottom:16px">Log in to the demo board</p>
       <p style="margin-bottom:6px">Email</p>
       <div style="border:1px solid #ddd;border-radius:8px;padding:10px;color:#888;margin-bottom:10px">example@email.com</div>
@@ -194,7 +212,9 @@ it("has a state for signing in and for no connection, down to a phone", async ()
   await page.viewport(390, 844);
   await using screen = await render(<App />);
   await vi.waitFor(() => expect(boardView(`${BOARD}/oz/`)).toBeTruthy());
-  const login = boardView("https://login.example.net/board");
+  const login = boardView(
+    "https://demo.cloudflareaccess.com/cdn-cgi/access/login/board.example.com",
+  );
   demoSignIn(login);
   await act(() => useZemStore.setState({ boardAppOpen: true }));
   await act(() => login.dispatchEvent(new Event("dom-ready")));
@@ -207,11 +227,30 @@ it("has a state for signing in and for no connection, down to a phone", async ()
   // A page that is not the Board cannot set the count.
   await act(() => say(login, { type: "count", count: 9 }));
   expect(useZemStore.getState().boardAppCount).toBeNull();
-  // The sign-in page keeps its own look whatever T3's theme is, so it is shown in both.
+  // The sign-in page wears the panel's surface, without the provider's logo, in either theme.
+  const standIn = login.querySelector<HTMLElement>("[data-stand-in]")!;
+  const region = document.querySelector<HTMLElement>('[data-zem="board-app"]')!;
+  await vi.waitFor(() =>
+    expect(getComputedStyle(standIn).backgroundColor).toBe(
+      getComputedStyle(region).backgroundColor,
+    ),
+  );
+  expect(login.querySelector<HTMLElement>(".base_AccessLogo")!.checkVisibility()).toBe(false);
+  // Header buttons are full-size tap targets on a phone.
+  for (const button of document.querySelectorAll<HTMLElement>(
+    '[data-zem="board-app"] header button',
+  )) {
+    expect(button.getBoundingClientRect().height, button.getAttribute("aria-label") ?? "").toBe(44);
+  }
   await page.screenshot({ path: "__screenshots__/board-app-sign-in-390.png" });
-  document.documentElement.classList.add("dark");
+  await act(() => document.documentElement.classList.add("dark"));
+  await vi.waitFor(() =>
+    expect(getComputedStyle(standIn).backgroundColor).toBe(
+      getComputedStyle(region).backgroundColor,
+    ),
+  );
   await page.screenshot({ path: "__screenshots__/board-app-sign-in-dark-390.png" });
-  document.documentElement.classList.remove("dark");
+  await act(() => document.documentElement.classList.remove("dark"));
 
   await act(() =>
     login.dispatchEvent(

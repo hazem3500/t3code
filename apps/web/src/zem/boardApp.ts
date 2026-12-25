@@ -38,6 +38,30 @@ export function zemBoardIsHome(boardUrl: string, currentUrl: string): boolean {
   }
 }
 
+/** The Board's sign-in page, served by its login provider rather than by the Board. */
+export function zemBoardIsSignIn(url: string): boolean {
+  try {
+    const { protocol, hostname } = new URL(url);
+    return protocol === "https:" && hostname.endsWith(".cloudflareaccess.com");
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Dresses the sign-in page in the panel's own surface, so it reads as part of the Board: the
+ * page takes T3's background and the card a hairline, and the provider's logo and team name go,
+ * since the panel already says Board. Colours come from the app as computed values.
+ */
+export function zemBoardSignInCss(surface: string, line: string): string {
+  const color = (value: string) => (/^[\w\s#(),.%/-]+$/.test(value) ? value : "transparent");
+  return [
+    `html, body { background: ${color(surface)} !important; }`,
+    ".base_AccessLogo, .OrgAvatarLink { display: none !important; }",
+    `.AuthBox { box-shadow: 0 0 0 1px ${color(line)} !important; }`,
+  ].join("\n");
+}
+
 /** The sign-in page the Board sends you to is laid out for at least this width. */
 const SIGN_IN_MIN_WIDTH = 500;
 

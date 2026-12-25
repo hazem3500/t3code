@@ -16,7 +16,7 @@ import {
   WifiOffIcon,
   XIcon,
 } from "lucide-react";
-import { useEffect, useEffectEvent, useState, useSyncExternalStore } from "react";
+import { useEffect, useEffectEvent, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 
 import { previewBridge } from "../components/preview/previewBridge";
@@ -38,6 +38,8 @@ import {
   ZEM_BOARD_VIEW_CSS,
   ZEM_BOARD_VIEW_SCRIPT,
   zemBoardIsHome,
+  zemBoardIsSignIn,
+  zemBoardSignInCss,
   zemBoardLinkTarget,
   zemBoardUrl,
   zemBoardZoom,
@@ -68,6 +70,7 @@ interface BoardWebview extends HTMLElement {
   reload: () => void;
   executeJavaScript: (code: string) => Promise<unknown>;
   insertCSS: (css: string) => Promise<string>;
+  removeInsertedCSS: (key: string) => Promise<void>;
   setZoomFactor: (factor: number) => void;
 }
 
@@ -120,6 +123,7 @@ function ZemBoardAppView({ open, floating }: { open: boolean; floating: boolean 
   const router = useRouter({ warn: false }) as ReturnType<typeof useRouter> | undefined;
   const [webview, setWebview] = useState<BoardWebview | null>(null);
   const [load, setLoad] = useState<Load>("loading");
+  const regionRef = useRef<HTMLDivElement | null>(null);
 
   const attach = (node: HTMLElement | null) => setWebview(node as BoardWebview | null);
   const close = () => zemToggleBoardApp(false);
@@ -165,10 +169,31 @@ function ZemBoardAppView({ open, floating }: { open: boolean; floating: boolean 
     } catch {}
     view.setZoomFactor?.(zemBoardZoom(home, view.clientWidth));
   });
+  const skin = useRef<string | null>(null);
+  const dressSignIn = useEffectEvent((view: BoardWebview) => {
+    const previous = skin.current;
+    skin.current = null;
+    if (previous) void view.removeInsertedCSS(previous).catch(() => {});
+    const region = regionRef.current;
+    if (!region || !zemBoardIsSignIn(view.getURL())) return;
+    const header = region.querySelector("header");
+    const css = zemBoardSignInCss(
+      getComputedStyle(region).backgroundColor,
+      header ? getComputedStyle(header).borderBottomColor : "transparent",
+    );
+    void view.insertCSS(css).then(
+      (key) => {
+        skin.current = key;
+      },
+      () => {},
+    );
+  });
   const onPage = useEffectEvent((view: BoardWebview) => {
     const url = view.getURL();
     setCount(null);
+    skin.current = null;
     if (zemBoardIsHome(boardUrl, url)) void view.insertCSS(ZEM_BOARD_VIEW_CSS).catch(() => {});
+    dressSignIn(view);
     fitPage(view);
     void view.executeJavaScript(ZEM_BOARD_VIEW_SCRIPT).catch(() => {});
   });
@@ -206,7 +231,11 @@ function ZemBoardAppView({ open, floating }: { open: boolean; floating: boolean 
     for (const [name, listener] of events) webview.addEventListener(name, listener);
     window.addEventListener("online", onOnline);
     const stopResize = observeResize(webview, () => fitPage(webview));
+    // T3's theme can change while the sign-in page is up; it follows.
+    const theme = new MutationObserver(() => dressSignIn(webview));
+    theme.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
     return () => {
+      theme.disconnect();
       for (const [name, listener] of events) webview.removeEventListener(name, listener);
       window.removeEventListener("online", onOnline);
       stopResize();
@@ -269,6 +298,7 @@ function ZemBoardAppView({ open, floating }: { open: boolean; floating: boolean 
 
   return (
     <div
+      ref={regionRef}
       data-zem="board-app"
       role="region"
       aria-label="Board"
