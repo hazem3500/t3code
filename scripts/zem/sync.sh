@@ -7,7 +7,7 @@
 #   - target newer than zem/base (the server moved forward): rebase zem/frontend onto it, move zem/base,
 #     force-push zem/frontend, build on a remote box, republish zem-latest
 #   - zem/frontend already rebased onto the tag by hand (after a conflict): moves zem/base, builds, publishes
-#   - target older than zem/base (the server is behind the frontend): changes nothing, exits 5
+#   - target older than zem/base (the server is behind the frontend): no rebase, builds and publishes on zem/base
 #   - conflicts: leaves both branches alone, lists the files and exits 3 so whoever runs it resolves
 #     them (rebase by hand, push zem/frontend, run this again). ZEM_OPEN_CONFLICT_PR=1 also opens a draft PR.
 #
@@ -43,6 +43,15 @@ git fetch -q fork zem/base zem/frontend
 base_sha=$(git rev-parse fork/zem/base)
 # Nightly tags are not always ancestors of each other, so compare versions, not history.
 base_tag=$(git ls-remote --tags --refs origin 'v*-nightly.*' | awk -v s="$base_sha" '$1 == s { sub("refs/tags/", "", $2); print $2 }' | head -1)
+if [ "$tag_sha" != "$base_sha" ] && { { [ -n "$base_tag" ] && [ "$(printf '%s\n%s\n' "$base_tag" "$target" | sort -V | tail -1)" = "$base_tag" ]; } ||
+  git merge-base --is-ancestor "$tag_sha" "$base_sha"; }; then
+  # The server is behind zem/base. Never rebase backwards, but still ship every merge: a build on a newer base
+  # runs against an older server as long as the orchestration protocol matches (the installer checks that).
+  log "the server runs $target, older than zem/base ${base_tag:-${base_sha:0:8}}: building on zem/base"
+  target=${base_tag:?zem/base is not on a nightly tag}
+  export ZEM_BUILT_ON=$target
+  tag_sha=$base_sha
+fi
 if [ "$tag_sha" = "$base_sha" ]; then
   # zem/base moves before the build, so a failed build is retried here, and so is a merge into zem/frontend.
   head_sha=$(git rev-parse fork/zem/frontend)
@@ -55,10 +64,6 @@ if [ "$tag_sha" = "$base_sha" ]; then
   log "zem-latest is ${published:0:8} on ${published_on:-none}, zem/frontend is ${head_sha:0:8} on $target: rebuilding and publishing"
   git checkout -q -B zem/frontend fork/zem/frontend
   RETRY_PUBLISH=1
-elif [ -n "$base_tag" ] && [ "$(printf '%s\n%s\n' "$base_tag" "$target" | sort -V | tail -1)" = "$base_tag" ] ||
-  git merge-base --is-ancestor "$tag_sha" "$base_sha"; then
-  log "the server runs $target but zem/base is already on ${base_tag:-${base_sha:0:8}}: update the server to it, nothing was changed"
-  exit 5
 fi
 [ -z "${RETRY_PUBLISH:-}" ] && log "server moved to $target (${tag_sha:0:8}), base was ${base_sha:0:8}"
 
