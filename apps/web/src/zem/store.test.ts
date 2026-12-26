@@ -159,3 +159,41 @@ describe("migrateZemConfig to v8 without the Jump palette", () => {
     expect(migrated.flags).toEqual({ spaces: true });
   });
 });
+
+describe("migrateZemConfig to v9 without labels, origin chip, ping buttons and cost hints", () => {
+  it("drops their switches and saved values, keeping the rest", () => {
+    const migrated = migrateZemConfig(
+      {
+        flags: {
+          threadLabels: true,
+          originChip: true,
+          pingButtons: true,
+          costHints: true,
+          spaces: true,
+        },
+        threadLabels: { "e:t": ["a"] },
+        labelFilter: "a",
+        pingText: "x",
+        boardText: "y",
+        priceInputPerM: 1,
+        priceOutputPerM: 2,
+        heavyTokens: 3,
+        boardUrl: "https://board.example",
+      },
+      8,
+    ) as unknown as Record<string, unknown>;
+    expect(migrated.flags).toEqual({ spaces: true });
+    expect(migrated.boardUrl).toBe("https://board.example");
+    for (const key of [
+      "threadLabels",
+      "labelFilter",
+      "pingText",
+      "boardText",
+      "priceInputPerM",
+      "priceOutputPerM",
+      "heavyTokens",
+    ]) {
+      expect(migrated).not.toHaveProperty(key);
+    }
+  });
+});
