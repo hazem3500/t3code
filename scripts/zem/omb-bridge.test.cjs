@@ -509,6 +509,7 @@ test("a revoked, unknown or idle token is refused", async () => {
   const r = await ask(token);
   assert.equal(r.res.status, 401);
   assert.equal(r.res.json().code, "bad_device");
+  assert.equal(devices.IDLE_MS, 30 * 24 * 3600_000, "idle expiry is 30 days");
   const again = (await pairDevice(env, f)).res.json().token;
   assert.equal(devices.verify(env.ZEM_OMB_DEVICES_FILE, again, Date.now() + devices.IDLE_MS + 1000), null);
 });

@@ -14,7 +14,7 @@ const CODE_TTL_MS = 10 * 60_000;
 const MAX_PENDING = 3;
 const FAIL_LIMIT = 5;
 const FAIL_WINDOW_MS = 10 * 60_000;
-const IDLE_MS = 90 * 24 * 3600_000;
+const IDLE_MS = 30 * 24 * 3600_000;
 const TOUCH_EVERY_MS = 3600_000;
 const TOKEN_PREFIX = "zemd_";
 
@@ -103,7 +103,7 @@ function redeem(file, code, label, now = Date.now()) {
   return { ok: true, token, id };
 }
 
-/** The device a token belongs to, or null (unknown, revoked or idle for 90 days). */
+/** The device a token belongs to, or null (unknown, revoked or idle for 30 days). */
 function verify(file, token, now = Date.now()) {
   if (typeof token !== "string" || !token.startsWith(TOKEN_PREFIX) || token.length > 100)
     return null;
