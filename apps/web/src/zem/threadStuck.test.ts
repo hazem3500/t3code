@@ -3,7 +3,6 @@ import * as DateTime from "effect/DateTime";
 import { mSource } from "gt-react";
 
 import {
-  promisedSentence,
   shortError,
   STUCK_MAX_AGE_MS,
   STUCK_WAIT_QUIET_MS,
@@ -105,60 +104,48 @@ describe("stuck threads", () => {
     ).toBeNull();
   });
 
-  describe("an unkept promise", () => {
-    const stuckOn = (text: string, patch: Patch = {}) =>
+  describe("a finished thread", () => {
+    const finishedWith = (text: string, patch: Patch = {}) =>
       reasonOf({ ...patch, source: { latestVisibleMessage: said(text), ...patch.source } });
 
     it.each([
       ["Tests are running now. I'll check the results and report back."],
       ["The build is started. Waiting for it to finish."],
       ["Pushed the fix. Once it finishes I will merge."],
-      ["Let me look at the logs."],
-      ["Now checking the deploy."],
-      ["Here is what I found so far:"],
-      ["Working on it…"],
       ["Done with part one. Next I'll wire up the sidebar."],
-    ])("flags %j", (text) => {
-      expect(stuckOn(text)).toMatchObject({ kind: "promised" });
-    });
-
-    it.each([
+      ["Here is what I found:"],
       ["All done. The sidebar now groups threads by state."],
-      ["Fixed the bug in the parser and added a test. Let me know if you want more."],
-      ["I'll leave it here if you'd like to review first."],
       ["Should I go ahead and merge it?"],
-      ["Tests pass after checking the logs."],
-      ["Feel free to ask if you need anything else."],
-      ["Opened the PR and it is ready to merge."],
-    ])("leaves %j alone", (text) => {
-      expect(stuckOn(text)).toBeNull();
+    ])("is not stuck after a completed turn that says %j", (text) => {
+      expect(finishedWith(text)).toBeNull();
     });
 
-    it("quotes the first 50 characters of that sentence", () => {
-      const long =
-        "Done with the first part of the change. Next I'll rework the whole sidebar grouping and its tests.";
-      expect(stuckOn(long)?.reason).toBe(
-        'Said "Next I\'ll rework the whole sidebar grouping and…" and stopped',
-      );
-      expect(promisedSentence("**Next** I'll `try` it")).toBe("Next I'll try it");
-    });
-
-    it("waits a minute, and skips the user's messages, live tasks and stopped runs", () => {
-      const text = "Let me look at the logs.";
+    it("is not stuck with task bookkeeping left over after a completed turn", () => {
+      const quiet = { updatedAt: at(STUCK_WAIT_QUIET_MS + MIN) };
+      const text = "Merged. Opens from the phone and the laptop.";
       expect(
-        stuckOn(text, { source: { latestVisibleMessage: said(text, at(30_000)) } }),
-      ).toBeNull();
-      expect(
-        reasonOf({
-          source: { latestVisibleMessage: { ...said(text), role: "user" } },
+        finishedWith(text, {
+          pendingBackgroundTasks: [{ kind: "background_task", taskId: "t1" }],
+          source: quiet,
         }),
       ).toBeNull();
       expect(
-        stuckOn(text, {
-          pendingBackgroundTasks: [{ kind: "monitor", taskId: "pull-request-watch:1" }],
+        finishedWith(text, {
+          pendingBackgroundTasks: [{ kind: "command", taskId: "t2", awaited: true }],
+          source: { ...quiet, latestRunStopRequested: true },
         }),
       ).toBeNull();
-      expect(stuckOn(text, { latestRun: run("cancelled") })).toBeNull();
+    });
+
+    it("is not stuck when only the stop flag is left over", () => {
+      expect(
+        finishedWith("Done.", { source: { latestRunStopRequested: true, status: "idle" } }),
+      ).toBeNull();
+    });
+
+    it("never turns a message into a stuck reason without a failed or stopped run", () => {
+      expect(finishedWith("Let me look at the logs.")).toBeNull();
+      expect(finishedWith("Working on it…", { latestRun: run("cancelled") })).toBeNull();
     });
   });
 

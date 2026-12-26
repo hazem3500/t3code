@@ -11,7 +11,6 @@ import {
 } from "~/zem/threadPulse";
 import { ThreadPulseGlyph } from "~/zem/ThreadPulseGlyph";
 import { useRowSwipe } from "~/zem/useRowSwipe";
-import { ThreadStuckContinue } from "~/zem/ThreadStuckContinue";
 import { threadStuck } from "~/zem/threadStuck";
 import { useAssistantMessageText, useQuietThreadProjection } from "~/state/entities";
 import { useThreadHostPressureNote } from "./SidebarThreadHostPressure";
@@ -1440,8 +1439,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const pulseLineContent = pulseReasonText ? (
     <span className="min-w-0 line-clamp-2 break-words">{pulseReasonText}</span>
   ) : null;
-  // One line per row. The reason shows on hover, for the open thread, and on a stuck row, where
-  // it comes with Continue once the Stuck line is open.
+  // One line per row. The reason shows on hover, for the open thread, and on a stuck row.
   const pulseReasonShown = props.isActive || pulseGroup === "stuck";
   const detailsTooltip = (
     <SidebarThreadTooltip
@@ -2346,9 +2344,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 )}
               >
                 {pulseLineContent}
-                {pulseStatus === "stuck" && pulseGroup === "stuck" ? (
-                  <ThreadStuckContinue thread={thread} />
-                ) : null}
               </div>
             ) : null
           ) : multiline ? (
