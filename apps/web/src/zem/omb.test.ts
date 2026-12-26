@@ -6,6 +6,7 @@ import {
   zemIsChatNoise,
   ZEM_OMB_DEFAULT_BRIDGE,
   zemOmbCandidates,
+  zemParseAttachmentTags,
   zemStripContext,
 } from "./omb";
 
@@ -104,5 +105,32 @@ describe("zem omb client", () => {
     );
     expect(zemStripContext(sent)).toBe("why?");
     expect(zemStripContext("plain")).toBe("plain");
+  });
+
+  it("adds the thread state to the context", () => {
+    expect(
+      zemBuildThreadContext({
+        title: "Demo",
+        branch: null,
+        state: "Your turn: the agent finished",
+        project: "Acme",
+      }),
+    ).toBe(
+      "[Context from Oz Lab (T3 Code)]\nThread: Demo\nProject: Acme\nState: Your turn: the agent finished",
+    );
+  });
+
+  it("pulls attachment tags out of a message", () => {
+    expect(
+      zemParseAttachmentTags(
+        'see these\n<attached-image path="/data/a/pic-1.png" name="chart.png" />\n<attached-file path="/data/f/r.pdf" name="r.pdf" />',
+      ),
+    ).toEqual({
+      text: "see these",
+      attachments: [
+        { id: "tag-0", kind: "image", name: "chart.png", image: "pic-1.png" },
+        { id: "tag-1", kind: "file", name: "r.pdf", image: null },
+      ],
+    });
   });
 });

@@ -27,6 +27,7 @@ export const ZEM_FLAGS = [
   "threadTabs",
   "calmThread",
   "chiefOfStaff",
+  "cosChat",
   "spaces",
   "projectLogos",
   "threadPulse",
@@ -102,11 +103,10 @@ export const ZEM_DEFAULTS: ZemConfig = {
   githubAccounts: "",
 };
 
-/** Every flag starts on; saved choices are kept as they are. */
-const FLAG_DEFAULTS = Object.fromEntries(ZEM_FLAGS.map((flag) => [flag, true])) as Record<
-  ZemFlag,
-  boolean
->;
+/** Every flag starts on except the ones still waiting for a security review. */
+const FLAG_DEFAULTS = Object.fromEntries(
+  ZEM_FLAGS.map((flag) => [flag, flag !== "cosChat"]),
+) as Record<ZemFlag, boolean>;
 
 /** Saved state from before the Work / Personal groups were replaced by spaces. */
 type SavedZem = Partial<ZemState> & {

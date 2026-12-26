@@ -87,6 +87,12 @@ const FLAGS: readonly FlagCopy[] = [
     title: "Chief of Staff",
     description: "Ask about the thread from a side tab.",
   },
+  {
+    flag: "cosChat",
+    title: "Chief of Staff chat",
+    description:
+      "A button on every screen that opens your real Chief of Staff conversation, with pictures and files. Needs the pairing below.",
+  },
 ];
 
 function Keys({ keys }: { keys: FlagCopy["keys"] }) {
@@ -254,7 +260,9 @@ function MoreRow() {
 }
 
 function ChiefOfStaffRow() {
-  const enabled = useZemFlag("chiefOfStaff");
+  const tabOn = useZemFlag("chiefOfStaff");
+  const chatOn = useZemFlag("cosChat");
+  const enabled = tabOn || chatOn;
   const saved = useZemStore((state) => state.ombBridgeUrl);
   const update = useZemStore((state) => state.update);
   const { environments } = useEnvironments();

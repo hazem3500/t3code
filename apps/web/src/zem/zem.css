@@ -196,3 +196,32 @@ html[data-zem-space-color]
 [data-chat-header]:has([data-zem="title-tabs"]) {
   box-shadow: inset 0 -1px 0 var(--border);
 }
+
+/* Chief of Staff chat: one slide for the desktop panel and the phone sheet. */
+[data-zem="cos-chat"] {
+  transition:
+    transform 320ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 200ms ease-out,
+    visibility 0s linear 320ms;
+}
+[data-zem="cos-chat"][data-open="true"] {
+  transition-delay: 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-zem="cos-chat"] {
+    transition:
+      opacity 150ms ease-out,
+      visibility 0s linear 150ms;
+  }
+  [data-zem="cos-chat"][data-open="true"] {
+    transition-delay: 0s;
+  }
+}
+[data-zem="cos-chat"] button,
+[data-zem="cos-chat-trigger"] {
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+}
+[data-zem="cos-chat-form"] {
+  padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
+}
