@@ -29,9 +29,14 @@ function PricingCard() {
 it("picks elements without clicking the page and describes them with their source", async () => {
   await using _screen = await render(<PricingCard />, { router: false });
   // The webview runs the serialized script, so the test does too.
-  (0, eval)(
-    ozDesignInstallScript({ version: OZ_DESIGN_VERSION, tool: "select", accent: "#2f7cf6" }),
-  );
+  const script = document.createElement("script");
+  script.textContent = ozDesignInstallScript({
+    version: OZ_DESIGN_VERSION,
+    tool: "select",
+    accent: "#2f7cf6",
+  });
+  document.head.append(script);
+  script.remove();
   const inspector = (window as unknown as { __ozDesign: Inspector }).__ozDesign;
 
   await userEvent.click(page.getByText("Simple pricing"));

@@ -90,10 +90,7 @@ export const ZEM_DEFAULTS: ZemConfig = {
 /** Every flag starts on except Design mode, still being proven; saved choices are kept. */
 const FLAG_DEFAULTS = Object.fromEntries(
   ZEM_FLAGS.map((flag) => [flag, flag !== "designMode"]),
-) as Record<
-  ZemFlag,
-  boolean
->;
+) as Record<ZemFlag, boolean>;
 
 /** Saved state from before the Work / Personal groups were replaced by spaces. */
 type SavedZem = Partial<ZemState> & {
