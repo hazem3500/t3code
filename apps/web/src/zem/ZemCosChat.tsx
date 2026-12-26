@@ -20,7 +20,7 @@ import { Button } from "../components/ui/button";
 import { cn } from "../lib/utils";
 import { useProjects, useThreadShell } from "../state/entities";
 import { resolveThreadRouteRef } from "../threadRoutes";
-import { zemKanbanColumn, zemPrimaryPr } from "./kanban";
+import { threadPulseStatus, type ThreadPulseStatus } from "./threadPulse";
 import {
   type ZemCosConversation,
   type ZemOmbAttachment,
@@ -219,6 +219,28 @@ interface PendingLine {
   readonly drafts: readonly Draft[];
 }
 
+const PULSE_STATE: Record<ThreadPulseStatus, string> = {
+  "needs-you": "Needs you",
+  stuck: "Stuck",
+  running: "Running",
+  "pr-waiting": "PR waiting",
+  done: "Done",
+};
+
+/** An open PR first, then the newest one that was linked. */
+function primaryPullRequest(
+  links: ReadonlyArray<{
+    readonly number: number;
+    readonly url: string;
+    readonly source?: string;
+    readonly snapshot?: { readonly state?: string } | null;
+  }>,
+) {
+  const live = links.filter((link) => link.source !== "stack-dismissed");
+  const pick = live.find((link) => link.snapshot?.state === "open") ?? live.at(-1);
+  return pick ? { number: pick.number, url: pick.url } : null;
+}
+
 function CosChatBody(props: {
   open: boolean;
   onClose: () => void;
@@ -341,8 +363,8 @@ function CosChatBody(props: {
             title: shell.title,
             project: project?.title ?? null,
             branch: shell.branch,
-            state: zemKanbanColumn(shell, new Date())?.reason ?? null,
-            pullRequest: zemPrimaryPr(shell),
+            state: PULSE_STATE[threadPulseStatus(shell)],
+            pullRequest: primaryPullRequest(shell.pullRequests),
           })
         : null;
     const sendId = `oz-lab-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
