@@ -1,6 +1,17 @@
 import { formatModelSlugName } from "@t3tools/shared/model";
 import { useZemProjectKind } from "~/zem/ZemGlobal";
-import { useSharedThreadPullRequestBadge } from "~/state/pullRequests";
+import { useSharedThreadPullRequestBadge, useThreadPulsePullRequests } from "~/state/pullRequests";
+import { useZemFlag } from "~/zem/store";
+import {
+  pulseLabel,
+  pulseRow,
+  THREAD_PULSE_LABEL,
+  type PulseGroup,
+  type ThreadPulseStatus,
+} from "~/zem/threadPulse";
+import { ThreadPulseGlyph } from "~/zem/ThreadPulseGlyph";
+import { useAssistantMessageText, useQuietThreadProjection } from "~/state/entities";
+import { useThreadHostPressureNote } from "./SidebarThreadHostPressure";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
 import { asLaunchingThread } from "@t3tools/client-runtime/state/thread-inbox";
 import { ThreadHoverCard, ThreadHoverCardTrigger } from "../ThreadHoverCard";
@@ -348,6 +359,7 @@ function SidebarThreadTooltip({
   branchMismatch,
   terminalStatus,
   terminalProcessCount,
+  pulseLine,
 }: {
   thread: SidebarThreadSummary;
   project: ProjectFaviconProject | null;
@@ -366,6 +378,7 @@ function SidebarThreadTooltip({
   } | null;
   terminalStatus: TerminalStatusIndicator | null;
   terminalProcessCount: number;
+  pulseLine?: ReactNode;
 }) {
   const driverKind = providerEntry?.driverKind ?? null;
   const worktreePath = thread.worktreePath?.trim();
@@ -397,6 +410,7 @@ function SidebarThreadTooltip({
             {thread.captain.status}
           </div>
         ) : null}
+        {pulseLine ? <div className="min-w-0 text-foreground/75">{pulseLine}</div> : null}
         {projectDisplayName ? (
           <div className="flex min-w-0 items-center gap-2">
             {project ? (
@@ -953,6 +967,8 @@ type SidebarThreadRowProps = {
   /** Outline rows: the open thread is in this group. */
   activeGroup?: boolean | undefined;
   layout: SidebarRowLayout;
+  /** Status sidebar: the state and group the list put this row in. */
+  pulse?: { status: ThreadPulseStatus; group: PulseGroup } | undefined;
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
@@ -1273,24 +1289,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     : formatModelSlugName(thread.modelSelection.model);
 
   const projectIconFallbacks = props.projectIconFallbacks ?? [];
-  const detailsTooltip = (
-    <SidebarThreadTooltip
-      thread={checkoutThread}
-      project={props.project}
-      projectIconFallbacks={projectIconFallbacks}
-      projectDisplayName={props.projectDisplayName}
-      environmentLabel={props.environmentLabel}
-      environmentMachine={props.environmentMachine}
-      providerEntry={providerEntry}
-      providerEntryByInstanceId={props.providerEntryByInstanceId}
-      showInstanceBadge={showInstanceBadge}
-      modelInstanceId={modelInstanceId}
-      modelLabel={modelLabel}
-      branchMismatch={branchMismatch}
-      terminalStatus={terminalStatus}
-      terminalProcessCount={terminalProcessCount}
-    />
-  );
 
   const threadPrefetch = useThreadIntentPrefetch(threadRef);
   // A preview's sample thread does not exist on the server, so hovering it fetches nothing.
@@ -1441,6 +1439,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     }
   };
 
+  const pulseEnabled = useZemFlag("threadPulse");
   const rowSurfaceClassName = cn(
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
@@ -1452,10 +1451,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         ? "bg-sidebar-row-selected text-sidebar-foreground light:ring-1 light:ring-inset light:ring-sidebar-border/70"
         : hasUnsentDraft
           ? cn(draftSurfaceClassName, "text-sidebar-foreground")
-          : shouldRecede
+          : shouldRecede && !pulseEnabled
             ? "text-sidebar-muted-foreground/75 hover:bg-sidebar-row-hover hover:text-sidebar-foreground"
             : "bg-transparent text-sidebar-foreground hover:bg-sidebar-row-hover",
-    shouldRecede &&
+    !pulseEnabled &&
+      shouldRecede &&
       (status === "preparing" || status === "working") &&
       "opacity-70 transition-opacity hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none",
     isFileDragOver && "ring-1 ring-inset ring-primary/70",
@@ -1506,12 +1506,81 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       </span>
     ) : null;
 
+  const pulsePrs = useThreadPulsePullRequests(
+    thread.environmentId,
+    thread.projectId,
+    pulseEnabled ? thread.pullRequests : undefined,
+  );
+  const pressureNote = useThreadHostPressureNote(thread.environmentId, thread.id);
+  // The logo already names the project, so a title does not repeat it.
+  const pulseName = pulseLabel(thread, props.project ? [props.projectDisplayName] : []);
+  const pulseTitle =
+    pulseName.title ??
+    (props.projectDisplayName
+      ? gt`New thread in ${{ project: props.projectDisplayName }}`
+      : gt`New thread`);
+  const pulseProjection = useQuietThreadProjection(
+    pulseEnabled && !props.preview ? threadRef : null,
+  )?.projection;
+  const lastAssistant = pulseProjection?.turnItems.findLast(
+    (item) => item.type === "assistant_message",
+  );
+  const assistantText = useAssistantMessageText(
+    pulseEnabled && !props.preview ? threadRef : null,
+    lastAssistant?.id,
+  );
+  const pulseNowMinute = useNowMinute();
+  const pulseModel = pulseRow(thread, {
+    prs: pulsePrs,
+    activityAt: resolveThreadActivityTimestamp(thread),
+    nowMs: Date.parse(`${pulseNowMinute}:00.000Z`),
+    assistantText,
+    pressureNote,
+  });
+  const pulseStatus = props.pulse?.status ?? pulseModel.status;
+  const pulseGroup = props.pulse?.group ?? pulseModel.group;
+  const pulseReasonText = pulseModel.reason
+    ? pulseModel.reason.message
+      ? messages(pulseModel.reason.text)
+      : pulseModel.reason.text
+    : null;
+  const pulseLineContent = pulseReasonText ? (
+    <span
+      className={cn(
+        "min-w-0 truncate",
+        pulseModel.reason?.failing && "text-destructive-foreground",
+        pulseStatus === "needs-you" && !pulseModel.reason?.failing && "text-foreground/80",
+      )}
+    >
+      {pulseReasonText}
+    </span>
+  ) : null;
+  const detailsTooltip = (
+    <SidebarThreadTooltip
+      thread={checkoutThread}
+      project={props.project}
+      projectIconFallbacks={projectIconFallbacks}
+      projectDisplayName={props.projectDisplayName}
+      environmentLabel={props.environmentLabel}
+      environmentMachine={props.environmentMachine}
+      providerEntry={providerEntry}
+      providerEntryByInstanceId={props.providerEntryByInstanceId}
+      showInstanceBadge={showInstanceBadge}
+      modelInstanceId={modelInstanceId}
+      modelLabel={modelLabel}
+      branchMismatch={branchMismatch}
+      terminalStatus={terminalStatus}
+      terminalProcessCount={terminalProcessCount}
+      pulseLine={pulseEnabled ? pulseReasonText : undefined}
+    />
+  );
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
-    statusLabel:
-      [pendingSync ? gt`Pending` : topStatus?.label, captainLine?.text]
-        .filter(Boolean)
-        .join(", ") || null,
+    statusLabel: pulseEnabled
+      ? [messages(THREAD_PULSE_LABEL[pulseStatus]), captainLine?.text].filter(Boolean).join(", ")
+      : [pendingSync ? gt`Pending` : topStatus?.label, captainLine?.text]
+          .filter(Boolean)
+          .join(", ") || null,
     projectDisplayName: props.projectDisplayName,
     isActive: props.isActive,
   });
@@ -1548,38 +1617,42 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       ref={isRegeneratingTitle ? observeVisibleAnimation : undefined}
       className={cn(
         "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
-        sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
+        pulseEnabled
+          ? "flex-auto leading-5"
+          : sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
         // A wrapped title keeps one weight: a heavier selected one can take a second line.
-        shouldRecede || titleWraps ? "font-normal" : "font-medium",
+        !pulseEnabled && (shouldRecede || titleWraps) ? "font-normal" : "font-medium",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
-          : variant !== "slim"
-            ? cn(
-                titleWraps ? "line-clamp-2 break-words whitespace-normal" : "truncate",
-                shouldRecede
-                  ? "text-sidebar-foreground/75 group-hover/sidebar-row:text-sidebar-foreground group-focus-visible/sidebar-row:text-sidebar-foreground"
-                  : status === "failed" && !isUnread && !isWoke
-                    ? "text-sidebar-foreground/95"
-                    : "text-sidebar-foreground",
-              )
-            : cn(
-                "truncate group-focus-within/sidebar-row:text-foreground group-hover/sidebar-row:text-foreground",
-                shouldRecede
-                  ? "text-secondary-label"
-                  : props.isActive ||
-                      isWoke ||
-                      status === "input" ||
-                      status === "action" ||
-                      status === "request"
-                    ? "text-foreground"
-                    : isUnread
-                      ? "text-muted-foreground"
-                      : "text-secondary-label/70",
-              ),
+          : pulseEnabled
+            ? "line-clamp-2 break-words whitespace-normal text-sidebar-foreground"
+            : variant !== "slim"
+              ? cn(
+                  titleWraps ? "line-clamp-2 break-words whitespace-normal" : "truncate",
+                  shouldRecede
+                    ? "text-sidebar-foreground/75 group-hover/sidebar-row:text-sidebar-foreground group-focus-visible/sidebar-row:text-sidebar-foreground"
+                    : status === "failed" && !isUnread && !isWoke
+                      ? "text-sidebar-foreground/95"
+                      : "text-sidebar-foreground",
+                )
+              : cn(
+                  "truncate group-focus-within/sidebar-row:text-foreground group-hover/sidebar-row:text-foreground",
+                  shouldRecede
+                    ? "text-secondary-label"
+                    : props.isActive ||
+                        isWoke ||
+                        status === "input" ||
+                        status === "action" ||
+                        status === "request"
+                      ? "text-foreground"
+                      : isUnread
+                        ? "text-muted-foreground"
+                        : "text-secondary-label/70",
+                ),
       )}
       dir={textDirection(thread.title)}
     >
-      {thread.title}
+      {pulseEnabled ? pulseTitle : thread.title}
       {isRegeneratingTitle ? (
         <ActivityShimmerOverlay className="truncate">{thread.title}</ActivityShimmerOverlay>
       ) : null}
@@ -1669,7 +1742,12 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             type="button"
             aria-label={gt`Unpin thread`}
             onClick={handleUnpinClick}
-            className="group/unpin inline-flex cursor-pointer items-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+            className={cn(
+              "group/unpin inline-flex cursor-pointer items-center rounded-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              pulseEnabled
+                ? "text-primary hover:text-foreground"
+                : "text-muted-foreground/65 hover:text-foreground",
+            )}
           />
         }
         label={
@@ -1691,7 +1769,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       <PinIcon
         aria-label={gt`Pinned`}
         role="img"
-        className="size-3 shrink-0 text-muted-foreground/65"
+        className={cn(
+          "size-3 shrink-0",
+          pulseEnabled ? "text-primary" : "text-muted-foreground/65",
+        )}
       />
     )
   ) : null;
@@ -2067,10 +2148,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   })}rem`;
   const shows = (id: SidebarRowItemId) => !layout.hidden.some((token) => token.id === id);
 
-  if (variant !== "card") {
-    const outline = variant === "outline";
-    const multiline = variant === "folder-multiline" || outline;
-    const inFolder = variant === "folder" || multiline;
+  if (pulseEnabled || variant !== "card") {
+    const outline = !pulseEnabled && variant === "outline";
+    const multiline = pulseEnabled || variant === "folder-multiline" || outline;
+    const inFolder = !pulseEnabled && (variant === "folder" || multiline);
     // content-visibility clips a box's contents to that box, and an outline row's connector crosses
     // the 1px gap above the row. So an outline row skips its surface, not the whole item. The hint
     // sizes the content box, so the surface's hint leaves out its own block padding.
@@ -2176,16 +2257,29 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           }
         >
           {/* `contents` keeps one-line rows a single flex row. */}
-          <div className={multiline ? "flex h-6 min-w-0 items-center gap-2.5" : "contents"}>
-            {inFolder || !shows("projectIcon") ? null : (
+          <div
+            className={
+              multiline
+                ? cn(
+                    "flex min-w-0",
+                    pulseEnabled ? "min-h-6 items-start gap-2" : "h-6 items-center gap-2.5",
+                  )
+                : "contents"
+            }
+          >
+            {inFolder || (!pulseEnabled && !shows("projectIcon")) ? null : (
               <span
                 className={cn(
                   "flex shrink-0 items-center transition-opacity",
-                  (!props.isActive || variantAction === "unsettle") &&
+                  pulseEnabled && "h-5",
+                  !pulseEnabled &&
+                    (!props.isActive || variantAction === "unsettle") &&
                     DIMMED_PROJECT_ICON_CLASS_NAME,
                 )}
               >
-                {props.project ? (
+                {pulseEnabled ? (
+                  <ThreadPulseGlyph status={pulseStatus} group={pulseGroup} />
+                ) : props.project ? (
                   <ProjectFavicon
                     project={props.project}
                     fallbackProjects={projectIconFallbacks}
@@ -2194,10 +2288,26 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
-            {outline && shows("projectIcon") ? projectFavicon : null}
-            {draftIndicator}
+            {pulseEnabled && props.project ? (
+              <span className="flex h-5 shrink-0 items-center">
+                <ProjectFavicon
+                  project={props.project}
+                  fallbackProjects={projectIconFallbacks}
+                  className="size-4"
+                />
+              </span>
+            ) : null}
+            {!pulseEnabled && outline && shows("projectIcon") ? projectFavicon : null}
+            {pulseEnabled ? null : draftIndicator}
             {title}
-            {outline ? (
+            {pulseEnabled && isUnread ? (
+              <span
+                aria-hidden
+                data-zem="thread-pulse-unread"
+                className="size-1.5 shrink-0 rounded-full bg-info"
+              />
+            ) : null}
+            {pulseEnabled ? null : outline ? (
               // The title keeps most of the line: a long machine name truncates first.
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
                 {titleLineItems}
@@ -2206,7 +2316,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               titleLineItems
             ) : null}
             {pinIndicator}
-            {hostPressureIcon}
+            {pulseEnabled ? null : hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
             {isRegeneratingTitle ? (
@@ -2219,8 +2329,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : (
               <span
                 className={cn(
-                  "relative flex h-6 shrink-0 items-center justify-end",
-                  outline ? "-ml-2.5 *:not-empty:ml-2.5" : "ml-auto min-w-8",
+                  pulseEnabled
+                    ? "relative ml-auto flex h-5 shrink-0 items-center justify-end"
+                    : "relative flex h-6 shrink-0 items-center justify-end",
+                  !pulseEnabled && (outline ? "-ml-2.5 *:not-empty:ml-2.5" : "ml-auto min-w-8"),
                   props.sweepAction !== null && "hidden",
                   jumpHintLabel && JUMP_HINT_SLOT_CLASS_NAME,
                 )}
@@ -2238,7 +2350,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
                   )}
                 >
-                  {pendingSync ? (
+                  {pulseEnabled ? (
+                    <span className="text-xs">
+                      {pulseStatus === "running" ? (
+                        <WorkingDuration
+                          environmentId={thread.environmentId}
+                          startedAt={
+                            thread.latestRun?.startedAt ?? thread.latestRun?.requestedAt ?? null
+                          }
+                        />
+                      ) : (
+                        <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
+                      )}
+                    </span>
+                  ) : pendingSync ? (
                     <span className="text-xs">
                       <PendingSyncLabel />
                     </span>
@@ -2357,8 +2482,25 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             )}
             {props.sweepAction !== null ? dragDestination : null}
           </div>
-          {multiline ? captainLineNode : null}
-          {multiline ? metaLine : null}
+          {pulseEnabled ? (
+            pulseLineContent ? (
+              <div
+                data-zem="thread-pulse-subtitle"
+                className={cn(
+                  "flex w-full min-w-0 text-xs leading-4 text-muted-foreground tabular-nums",
+                  props.project ? "ps-11.5" : "ps-5.5",
+                  pulseStatus === "stuck" && "text-destructive-foreground",
+                )}
+              >
+                {pulseLineContent}
+              </div>
+            ) : null
+          ) : multiline ? (
+            <>
+              {captainLineNode}
+              {metaLine}
+            </>
+          ) : null}
         </ThreadHoverCardTrigger>
       </li>
     );

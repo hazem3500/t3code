@@ -21,6 +21,8 @@ import {
 } from "./SidebarSearchResults";
 
 export interface SidebarThreadHeaderProps {
+  /** Shown before search when this row is the sidebar's top bar. */
+  leading?: ReactNode;
   hasProjects: boolean;
   projectScope: ReactNode;
   onNewThread: (event: ReactMouseEvent) => void;
@@ -40,6 +42,7 @@ export interface SidebarThreadHeaderProps {
 }
 
 export function SidebarThreadHeader({
+  leading,
   hasProjects,
   projectScope,
   onNewThread,
@@ -63,7 +66,13 @@ export function SidebarThreadHeader({
     : gt`New thread`;
 
   return (
-    <div className="isolate flex items-center gap-1">
+    <div
+      className={cn(
+        "isolate flex items-center gap-1",
+        leading && "h-[var(--workspace-topbar-height)]",
+      )}
+    >
+      {leading}
       <div className="flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-sidebar-muted-foreground hover:bg-sidebar-row-hover hover:text-sidebar-foreground focus-within:bg-sidebar-row-hover focus-within:text-sidebar-foreground focus-within:ring-1 focus-within:ring-inset focus-within:ring-ring/70">
         <SearchIcon className="size-4 shrink-0 text-(--sidebar-icon-color)" />
         <SidebarSearchInput

@@ -93,7 +93,7 @@ const SPACES: ZemSpace[] = [
 function seed() {
   const state = useZemStore.getState();
   useZemStore.setState({
-    flags: { ...state.flags, spaces: true },
+    flags: { ...state.flags, spaces: true, threadPulse: false },
     spaces: SPACES,
     activeSpace: "work",
     projectSpaces: { "local:dotfiles": "lab" },

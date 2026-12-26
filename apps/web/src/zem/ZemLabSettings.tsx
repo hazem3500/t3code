@@ -91,6 +91,11 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
     title: "Sidebar and spaces",
     flags: [
       {
+        flag: "threadPulse",
+        title: "Status sidebar",
+        description: "One calm list: what needs you, what’s running and what’s done.",
+      },
+      {
         flag: "spaces",
         title: "Spaces",
         description: "Arc-style spaces, each with its own projects, colour and icon.",
