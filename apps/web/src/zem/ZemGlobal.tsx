@@ -11,7 +11,6 @@ import {
 } from "../components/ui/select";
 import { cn } from "../lib/utils";
 import { useProjects, useQuietThreadShells } from "../state/entities";
-import { ZemKanban, ZemKanbanEntry } from "./ZemKanban";
 import { ZemJumpPalette } from "./ZemPalette";
 import { ZemSpaceEffects, ZemSpaceHeader, useZemSpaceOf } from "./ZemSpaces";
 import { ZEM_ALL_SPACE, zemProjectSpace, zemResolveSpace } from "./spaces";
@@ -33,7 +32,6 @@ export function ZemGlobal() {
   return (
     <>
       <ZemJumpPalette />
-      <ZemKanban />
       <ZemSpaceEffects />
     </>
   );
@@ -122,7 +120,6 @@ function ZemFilterSegments(props: {
 export function ZemSidebarFilterBar() {
   return (
     <>
-      <ZemKanbanEntry />
       <ZemSpaceHeader />
       <ZemSidebarFilters />
     </>
