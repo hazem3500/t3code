@@ -37,6 +37,9 @@ case "$step" in
     mkdir -p "$RUNNER_DIR/out"
     git log -1 --format='%H' >apps/web/dist/zem-commit.txt
     printf '%s\n' "$ZEM_BUILT_ON" >apps/web/dist/zem-built-on.txt
+    # The installer's fit check: a server accepts this UI when their orchestration protocols match.
+    sed -n 's/^export const ORCHESTRATION_PROTOCOL_VERSION = \([0-9]*\);.*/\1/p' packages/contracts/src/environment.ts >apps/web/dist/zem-protocol.txt
+    grep -qE '^[0-9]+$' apps/web/dist/zem-protocol.txt
     # Pack a settled copy: build helpers can still touch dist/assets after vp build returns,
     # and tar exits 1 ("file changed as we read it") when a directory moves under it.
     sleep 2
