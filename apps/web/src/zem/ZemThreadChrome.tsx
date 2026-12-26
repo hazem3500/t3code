@@ -3,13 +3,13 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
-import { LayoutDashboardIcon, MoonIcon } from "lucide-react";
+import { MoonIcon, PanelRightIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
 import { cn } from "../lib/utils";
 import { useThreadShell } from "../state/entities";
-import { zemToggleBoardTab } from "./ZemBoard";
+import { zemToggleSideView } from "./sideViewState";
 import { buildThreadRouteParams } from "../threadRoutes";
 import { useZemStore, zemProjectGuarded, zemIsGuardedDay, type ZemProjectLike } from "./store";
 
@@ -118,23 +118,23 @@ export function ZemThreadChrome(props: {
       : { guarded: false, dayName: "" };
 
   const actions: React.ReactNode[] = [];
-  // With thread tabs on, the Overview button sits in the title bar instead.
-  if (flags.boardPanel && !flags.threadTabs) {
+  // With thread tabs on, the Side view button sits in the title bar instead.
+  if (flags.sideView && !flags.threadTabs) {
     actions.push(
       <Chip
         key="board"
         name="board"
-        title="Open the Overview tab (Mod+Shift+B)"
+        title="Show or put away the side view (Mod+Shift+B)"
         onClick={() =>
           props.environmentId && props.threadId
-            ? zemToggleBoardTab(
+            ? zemToggleSideView(
                 scopeThreadRef(props.environmentId as EnvironmentId, props.threadId as ThreadId),
               )
             : undefined
         }
       >
-        <LayoutDashboardIcon className="size-3" />
-        Overview
+        <PanelRightIcon className="size-3" />
+        Side view
       </Chip>,
     );
   }
