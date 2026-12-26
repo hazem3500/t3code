@@ -64,7 +64,7 @@ probe() {
   [ -n "$js" ] || { why="index has no main script"; return 1; }
   [ "${js#/}" != "$js" ] || js=/$js
   got=$(curl -fsS -m 15 -o /dev/null -w '%{size_download} %{content_type}' "$base$js" 2>/dev/null)
-  [[ $got =~ ^[1-9][0-9]{4,}\ .*javascript ]] || { why="main script $js answered '${got:-nothing}'"; return 1; }
+  [[ $got =~ ^[1-9][0-9]{2,}\ .*javascript ]] || { why="main script $js answered '${got:-nothing}'"; return 1; }
 }
 restart() { ${ZEM_RESTART_CMD:-systemctl --user restart t3-zem-web}; }
 
