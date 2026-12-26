@@ -608,7 +608,7 @@ describe("Working shelf (beta)", () => {
         marker("pinned-header"),
         row("p", "pinned"),
         marker("pinned-divider"),
-        marker("status-needs-you"),
+        marker("status-waiting"),
         row("n", "active"),
         marker("status-older"),
         row("d1", "active"),

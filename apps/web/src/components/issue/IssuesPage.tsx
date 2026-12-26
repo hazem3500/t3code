@@ -118,6 +118,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { squashAtomCommandFailure } from "@t3tools/client-runtime/state/runtime";
 import { useProjects } from "~/state/entities";
 import { useEnvironments, useIssuesSupported } from "~/state/environments";
+import { useZemUpstream, ZemUpstreamSwitch } from "~/zem/useZemUpstream";
 import { issueEnvironment, useIssueList } from "~/state/issues";
 import { environmentSummaries } from "~/state/presentation";
 import { useDebouncedValue } from "~/state/queries";
@@ -221,6 +222,7 @@ export function IssuesPage() {
   const projects = useProjects();
   const issuesSupported = useIssuesSupported();
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const upstream = useZemUpstream();
 
   const capableEnvironments = environments.filter(
     (environment) => environment.serverConfig?.environment.capabilities.issues === true,
@@ -348,22 +350,32 @@ export function IssuesPage() {
   const chosenHost = search.host?.toLowerCase();
   // A server older than `excludeProjectIds` still answers for hidden projects.
   const shown =
-    chosenHost || hiddenProjects.size > 0
+    chosenHost || hiddenProjects.size > 0 || upstream.hiding
       ? new Map(
           [...held].map(([environmentId, page]) => [
             environmentId,
             {
               ...page,
+              nextCursors: Object.fromEntries(
+                Object.entries(page.nextCursors).filter(([key]) => !upstream.isHiddenCursor(key)),
+              ),
               entries: page.entries.filter(
                 (entry) =>
                   !hiddenProjects.has(
                     pullRequestProjectKey({ environmentId, id: entry.projectId }),
-                  ),
+                  ) && !upstream.isHidden(entry.host, entry.scope),
               ),
               errors: page.errors.filter(
                 (error) =>
                   !hiddenProjects.has(
                     pullRequestProjectKey({ environmentId, id: error.projectId }),
+                  ) &&
+                  // A fork's failure names its repository: "title (owner/name)".
+                  !(page.answer.scopes ?? []).some(
+                    (scope) =>
+                      scope.projectId === error.projectId &&
+                      error.projectTitle.endsWith(` (${scope.scope})`) &&
+                      upstream.isHidden(scope.host, scope.scope),
                   ),
               ),
               answer: {
@@ -372,7 +384,7 @@ export function IssuesPage() {
                   (scope) =>
                     !hiddenProjects.has(
                       pullRequestProjectKey({ environmentId, id: scope.projectId }),
-                    ),
+                    ) && !upstream.isHidden(scope.host, scope.scope),
                 ),
                 trackers: chosenHost
                   ? page.answer.trackers.filter(
@@ -707,9 +719,20 @@ export function IssuesPage() {
             {group.errors.map((error) => (
               <p
                 key={`${error.environmentId}:${error.projectTitle}`}
-                className="px-3 text-xs text-destructive"
+                className="flex items-center gap-2 px-3 text-xs text-destructive"
               >
-                {error.projectTitle}: {error.message}
+                <span className="min-w-0">
+                  {error.projectTitle}: {error.message}
+                </span>
+                <Button
+                  size="xs"
+                  variant="outline"
+                  className="shrink-0"
+                  disabled={list.isPending}
+                  onClick={list.retry}
+                >
+                  <T>Retry</T>
+                </Button>
               </p>
             ))}
             {group.tracker.configured && group.rows.length === 0 && group.errors.length === 0 ? (
@@ -831,6 +854,13 @@ export function IssuesPage() {
                     onSubmit={updateQuery}
                   />
                 </div>
+                {upstream.available ? (
+                  <ZemUpstreamSwitch
+                    label={gt`Show upstream`}
+                    show={upstream.show}
+                    onChange={upstream.setShow}
+                  />
+                ) : null}
                 <PullRequestCompactFilterMenu
                   label={gt`Sort issues`}
                   triggerIcon={<ArrowDownUpIcon aria-hidden className="size-4" />}

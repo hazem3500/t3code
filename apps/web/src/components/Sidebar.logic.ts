@@ -218,8 +218,8 @@ export type SidebarListMarker =
   | "settled-header"
   | SidebarStatusMarker;
 
-/** Oz Lab status sidebar: the header above each status group in Active. */
-export type SidebarStatusMarker = `status-${PulseGroup}`;
+/** Oz Lab status sidebar: Now's rows, then one quiet line above each folded group of the rest. */
+export type SidebarStatusMarker = `status-${PulseGroup | "now"}`;
 
 export const isSidebarStatusMarker = (marker: SidebarListMarker): marker is SidebarStatusMarker =>
   marker.startsWith("status-");

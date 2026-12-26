@@ -4,11 +4,14 @@ import { activeOrderKeyAt } from "@t3tools/client-runtime/state/thread-sort";
 import {
   isEmptyPulseDraft,
   orderPulseThreads,
+  projectPrefixNames,
+  pulseHold,
+  pulseState,
+  pulseWaitingBySpace,
   PULSE_JUST_FINISHED_MS,
   pulseGroup,
   pulseLabel,
   pulseRow,
-  shouldTidyPulsePin,
   stripProjectPrefix,
   threadPulseStatus,
   type PulseThread,
@@ -30,13 +33,13 @@ function thread(patch: Partial<PulseThread> = {}): PulseThread {
 describe("status sidebar", () => {
   it("puts actionable requests ahead of background work", () => {
     expect(threadPulseStatus(thread({ hasPendingApprovals: true, remoteWorking: true }))).toBe(
-      "needs-you",
+      "waiting",
     );
-    expect(threadPulseStatus(thread({ hasPendingUserInput: true }))).toBe("needs-you");
-    expect(threadPulseStatus(thread({ pendingGuestMessageCount: 1 }))).toBe("needs-you");
+    expect(threadPulseStatus(thread({ hasPendingUserInput: true }))).toBe("waiting");
+    expect(threadPulseStatus(thread({ pendingGuestMessageCount: 1 }))).toBe("waiting");
     expect(
       threadPulseStatus(thread({ interactionMode: "plan", hasActionableProposedPlan: true })),
-    ).toBe("needs-you");
+    ).toBe("waiting");
     expect(threadPulseStatus(thread({ runningSubagentCount: 1 }))).toBe("running");
     expect(
       threadPulseStatus(
@@ -98,20 +101,7 @@ describe("status sidebar", () => {
     ).toBe("running");
   });
 
-  it("tidies only observed completion transitions and respects Undo", () => {
-    expect(shouldTidyPulsePin({ status: "done", knownOpen: false }, "done", false)).toBe(false);
-    expect(shouldTidyPulsePin({ status: "running", knownOpen: false }, "done", false)).toBe(true);
-    expect(shouldTidyPulsePin({ status: "pr-waiting", knownOpen: false }, "done", false)).toBe(
-      false,
-    );
-    expect(shouldTidyPulsePin({ status: "pr-waiting", knownOpen: true }, "done", false)).toBe(true);
-    expect(shouldTidyPulsePin({ status: "running", knownOpen: false }, "done", true)).toBe(false);
-    expect(shouldTidyPulsePin({ status: "running", knownOpen: false }, "needs-you", false)).toBe(
-      false,
-    );
-  });
-
-  it("keeps native pin slots, then status groups, then recent activity", () => {
+  it("orders the quiet lines by line, then recent activity", () => {
     const row = (id: string, patch = {}) => ({
       ...thread(),
       id,
@@ -124,17 +114,13 @@ describe("status sidebar", () => {
     });
     const rows = [
       row("recent", { updatedAt: "2026-12-13T11:00:00Z" }),
-      row("pin-b", { pinnedAt: "2026-12-13", pinOrderKey: "b" }),
       row("attention", { hasPendingUserInput: true }),
       row("old"),
-      row("pin-a", { pinnedAt: "2026-12-13", pinOrderKey: "a" }),
       row("invalid-date", { updatedAt: "invalid" }),
     ];
     const byStatus = (item: (typeof rows)[number]) =>
       pulseGroup(threadPulseStatus(item), item.updatedAt, Date.parse("2026-12-13T11:30:00Z"));
     expect(orderPulseThreads(rows, byStatus).map((item) => item.id)).toEqual([
-      "pin-a",
-      "pin-b",
       "attention",
       "recent",
       "old",
@@ -146,35 +132,22 @@ describe("status sidebar", () => {
       activeOrderAt: "2026-12-13T12:00:00Z",
     });
     expect(orderPulseThreads([rows[0]!, arranged], () => "older")[0]?.id).toBe("arranged");
-    expect(
-      orderPulseThreads(
-        [
-          rows[0]!,
-          {
-            ...arranged,
-            activeOrderAt: "2026-12-13T10:30:00Z",
-            latestUserMessageAt: "2026-12-13T10:45:00Z",
-          },
-        ],
-        () => "older",
-      )[0]?.id,
-    ).toBe("recent");
-    const group = { old: "running", attention: "older", recent: "just-finished" } as const;
+    const group = { old: "running", attention: "older", recent: "finished" } as const;
     expect(
       orderPulseThreads(rows, (item) => group[item.id as keyof typeof group] ?? "stuck").map(
         (item) => item.id,
       ),
-    ).toEqual(["pin-a", "pin-b", "invalid-date", "old", "recent", "attention"]);
+    ).toEqual(["invalid-date", "old", "recent", "attention"]);
   });
 
-  it("groups running work first and folds finished work into Just finished, then Older", () => {
+  it("groups running work first and folds finished work into finished, then older", () => {
     const now = Date.parse("2026-12-13T12:00:00Z");
     const ago = (ms: number) => new Date(now - ms).toISOString();
     expect(pulseGroup("running", ago(10 * PULSE_JUST_FINISHED_MS), now)).toBe("running");
-    expect(pulseGroup("needs-you", ago(10 * PULSE_JUST_FINISHED_MS), now)).toBe("needs-you");
+    expect(pulseGroup("waiting", ago(10 * PULSE_JUST_FINISHED_MS), now)).toBe("waiting");
     expect(pulseGroup("stuck", null, now)).toBe("stuck");
-    expect(pulseGroup("done", ago(60_000), now)).toBe("just-finished");
-    expect(pulseGroup("pr-waiting", ago(PULSE_JUST_FINISHED_MS - 1), now)).toBe("just-finished");
+    expect(pulseGroup("done", ago(60_000), now)).toBe("finished");
+    expect(pulseGroup("pr-waiting", ago(PULSE_JUST_FINISHED_MS - 1), now)).toBe("finished");
     expect(pulseGroup("done", ago(PULSE_JUST_FINISHED_MS), now)).toBe("older");
     expect(pulseGroup("done", null, now)).toBe("older");
     expect(pulseGroup("done", "invalid", now)).toBe("older");
@@ -193,7 +166,7 @@ describe("status sidebar", () => {
     const pr = { number: 12, repository: "owner/repo", state: "open" as const };
     const reason = (row: ReturnType<typeof pulseRow>) => row.reason?.text ?? null;
 
-    it("says why a thread needs you, from the state it already has", () => {
+    it("says why a thread is waiting, from the state it already has", () => {
       expect(reason(pulseRow({ ...settled, hasPendingUserInput: true }, base))).toBe(
         "Asked you a question",
       );
@@ -206,8 +179,8 @@ describe("status sidebar", () => {
         ),
       ).toBe("Plan waiting for approval");
       expect(pulseRow({ ...settled, hasPendingUserInput: true }, base)).toMatchObject({
-        status: "needs-you",
-        group: "needs-you",
+        status: "waiting",
+        group: "waiting",
       });
     });
 
@@ -223,10 +196,11 @@ describe("status sidebar", () => {
         "running",
       );
       expect(pulseRow({ ...settled, hasPendingUserInput: true }, { ...base, stuck }).group).toBe(
-        "needs-you",
+        "waiting",
       );
       const failed = { ...settled, runtime: { status: "failed", activeRunId: null } } as never;
-      expect(pulseRow(failed, base).group).toBe("needs-you");
+      // A failure is ours to fix, so it is never waiting on you.
+      expect(pulseRow(failed, base)).toMatchObject({ status: "stuck", group: "stuck" });
       expect(pulseRow(failed, { ...base, stuck }).group).toBe("stuck");
     });
 
@@ -241,7 +215,7 @@ describe("status sidebar", () => {
         },
       } as never;
       const afterReset = { ...base, nowMs: Date.parse("2026-12-13T15:00:00Z") };
-      expect(pulseRow(limited, afterReset).group).toBe("needs-you");
+      expect(pulseRow(limited, afterReset).group).toBe("stuck");
       expect(pulseRow(limited, afterReset).reason).toMatchObject({
         text: "Hit a usage limit",
         failing: true,
@@ -257,9 +231,9 @@ describe("status sidebar", () => {
       expect(mSource(waiting.reason!.text as never)).toBe("Resumes 14:30");
     });
 
-    it("sends a struggling host's thread to Needs you", () => {
+    it("puts a struggling host's thread in Stuck, not waiting", () => {
       expect(pulseRow(settled, { ...base, pressureNote: "Host is out of memory" })).toMatchObject({
-        group: "needs-you",
+        group: "stuck",
         reason: { text: "Host is out of memory", message: false },
       });
     });
@@ -322,6 +296,88 @@ describe("status sidebar", () => {
     expect(stripProjectPrefix("  Atlas: x ", [])).toBe("Atlas: x");
   });
 
+  it("drops the project's name, repo name or slug in any case, with any separator", () => {
+    const names = projectPrefixNames(
+      {
+        title: "Atlas Site",
+        workspaceRoot: "/home/me/code/atlas-site",
+        repositoryIdentity: {
+          canonicalKey: "github.com/acme/atlas-site",
+          owner: "acme",
+          name: "atlas-site",
+        },
+      },
+      "ATLAS-SITE",
+    );
+    expect(names).toEqual(expect.arrayContaining(["atlas-site", "acme/atlas-site", "Atlas Site"]));
+    for (const title of [
+      "ATLAS-SITE fix footer",
+      "atlas-site: fix footer",
+      "Atlas-Site - fix footer",
+      "atlas-site \u2013 fix footer",
+      "atlas-site \u2014 fix footer",
+      "atlas-site / fix footer",
+      "atlas-site | fix footer",
+      "atlas-site \u00b7 fix footer",
+      "acme/atlas-site: fix footer",
+      "Atlas Site: fix footer",
+      "ATLAS-SITE:fix footer",
+    ]) {
+      expect(stripProjectPrefix(title, names)).toBe("Fix footer");
+    }
+    expect(stripProjectPrefix("atlas-site", names)).toBe("atlas-site");
+    expect(stripProjectPrefix("Atlas-Site \u2014", names)).toBe("Atlas-Site \u2014");
+    expect(stripProjectPrefix("atlas-sites: fix", names)).toBe("atlas-sites: fix");
+    expect(projectPrefixNames(null, null)).toEqual([]);
+  });
+
+  it("counts waiting threads per space exactly as the waiting line lists them", () => {
+    type Shell = Parameters<typeof pulseWaitingBySpace>[0][number];
+    const shell = (id: string, patch: Record<string, unknown> = {}) =>
+      ({
+        ...thread({ hasPendingUserInput: true }),
+        id,
+        environmentId: "env",
+        projectId: "p",
+        title: `Thread ${id}`,
+        archivedAt: null,
+        lineage: { relationshipToParent: null },
+        source: { latestVisibleMessage: null },
+        settledOverride: null,
+        snoozedUntil: null,
+        snoozedAt: null,
+        latestUserMessageAt: null,
+        ...patch,
+      }) as unknown as Shell;
+    const nowMs = Date.parse("2026-12-26T12:00:00Z");
+    const shells = [
+      shell("a"),
+      shell("b", { archivedAt: "2026-12-01T00:00:00Z" }),
+      shell("c", { hasPendingUserInput: false }),
+      shell("d", { title: "..", hasPendingUserInput: true }),
+      shell("e", { projectId: "hidden" }),
+      shell("f", { hasPendingUserInput: false, id: "f" }),
+      shell("g", { projectId: "q" }),
+      shell("h", {
+        snoozedUntil: "2026-12-26T15:00:00Z",
+        snoozedAt: "2026-12-26T11:30:00Z",
+        pendingUserInputAt: "2026-12-26T11:00:00Z",
+      }),
+      shell("i", { settledOverride: "settled" }),
+      shell("j", { hasPendingUserInput: false, runtime: { status: "failed", activeRunId: null } }),
+    ];
+    const counts = pulseWaitingBySpace(shells, {
+      delegatedUnderParent: new Set(),
+      spaceOf: (item) => (item.projectId === "q" ? "work" : "personal"),
+      hostStruggling: (item) => item.id === "f",
+      listed: (item) => item.projectId !== "hidden",
+      nowMs,
+    });
+    // a and g ask a question. b is archived, c is idle, d is an empty draft, e is hidden, f's host
+    // struggles, h is snoozed, i is settled and j only failed.
+    expect(counts).toEqual({ personal: 1, work: 1 });
+  });
+
   it("names an unnamed thread by the user's words, if there are any", () => {
     const named = (title: string, role?: "user" | "assistant", text = "") => ({
       title,
@@ -362,5 +418,86 @@ describe("status sidebar", () => {
     expect(isEmptyPulseDraft(shell("..", true))).toBe(false);
     expect(isEmptyPulseDraft(shell("Fix the login"))).toBe(false);
     expect(isEmptyPulseDraft(shell("2"))).toBe(false);
+  });
+
+  describe("what the user put off beats what a thread is doing", () => {
+    const nowMs = Date.parse("2026-12-26T12:00:00Z");
+    const when = "2026-12-26T11:00:00Z";
+    const snoozed = {
+      ...thread(),
+      snoozedUntil: "2026-12-26T15:00:00Z",
+      snoozedAt: when,
+      latestUserMessageAt: "2026-12-26T10:00:00Z",
+      settledOverride: null,
+      pinnedAt: null,
+      source: { latestVisibleMessage: null, pendingRuntimeRequest: null },
+    };
+    const failure = {
+      runtime: {
+        status: "failed",
+        activeRunId: null,
+        lastErrorClass: "usage_limit",
+        usageLimitResetAt: "2026-12-26T14:00:00Z",
+        updatedAt: "2026-12-26T11:30:00Z",
+      },
+      latestRun: { status: "failed", completedAt: "2026-12-26T11:30:00Z" },
+    };
+    const states = {
+      question: { hasPendingUserInput: true, pendingUserInputAt: "2026-12-26T10:30:00Z" },
+      failed: failure,
+      "failed on a usage limit after it was snoozed": failure,
+      running: { remoteWorking: true },
+      finished: {},
+      pinned: { pinnedAt: "2026-12-20T00:00:00Z", pinOrderKey: "a" },
+    };
+    const state = (patch: object) =>
+      pulseState({ ...snoozed, ...patch } as never, {
+        nowMs,
+        activityAt: "2026-12-26T11:55:00Z",
+      });
+
+    it.each(Object.entries(states))(
+      "keeps a snoozed thread out of every line but Later: %s",
+      (_name, patch) => {
+        expect(state(patch)).toMatchObject({ group: "later", hold: "later" });
+      },
+    );
+    it.each(Object.entries(states))(
+      "keeps a settled thread out of every line but older: %s",
+      (_name, patch) => {
+        expect(
+          state({ ...patch, snoozedUntil: null, snoozedAt: null, settledOverride: "settled" }),
+        ).toMatchObject({ status: "done", group: "older", hold: "settled" });
+      },
+    );
+
+    it("lets settled win over a snooze", () => {
+      expect(pulseHold({ ...snoozed, settledOverride: "settled" } as never, nowMs)).toBe("settled");
+    });
+
+    it("brings a thread back at its time, or when the user writes in it", () => {
+      expect(pulseHold(snoozed as never, nowMs)).toBe("later");
+      expect(pulseHold(snoozed as never, Date.parse("2026-12-26T15:00:00Z"))).toBeNull();
+      expect(
+        pulseHold({ ...snoozed, latestUserMessageAt: "2026-12-26T11:30:00Z" } as never, nowMs),
+      ).toBeNull();
+    });
+
+    it("brings a thread back when it asks something new, not for a question it already had", () => {
+      const asked = { hasPendingUserInput: true };
+      expect(
+        pulseHold(
+          { ...snoozed, ...asked, pendingUserInputAt: "2026-12-26T10:30:00Z" } as never,
+          nowMs,
+        ),
+      ).toBe("later");
+      expect(
+        pulseHold(
+          { ...snoozed, ...asked, pendingUserInputAt: "2026-12-26T11:45:00Z" } as never,
+          nowMs,
+        ),
+      ).toBeNull();
+      expect(pulseHold({ ...snoozed, hasPendingApprovals: true } as never, nowMs)).toBeNull();
+    });
   });
 });
