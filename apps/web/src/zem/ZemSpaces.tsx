@@ -467,9 +467,6 @@ function ZemSpaceBarLive(props: { active: string }) {
   const [anchor, setAnchor] = useState<{ el: HTMLElement; align: "start" | "end" } | null>(null);
   const pulseOn = useZemFlag("threadPulse");
   const hiddenProjects = useZemStore((state) => state.hiddenProjects);
-  const labelsOn = useZemFlag("threadLabels");
-  const activeLabel = useZemStore((state) => state.labelFilter);
-  const threadLabels = useZemStore((state) => state.threadLabels);
   const delegatedUnderParent = useDelegatedUnderParent();
   const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
   const connectedEnvironmentIds = useConnectedEnvironmentIds();
@@ -485,11 +482,7 @@ function ZemSpaceBarLive(props: { active: string }) {
         hostStruggling: (shell) =>
           connectedEnvironmentIds.includes(shell.environmentId) &&
           hostPressureCulprit(hostPressures?.get(shell.environmentId), shell.id) !== null,
-        listed: (shell) =>
-          !hiddenProjects.includes(`${shell.environmentId}:${shell.projectId}`) &&
-          (!labelsOn ||
-            activeLabel === null ||
-            (threadLabels[`${shell.environmentId}:${shell.id}`]?.includes(activeLabel) ?? false)),
+        listed: (shell) => !hiddenProjects.includes(`${shell.environmentId}:${shell.projectId}`),
       })
     : legacyWaiting(sidebarShells, spaceOf);
   const keys = zemSpaceKeys(useZemFlag("threadTabs"));
