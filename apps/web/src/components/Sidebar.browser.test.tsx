@@ -314,8 +314,12 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
   });
 }
 
-// The status sidebar starts on; the other sidebar tests cover the classic list.
-useZemStore.setState({ flags: { ...useZemStore.getState().flags, threadPulse: false } });
+// Every Oz Lab switch starts on; these tests cover the classic list, and the status test turns its own on.
+useZemStore.setState({
+  flags: Object.fromEntries(
+    Object.keys(useZemStore.getState().flags).map((flag) => [flag, false]),
+  ) as ReturnType<typeof useZemStore.getState>["flags"],
+});
 
 describe("status sidebar", () => {
   it.each([false, true])(
