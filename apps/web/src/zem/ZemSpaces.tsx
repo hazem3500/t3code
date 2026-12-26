@@ -21,6 +21,7 @@ import { writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { isMacPlatform } from "../lib/utils";
 import { useProjects, useQuietThreadShells } from "../state/entities";
 import { isWaitingOnYou } from "./overview";
+import { threadPulseStatus } from "./threadPulse";
 import {
   ZEM_ALL_SPACE,
   zemDefaultSpace,
@@ -445,9 +446,12 @@ function ZemSpaceBarLive(props: { active: string }) {
   const [editing, setEditing] = useState<ZemSpaceEditing | null>(null);
   // The popover grows out of what was clicked: the "+" for a new space, the space itself to edit.
   const [anchor, setAnchor] = useState<{ el: HTMLElement; align: "start" | "end" } | null>(null);
+  const pulseOn = useZemFlag("threadPulse");
   const waiting: Record<string, number> = {};
   for (const shell of shells) {
-    if (shell.archivedAt != null || !isWaitingOnYou(shell)) continue;
+    if (shell.archivedAt != null) continue;
+    // The status sidebar's Needs you list is the one that counts.
+    if (!(pulseOn ? threadPulseStatus(shell) === "needs-you" : isWaitingOnYou(shell))) continue;
     const space = spaceOf(shell);
     if (space !== null) waiting[space] = (waiting[space] ?? 0) + 1;
   }
@@ -460,6 +464,7 @@ function ZemSpaceBarLive(props: { active: string }) {
         active={props.active}
         landed={landed}
         waiting={waiting}
+        dot={pulseOn}
         keyLabel={keys.jump}
         onPick={zemSwitchSpace}
         onAdd={(el) => {

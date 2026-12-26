@@ -4,14 +4,12 @@ import { useSharedThreadPullRequestBadge, useThreadPulsePullRequests } from "~/s
 import { useZemFlag } from "~/zem/store";
 import {
   pulseLabel,
-  pulseSubtitle,
-  threadPulseStatus,
+  pulseRow,
   THREAD_PULSE_LABEL,
-  type PulseSubtitle,
+  type PulseGroup,
   type ThreadPulseStatus,
 } from "~/zem/threadPulse";
 import { ThreadPulseGlyph } from "~/zem/ThreadPulseGlyph";
-import { pendingDecisions } from "~/zem/overview";
 import { useAssistantMessageText, useQuietThreadProjection } from "~/state/entities";
 import { useThreadHostPressureNote } from "./SidebarThreadHostPressure";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -909,10 +907,8 @@ type SidebarThreadRowProps = {
   /** Outline rows: the group's color, drawn behind the row. */
   groupTint?: ProjectIconColor | undefined;
   layout: SidebarRowLayout;
-  /** Status sidebar: the group the list put this row in. */
-  pulseStatus?: ThreadPulseStatus | undefined;
-  /** Status sidebar: false when every row would repeat the same tag. */
-  pulseTagShown?: boolean | undefined;
+  /** Status sidebar: the state and group the list put this row in. */
+  pulse?: { status: ThreadPulseStatus; group: PulseGroup } | undefined;
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
@@ -1375,22 +1371,17 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     thread.projectId,
     pulseEnabled ? thread.pullRequests : undefined,
   );
-  const pulseProjection = useQuietThreadProjection(
-    pulseEnabled && !props.preview ? threadRef : null,
-  )?.projection;
   const pressureNote = useThreadHostPressureNote(thread.environmentId, thread.id);
-  const pulseStatus =
-    props.pulseStatus ?? (pressureNote ? "needs-you" : threadPulseStatus(thread, pulsePrs));
-  const pulseName = pulseLabel(thread, props.projectDisplayName);
+  // The logo already names the project, so a title does not repeat it.
+  const pulseName = pulseLabel(thread, props.project ? [props.projectDisplayName] : []);
   const pulseTitle =
     pulseName.title ??
     (props.projectDisplayName
       ? gt`New thread in ${{ project: props.projectDisplayName }}`
       : gt`New thread`);
-  const pulseTag = props.pulseTagShown === false ? null : pulseName.tag;
-  const request = pulseProjection
-    ? pendingDecisions(pulseProjection.runtimeRequests, pulseProjection.turnItems)[0]?.text
-    : null;
+  const pulseProjection = useQuietThreadProjection(
+    pulseEnabled && !props.preview ? threadRef : null,
+  )?.projection;
   const lastAssistant = pulseProjection?.turnItems.findLast(
     (item) => item.type === "assistant_message",
   );
@@ -1398,43 +1389,32 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     pulseEnabled && !props.preview ? threadRef : null,
     lastAssistant?.id,
   );
-  const pulseLine: PulseSubtitle | null = pressureNote
-    ? { kind: "text", text: pressureNote, failing: false }
-    : pulseSubtitle(thread, pulsePrs, request, assistantText);
-  const pulseLineText =
-    pulseLine?.kind === "running" ? (
-      <>
-        {THREAD_PULSE_LABEL.running}{" "}
-        <WorkingDuration
-          environmentId={thread.environmentId}
-          startedAt={thread.latestRun?.startedAt ?? thread.latestRun?.requestedAt ?? null}
-        />
-      </>
-    ) : (
-      pulseLine?.text
-    );
-  const pulseLineParts = (truncate: boolean) =>
-    pulseLine || pulseTag ? (
-      <>
-        {pulseLine ? (
-          <span
-            className={cn(
-              truncate && "min-w-0 truncate",
-              pulseLine.kind === "text" && pulseLine.failing && "text-destructive-foreground",
-            )}
-          >
-            {pulseLineText}
-          </span>
-        ) : null}
-        {pulseTag ? (
-          <span className={cn(truncate && "shrink-0", "whitespace-pre")}>
-            {pulseLine ? " · " : ""}
-            {pulseTag}
-          </span>
-        ) : null}
-      </>
-    ) : null;
-  const pulseLineContent = pulseLineParts(true);
+  const pulseNowMinute = useNowMinute();
+  const pulseModel = pulseRow(thread, {
+    prs: pulsePrs,
+    activityAt: resolveThreadActivityTimestamp(thread),
+    nowMs: Date.parse(`${pulseNowMinute}:00.000Z`),
+    assistantText,
+    pressureNote,
+  });
+  const pulseStatus = props.pulse?.status ?? pulseModel.status;
+  const pulseGroup = props.pulse?.group ?? pulseModel.group;
+  const pulseReasonText = pulseModel.reason
+    ? pulseModel.reason.message
+      ? messages(pulseModel.reason.text)
+      : pulseModel.reason.text
+    : null;
+  const pulseLineContent = pulseReasonText ? (
+    <span
+      className={cn(
+        "min-w-0 truncate",
+        pulseModel.reason?.failing && "text-destructive-foreground",
+        pulseStatus === "needs-you" && !pulseModel.reason?.failing && "text-foreground/80",
+      )}
+    >
+      {pulseReasonText}
+    </span>
+  ) : null;
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
@@ -1451,13 +1431,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       branchMismatch={branchMismatch}
       terminalStatus={terminalStatus}
       terminalProcessCount={terminalProcessCount}
-      pulseLine={pulseEnabled ? pulseLineParts(false) : undefined}
+      pulseLine={pulseEnabled ? pulseReasonText : undefined}
     />
   );
   const accessibility = resolveSidebarRowAccessibility({
     title: thread.title,
     statusLabel: pulseEnabled
-      ? THREAD_PULSE_LABEL[pulseStatus]
+      ? messages(THREAD_PULSE_LABEL[pulseStatus])
       : pendingSync
         ? gt`Pending`
         : (topStatus?.label ?? null),
@@ -1498,16 +1478,13 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       className={cn(
         "min-w-0 text-start text-sm transition-opacity motion-reduce:transition-none",
         pulseEnabled
-          ? "flex-auto"
+          ? "flex-auto leading-5"
           : sidebarRowItemFlexClassName({ id: "title", form: null, key: "title" }, titleStretches),
         !pulseEnabled && shouldRecede ? "font-normal" : "font-medium",
         isRegeneratingTitle
           ? "relative truncate text-muted-foreground"
           : pulseEnabled
-            ? cn(
-                "truncate",
-                pulseStatus === "needs-you" ? "text-warning-foreground" : "text-sidebar-foreground",
-              )
+            ? "line-clamp-2 break-words whitespace-normal text-sidebar-foreground"
             : variant !== "slim"
               ? cn(
                   titleWraps ? "line-clamp-2 break-words whitespace-normal" : "truncate",
@@ -1625,9 +1602,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             aria-label={gt`Unpin thread`}
             onClick={handleUnpinClick}
             className={cn(
-              "group/unpin inline-flex cursor-pointer items-center rounded-sm text-muted-foreground/65 outline-none transition-colors hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
-              pulseEnabled &&
-                "pointer-events-none opacity-0 group-any-hover/sidebar-row:pointer-events-auto group-any-hover/sidebar-row:opacity-100 group-focus-within/sidebar-row:pointer-events-auto group-focus-within/sidebar-row:opacity-100 focus-visible:pointer-events-auto focus-visible:opacity-100",
+              "group/unpin inline-flex cursor-pointer items-center rounded-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+              pulseEnabled
+                ? "text-primary hover:text-foreground"
+                : "text-muted-foreground/65 hover:text-foreground",
             )}
           />
         }
@@ -1646,11 +1624,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           className="hidden size-3 shrink-0 group-hover/unpin:block group-focus-visible/unpin:block"
         />
       </SharedTooltipTrigger>
-    ) : pulseEnabled ? null : (
+    ) : (
       <PinIcon
         aria-label={gt`Pinned`}
         role="img"
-        className="size-3 shrink-0 text-muted-foreground/65"
+        className={cn(
+          "size-3 shrink-0",
+          pulseEnabled ? "text-primary" : "text-muted-foreground/65",
+        )}
       />
     )
   ) : null;
@@ -2075,7 +2056,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 rowSurfaceClassName,
                 outline && skipOffscreenClassName,
                 multiline
-                  ? cn("flex flex-col justify-center px-2.5 py-1.5", pulseEnabled && "min-h-11")
+                  ? "flex flex-col justify-center px-2.5 py-1.5"
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 outline ? "ps-3" : inFolder && "ps-9",
@@ -2094,21 +2075,25 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
           <div
             className={
               multiline
-                ? cn("flex h-6 min-w-0 items-center", pulseEnabled ? "gap-1.5" : "gap-2.5")
+                ? cn(
+                    "flex min-w-0",
+                    pulseEnabled ? "min-h-6 items-start gap-2" : "h-6 items-center gap-2.5",
+                  )
                 : "contents"
             }
           >
-            {inFolder || !shows("projectIcon") ? null : (
+            {inFolder || (!pulseEnabled && !shows("projectIcon")) ? null : (
               <span
                 className={cn(
                   "flex shrink-0 items-center transition-opacity",
+                  pulseEnabled && "h-5",
                   !pulseEnabled &&
                     (!props.isActive || variantAction === "unsettle") &&
                     DIMMED_PROJECT_ICON_CLASS_NAME,
                 )}
               >
                 {pulseEnabled ? (
-                  <ThreadPulseGlyph status={pulseStatus} />
+                  <ThreadPulseGlyph status={pulseStatus} group={pulseGroup} />
                 ) : props.project ? (
                   <ProjectFavicon
                     project={props.project}
@@ -2118,6 +2103,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 ) : null}
               </span>
             )}
+            {pulseEnabled && props.project ? (
+              <span className="flex h-5 shrink-0 items-center">
+                <ProjectFavicon
+                  project={props.project}
+                  fallbackProjects={projectIconFallbacks}
+                  className="size-4"
+                />
+              </span>
+            ) : null}
             {!pulseEnabled && outline && shows("projectIcon") ? projectFavicon : null}
             {pulseEnabled ? null : draftIndicator}
             {title}
@@ -2136,7 +2130,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             ) : multiline ? (
               titleLineItems
             ) : null}
-            {pulseEnabled && !canOperateThread ? null : pinIndicator}
+            {pinIndicator}
             {pulseEnabled ? null : hostPressureIcon}
             {multiline || !shows("terminals") ? null : terminalStatusIcon}
             {multiline || !shows("issues") ? null : issueBadge}
@@ -2151,7 +2145,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <span
                 className={cn(
                   pulseEnabled
-                    ? "relative ml-auto flex h-6 shrink-0 items-center justify-end"
+                    ? "relative ml-auto flex h-5 shrink-0 items-center justify-end"
                     : "relative flex h-6 shrink-0 items-center justify-end",
                   !pulseEnabled && (outline ? "-ml-2.5 *:not-empty:ml-2.5" : "ml-auto min-w-8"),
                   props.sweepAction !== null && "hidden",
@@ -2171,7 +2165,20 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
                   )}
                 >
-                  {pulseEnabled ? null : pendingSync ? (
+                  {pulseEnabled ? (
+                    <span className="text-xs">
+                      {pulseStatus === "running" ? (
+                        <WorkingDuration
+                          environmentId={thread.environmentId}
+                          startedAt={
+                            thread.latestRun?.startedAt ?? thread.latestRun?.requestedAt ?? null
+                          }
+                        />
+                      ) : (
+                        <RelativeTimeLabel timestamp={resolveThreadActivityTimestamp(thread)} />
+                      )}
+                    </span>
+                  ) : pendingSync ? (
                     <span className="text-xs">
                       <PendingSyncLabel />
                     </span>
@@ -2293,7 +2300,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             pulseLineContent ? (
               <div
                 data-zem="thread-pulse-subtitle"
-                className="flex w-full min-w-0 ps-5.5 text-xs leading-4 text-muted-foreground tabular-nums"
+                className={cn(
+                  "flex w-full min-w-0 text-xs leading-4 text-muted-foreground tabular-nums",
+                  props.project ? "ps-11.5" : "ps-5.5",
+                  pulseStatus === "stuck" && "text-destructive-foreground",
+                )}
               >
                 {pulseLineContent}
               </div>

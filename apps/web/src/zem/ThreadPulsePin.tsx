@@ -5,7 +5,7 @@ import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environ
 import type { useThreadActions } from "../hooks/useThreadActions";
 import { useThreadPulsePullRequests } from "../state/pullRequests";
 import { useThreadHostPressureNote } from "../components/sidebar/SidebarThreadHostPressure";
-import { threadPulseStatus, pulseTitle, shouldTidyPulsePin } from "./threadPulse";
+import { threadPulseStatus, shouldTidyPulsePin } from "./threadPulse";
 import { useZemStore } from "./store";
 
 export function ThreadPulsePin({
@@ -34,7 +34,7 @@ export function ThreadPulsePin({
       return;
     const ending = prs.some((pr) => pr.state === "merged") ? "merged" : "finished";
     void unpin(ref, {
-      summary: `“${pulseTitle(thread.title).title}” ${ending} and unpinned`,
+      summary: `“${thread.title.trim()}” ${ending} and unpinned`,
       onUndo: () => {
         const store = useZemStore.getState();
         if (!store.pulseKeepPinned.includes(key))

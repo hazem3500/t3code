@@ -5,7 +5,6 @@ import { type ReactNode, useLayoutEffect } from "react";
 import { cn } from "~/lib/utils";
 import {
   animateSidebarLayoutChanges,
-  isSidebarStatusMarker,
   sidebarMarkerId,
   type SidebarListMarker,
   type SidebarStatusMarker,
@@ -78,28 +77,24 @@ export function SidebarSectionPlaceholder(props: {
 }
 
 export function SidebarDragBoundary(props: {
-  marker: "pinned-header" | "pinned-divider" | SidebarStatusMarker;
+  marker: "pinned-header" | "pinned-divider";
   label: string;
   visible: boolean;
   /** Shown without a drag, so it skips the reveal that waits for the list to open. */
   atRest?: boolean;
   isDropTarget: boolean;
 }) {
-  const heading = isSidebarStatusMarker(props.marker);
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className={cn(
-        "pointer-events-none relative mx-0.5 -mb-px",
-        !props.visible ? "h-0" : heading ? "h-8" : "h-6",
-      )}
+      className={cn("pointer-events-none relative mx-0.5 -mb-px", !props.visible ? "h-0" : "h-6")}
     >
       {props.visible ? (
         <div
           className={cn(
             "sidebar-drag-boundary-label absolute inset-x-2 flex h-4 items-center gap-2",
-            heading ? "top-3" : "top-1",
+            "top-1",
             props.atRest && "animate-none!",
           )}
         >
@@ -156,6 +151,56 @@ export function SidebarSectionHeader(props: {
       >
         {props.label}
       </CollapsibleSectionHeader>
+    </SortableSidebarMarker>
+  );
+}
+
+const STATUS_HEADER_TONE = {
+  "needs-you": "text-warning-foreground",
+  stuck: "text-destructive-foreground",
+  running: "text-muted-foreground",
+  "just-finished": "text-muted-foreground",
+  older: "text-muted-foreground",
+} as const;
+
+/** The heading over a status group: its name and count. "Older" folds the rows under it. */
+export function SidebarStatusHeader(props: {
+  marker: SidebarStatusMarker;
+  label: string;
+  count: number;
+  toggle?: { expanded: boolean; onToggle: () => void };
+}) {
+  const group = props.marker.slice("status-".length) as keyof typeof STATUS_HEADER_TONE;
+  return (
+    <SortableSidebarMarker
+      marker={props.marker}
+      data-testid={`sidebar-${props.marker}`}
+      className="relative mx-0.5 h-8"
+    >
+      {props.toggle ? (
+        <CollapsibleSectionHeader
+          data-sidebar-row="status:older"
+          onClick={props.toggle.onToggle}
+          expanded={props.toggle.expanded}
+          tone="muted"
+          data-testid="sidebar-older-toggle"
+          accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+        >
+          {props.label}
+        </CollapsibleSectionHeader>
+      ) : (
+        <div
+          role="heading"
+          aria-level={3}
+          className={cn(
+            "flex h-full items-end gap-1.5 px-2 pb-1 text-xs font-semibold tracking-wide uppercase",
+            STATUS_HEADER_TONE[group],
+          )}
+        >
+          <span className="min-w-0 truncate">{props.label}</span>
+          <span className="ms-auto font-medium tabular-nums">{props.count}</span>
+        </div>
+      )}
     </SortableSidebarMarker>
   );
 }

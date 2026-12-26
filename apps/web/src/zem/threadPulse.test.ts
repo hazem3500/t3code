@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 import { activeOrderKeyAt } from "@t3tools/client-runtime/state/thread-sort";
 import {
+  isEmptyPulseDraft,
   orderPulseThreads,
+  PULSE_JUST_FINISHED_MS,
+  pulseGroup,
   pulseLabel,
-  pulseTagsDiffer,
-  pulseTitle,
-  pulseSubtitle,
+  pulseRow,
   shouldTidyPulsePin,
+  stripProjectPrefix,
   threadPulseStatus,
   type PulseThread,
 } from "./threadPulse";
@@ -127,7 +129,9 @@ describe("status sidebar", () => {
       row("pin-a", { pinnedAt: "2026-12-13", pinOrderKey: "a" }),
       row("invalid-date", { updatedAt: "invalid" }),
     ];
-    expect(orderPulseThreads(rows).map((item) => item.id)).toEqual([
+    const byStatus = (item: (typeof rows)[number]) =>
+      pulseGroup(threadPulseStatus(item), item.updatedAt, Date.parse("2026-12-13T11:30:00Z"));
+    expect(orderPulseThreads(rows, byStatus).map((item) => item.id)).toEqual([
       "pin-a",
       "pin-b",
       "attention",
@@ -140,79 +144,149 @@ describe("status sidebar", () => {
       activeOrderKey: activeOrderKeyAt(Date.parse("2026-12-13T11:30:00Z")),
       activeOrderAt: "2026-12-13T12:00:00Z",
     });
-    expect(orderPulseThreads([rows[0]!, arranged])[0]?.id).toBe("arranged");
+    expect(orderPulseThreads([rows[0]!, arranged], () => "older")[0]?.id).toBe("arranged");
     expect(
-      orderPulseThreads([
-        rows[0]!,
-        {
-          ...arranged,
-          activeOrderAt: "2026-12-13T10:30:00Z",
-          latestUserMessageAt: "2026-12-13T10:45:00Z",
-        },
-      ])[0]?.id,
+      orderPulseThreads(
+        [
+          rows[0]!,
+          {
+            ...arranged,
+            activeOrderAt: "2026-12-13T10:30:00Z",
+            latestUserMessageAt: "2026-12-13T10:45:00Z",
+          },
+        ],
+        () => "older",
+      )[0]?.id,
     ).toBe("recent");
-    const status = { old: "running", attention: "done", recent: "done" } as const;
+    const group = { old: "running", attention: "older", recent: "just-finished" } as const;
     expect(
-      orderPulseThreads(rows, (item) => status[item.id as keyof typeof status] ?? "pr-waiting").map(
+      orderPulseThreads(rows, (item) => group[item.id as keyof typeof group] ?? "stuck").map(
         (item) => item.id,
       ),
-    ).toEqual(["pin-a", "pin-b", "old", "invalid-date", "recent", "attention"]);
+    ).toEqual(["pin-a", "pin-b", "invalid-date", "old", "recent", "attention"]);
   });
 
-  it("uses available assistant text without inventing an empty subtitle", () => {
+  it("groups running work first and folds finished work into Just finished, then Older", () => {
+    const now = Date.parse("2026-12-13T12:00:00Z");
+    const ago = (ms: number) => new Date(now - ms).toISOString();
+    expect(pulseGroup("running", ago(10 * PULSE_JUST_FINISHED_MS), now)).toBe("running");
+    expect(pulseGroup("needs-you", ago(10 * PULSE_JUST_FINISHED_MS), now)).toBe("needs-you");
+    expect(pulseGroup("stuck", null, now)).toBe("stuck");
+    expect(pulseGroup("done", ago(60_000), now)).toBe("just-finished");
+    expect(pulseGroup("pr-waiting", ago(PULSE_JUST_FINISHED_MS - 1), now)).toBe("just-finished");
+    expect(pulseGroup("done", ago(PULSE_JUST_FINISHED_MS), now)).toBe("older");
+    expect(pulseGroup("done", null, now)).toBe("older");
+    expect(pulseGroup("done", "invalid", now)).toBe("older");
+  });
+
+  describe("row", () => {
     const settled = {
       ...thread(),
       source: { latestVisibleMessage: null, pendingRuntimeRequest: null },
     };
-    const text = (value: string, failing = false) => ({ kind: "text", text: value, failing });
-    expect(pulseSubtitle(settled, [], null, "\nFinished the sidebar.\nMore detail.")).toEqual(
-      text("Finished the sidebar."),
-    );
-    expect(pulseSubtitle(settled, [], null, "## Done\nMore detail.")).toBeNull();
-    expect(pulseSubtitle(settled, [], null, "Done.")).toBeNull();
-    expect(
-      pulseSubtitle(settled, [{ number: 342, repository: "owner/repo", state: "merged" }]),
-    ).toEqual(text("#342 merged"));
-    expect(pulseSubtitle(settled, [], null, "  \n ")).toBeNull();
-    expect(pulseSubtitle(settled, [])).toBeNull();
+    const base = {
+      prs: [],
+      activityAt: "2026-12-13T11:59:00Z",
+      nowMs: Date.parse("2026-12-13T12:00:00Z"),
+    };
     const pr = { number: 12, repository: "owner/repo", state: "open" as const };
-    expect(pulseSubtitle(settled, [pr], null, "Finished.")).toEqual(text("#12 open"));
-    const old = { ...pr, state: "merged" as const, linkedAt: "2026-12-11T10:00:00Z" };
-    const newest = { ...old, number: 416, linkedAt: "2026-12-13T10:00:00Z" };
-    expect(pulseSubtitle(settled, [old, newest])).toEqual(text("#416 merged"));
-    expect(pulseSubtitle(settled, [old, newest, { ...pr, checksState: "passing" }])).toEqual(
-      text("#12 checks passing"),
-    );
-    expect(pulseSubtitle(settled, [{ ...pr, checksState: "failing" }])).toEqual(
-      text("#12 checks failing", true),
-    );
-    expect(
-      pulseSubtitle({ ...settled, remoteWorking: true }, [pr], null, "Half a sentence"),
-    ).toEqual({ kind: "running" });
-    expect(
-      pulseSubtitle(
-        { ...settled, hasPendingUserInput: true },
-        [pr],
-        "Which approach should I use?\nMore detail.",
-        "Finished.",
-      ),
-    ).toEqual(text("Which approach should I use?"));
+    const reason = (row: ReturnType<typeof pulseRow>) => row.reason?.text ?? null;
+
+    it("says why a thread needs you, from the state it already has", () => {
+      expect(reason(pulseRow({ ...settled, hasPendingUserInput: true }, base))).toBe(
+        "Asked you a question",
+      );
+      expect(reason(pulseRow({ ...settled, hasPendingApprovals: true }, base))).toBe(
+        "Waiting for your approval",
+      );
+      expect(
+        reason(
+          pulseRow({ ...settled, interactionMode: "plan", hasActionableProposedPlan: true }, base),
+        ),
+      ).toBe("Plan waiting for approval");
+      expect(pulseRow({ ...settled, hasPendingUserInput: true }, base)).toMatchObject({
+        status: "needs-you",
+        group: "needs-you",
+      });
+    });
+
+    it("keeps the Stuck slot empty until a reason arrives", () => {
+      expect(pulseRow({ ...settled, remoteWorking: true }, base).group).toBe("running");
+      const stuck = pulseRow(settled, { ...base, stuckReason: "Tests failed" });
+      expect(stuck).toMatchObject({
+        status: "stuck",
+        group: "stuck",
+        reason: { text: "Tests failed", failing: true },
+      });
+      expect(
+        pulseRow({ ...settled, remoteWorking: true }, { ...base, stuckReason: "Tests failed" })
+          .group,
+      ).toBe("running");
+    });
+
+    it("sends a struggling host's thread to Needs you", () => {
+      expect(pulseRow(settled, { ...base, pressureNote: "Host is out of memory" })).toMatchObject({
+        group: "needs-you",
+        reason: { text: "Host is out of memory", message: false },
+      });
+    });
+
+    it("uses available assistant text and names pull requests without their number", () => {
+      const text = (value: string, failing = false) =>
+        expect.objectContaining({ text: value, failing });
+      expect(
+        pulseRow(settled, { ...base, assistantText: "\nFinished the sidebar.\nMore." }).reason,
+      ).toEqual(text("Finished the sidebar."));
+      expect(
+        pulseRow(settled, { ...base, assistantText: "## Done\nMore detail." }).reason,
+      ).toBeNull();
+      expect(pulseRow(settled, { ...base, assistantText: "Done." }).reason).toBeNull();
+      expect(pulseRow(settled, base).reason).toBeNull();
+      expect(pulseRow(settled, { ...base, prs: [{ ...pr, state: "merged" }] }).reason).toEqual(
+        text("PR merged"),
+      );
+      expect(pulseRow(settled, { ...base, prs: [pr], assistantText: "Finished." }).reason).toEqual(
+        text("PR ready"),
+      );
+      expect(
+        pulseRow(settled, { ...base, prs: [{ ...pr, checksState: "pending" }] }).reason,
+      ).toEqual(text("PR checks running"));
+      expect(
+        pulseRow(settled, { ...base, prs: [{ ...pr, checksState: "failing" }] }).reason,
+      ).toEqual(text("PR checks failing", true));
+      const old = { ...pr, state: "merged" as const, linkedAt: "2026-12-11T10:00:00Z" };
+      const newest = {
+        ...old,
+        number: 416,
+        state: "closed" as const,
+        linkedAt: "2026-12-13T10:00:00Z",
+      };
+      expect(pulseRow(settled, { ...base, prs: [old, newest] }).reason).toEqual(text("PR closed"));
+      expect(pulseRow(settled, { ...base, prs: [old, newest, pr] }).reason).toEqual(
+        text("PR ready"),
+      );
+      expect(
+        pulseRow({ ...settled, remoteWorking: true }, { ...base, prs: [pr] }).reason,
+      ).toBeNull();
+    });
   });
 
-  it("shortens only clear short prefixes and preserves the original input", () => {
-    expect(pulseTitle("repo: fix the sidebar")).toEqual({ title: "Fix the sidebar", tag: "repo" });
-    expect(pulseTitle("Work | review changes")).toEqual({ title: "Review changes", tag: "Work" });
-    expect(pulseTitle("#Oz Lab | review changes")).toEqual({
-      title: "Review changes",
-      tag: "Oz Lab",
-    });
-    expect(pulseTitle("https://example.test")).toEqual({
-      title: "https://example.test",
-      tag: null,
-    });
-    expect(pulseTitle("A prefix far too long to be a tag: keep it").title).toBe(
-      "A prefix far too long to be a tag: keep it",
-    );
+  it("drops a leading project name that the project's logo already shows", () => {
+    const atlas = ["Atlas"];
+    expect(stripProjectPrefix("ATLAS: fix the sidebar", atlas)).toBe("Fix the sidebar");
+    expect(stripProjectPrefix("atlas | review changes", atlas)).toBe("Review changes");
+    expect(stripProjectPrefix("#Atlas | review changes", atlas)).toBe("Review changes");
+    expect(stripProjectPrefix("Atlas - review changes", atlas)).toBe("Review changes");
+    expect(stripProjectPrefix("ATLAS refresh the hero", atlas)).toBe("Refresh the hero");
+    expect(stripProjectPrefix("Atlas", atlas)).toBe("Atlas");
+    expect(stripProjectPrefix("Atlas:", atlas)).toBe("Atlas:");
+    expect(stripProjectPrefix("Atlassian login", atlas)).toBe("Atlassian login");
+    expect(stripProjectPrefix("Fix Atlas: later", atlas)).toBe("Fix Atlas: later");
+    expect(stripProjectPrefix("Oz Lab: tidy up", ["Oz Lab"])).toBe("Tidy up");
+    expect(stripProjectPrefix("Atlas.web: x", ["Atlas.web"])).toBe("X");
+    expect(stripProjectPrefix("Other: x", atlas)).toBe("Other: x");
+    expect(stripProjectPrefix("Atlas: x", [null])).toBe("Atlas: x");
+    expect(stripProjectPrefix("  Atlas: x ", [])).toBe("Atlas: x");
   });
 
   it("names an unnamed thread by the user's words, if there are any", () => {
@@ -226,21 +300,34 @@ describe("status sidebar", () => {
           : null,
       },
     });
-    expect(pulseLabel(named("New thread", "user", "Fix the login\nredirect"), "web")).toEqual({
+    expect(pulseLabel(named("New thread", "user", "Fix the login\nredirect"), ["web"])).toEqual({
       title: "Fix the login redirect",
-      tag: "web",
     });
-    expect(pulseLabel(named("New thread", "assistant", "On it."), "web")).toEqual({
+    expect(pulseLabel(named("New thread", "assistant", "On it."), ["web"])).toEqual({
       title: null,
-      tag: null,
     });
-    expect(pulseLabel(named(" "), "web").title).toBeNull();
-    expect(pulseLabel(named("Fix the login"), "web").tag).toBe("web");
-    expect(pulseLabel(named("Checkout: fix the total"), "web").tag).toBe("Checkout");
+    expect(pulseLabel(named(" "), ["web"]).title).toBeNull();
+    expect(pulseLabel(named("Checkout: fix the total"), ["Checkout"]).title).toBe("Fix the total");
+    expect(pulseLabel(named("Checkout: fix the total"), []).title).toBe("Checkout: fix the total");
   });
 
-  it("drops a tag that every row repeats", () => {
-    expect(pulseTagsDiffer(["web", "Web", null])).toBe(false);
-    expect(pulseTagsDiffer(["web", "api"])).toBe(true);
+  it("hides threads nobody named or wrote in", () => {
+    const shell = (title: string, withMessage = false) => ({
+      title,
+      source: {
+        latestVisibleMessage: withMessage
+          ? ({ role: "user", text: "hi" } as NonNullable<
+              Parameters<typeof isEmptyPulseDraft>[0]["source"]["latestVisibleMessage"]
+            >)
+          : null,
+      },
+    });
+    expect(isEmptyPulseDraft(shell(".."))).toBe(true);
+    expect(isEmptyPulseDraft(shell("   "))).toBe(true);
+    expect(isEmptyPulseDraft(shell(""))).toBe(true);
+    expect(isEmptyPulseDraft(shell("New thread"))).toBe(true);
+    expect(isEmptyPulseDraft(shell("..", true))).toBe(false);
+    expect(isEmptyPulseDraft(shell("Fix the login"))).toBe(false);
+    expect(isEmptyPulseDraft(shell("2"))).toBe(false);
   });
 });

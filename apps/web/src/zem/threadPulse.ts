@@ -11,17 +11,47 @@ import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { threadTitleTextFromPrompt } from "@t3tools/client-runtime/operations";
 import { markdownPlainText } from "../components/chat/timelineMinimapItems";
+import { msg } from "gt-react";
 
-export type ThreadPulseStatus = "needs-you" | "running" | "pr-waiting" | "done";
+/** What a thread is doing. "stuck" has a slot but nothing sets it yet; a later change feeds `stuckReason`. */
+export type ThreadPulseStatus = "needs-you" | "stuck" | "running" | "pr-waiting" | "done";
 export const THREAD_PULSE_LABEL = {
-  "needs-you": "Needs you",
-  running: "Running",
-  "pr-waiting": "PR waiting",
-  done: "Done",
+  "needs-you": msg("Needs you"),
+  stuck: msg("Stuck"),
+  running: msg("Running"),
+  "pr-waiting": msg("PR waiting"),
+  done: msg("Done"),
 } as const;
 
-/** The groups the list shows, top to bottom. */
-export const THREAD_PULSE_GROUPS = ["needs-you", "running", "pr-waiting", "done"] as const;
+/** The groups the list shows under Pinned, top to bottom. */
+export type PulseGroup = "needs-you" | "stuck" | "running" | "just-finished" | "older";
+export const THREAD_PULSE_GROUPS = [
+  "needs-you",
+  "stuck",
+  "running",
+  "just-finished",
+  "older",
+] as const satisfies readonly PulseGroup[];
+export const PULSE_GROUP_LABEL = {
+  "needs-you": msg("Needs you"),
+  stuck: msg("Stuck"),
+  running: msg("Running"),
+  "just-finished": msg("Just finished"),
+  older: msg("Older"),
+} as const;
+
+/** A finished thread stays under "Just finished" for this long, then folds into Older. */
+export const PULSE_JUST_FINISHED_MS = 3 * 60 * 60 * 1000;
+
+export function pulseGroup(
+  status: ThreadPulseStatus,
+  activityAt: string | null,
+  nowMs: number,
+): PulseGroup {
+  if (status === "needs-you" || status === "stuck" || status === "running") return status;
+  const at = activityAt === null ? Number.NaN : Date.parse(activityAt);
+  return Number.isFinite(at) && nowMs - at < PULSE_JUST_FINISHED_MS ? "just-finished" : "older";
+}
 
 export type PulsePullRequest = Pick<ThreadPullRequestLink, "number" | "repository"> & {
   readonly state: "open" | "closed" | "merged";
@@ -104,87 +134,170 @@ export function shouldTidyPulsePin(
   );
 }
 
-export function pulseTitle(full: string): { title: string; tag: string | null } {
-  const match = /^([^:\n|]{1,28})(?::\s+| \| )(.+)$/s.exec(full.trim());
-  if (!match) return { title: full, tag: null };
-  const rest = match[2]!.trim();
-  return {
-    title: rest.charAt(0).toUpperCase() + rest.slice(1),
-    tag: match[1]!.replace(/^#\s*/, "").trim() || null,
-  };
+const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+
+/**
+ * The title without a leading project name, for rows that show the project's logo: "Atlas: x",
+ * "#Atlas | x", "Atlas - x" and "Atlas x" all become "X". A title that is only the name stays whole.
+ */
+export function stripProjectPrefix(
+  title: string,
+  projectNames: readonly (string | null)[],
+): string {
+  const full = title.trim();
+  for (const name of projectNames
+    .map((item) => item?.trim() ?? "")
+    .toSorted((a, b) => b.length - a.length)) {
+    if (name === "") continue;
+    const match = new RegExp(
+      `^#?\\s*${escapeRegExp(name)}(?:\\s*[:|\\-\\u2013\\u2014]+\\s*|\\s+)(?=\\S)`,
+      "iu",
+    ).exec(full);
+    if (match) {
+      const rest = full.slice(match[0].length);
+      return rest.charAt(0).toLocaleUpperCase() + rest.slice(1);
+    }
+  }
+  return full;
 }
 
-/** A row's name and tag. An unnamed thread goes by the user's words; with none, `title` is null. */
+/** A row's name. An unnamed thread goes by the user's words; with none, `title` is null. */
 export function pulseLabel(
   thread: Pick<EnvironmentThreadShell, "title"> & {
     readonly source: Pick<EnvironmentThreadShell["source"], "latestVisibleMessage">;
   },
-  project: string | null,
-): { title: string | null; tag: string | null } {
+  projectNames: readonly (string | null)[],
+): { title: string | null } {
   const name = thread.title.trim();
   if (name !== "" && name !== "New thread") {
-    const { title, tag } = pulseTitle(thread.title);
-    return { title, tag: tag ?? project };
+    return { title: stripProjectPrefix(name, projectNames) };
   }
   const latest = thread.source.latestVisibleMessage;
   const words = latest?.role === "user" ? threadTitleTextFromPrompt(latest.text) : "";
-  return words ? { title: words, tag: project } : { title: null, tag: null };
+  return { title: words || null };
 }
 
-/** A tag that every row repeats tells them apart from nothing, so the list leaves it out. */
-export function pulseTagsDiffer(tags: Iterable<string | null>): boolean {
-  const distinct = new Set<string>();
-  for (const tag of tags) if (tag !== null) distinct.add(tag.toLowerCase());
-  return distinct.size > 1;
+/** A thread nobody named or wrote in (a ".." placeholder, a blank title, no messages) is not worth a row. */
+export function isEmptyPulseDraft(
+  thread: Pick<EnvironmentThreadShell, "title"> & {
+    readonly source: Pick<EnvironmentThreadShell["source"], "latestVisibleMessage">;
+  },
+): boolean {
+  const title = thread.title.trim();
+  const unnamed = title === "" || title === "New thread" || !/[\p{L}\p{N}]/u.test(title);
+  return unnamed && thread.source.latestVisibleMessage == null;
 }
 
-export type PulseSubtitle =
-  | { readonly kind: "running" }
-  | { readonly kind: "text"; readonly text: string; readonly failing: boolean };
+/** The line under a title: why it needs you (or is stuck), or a quiet note on how it ended. */
+export type PulseReason = {
+  readonly text: string;
+  readonly failing: boolean;
+  /** Our own copy, which the row translates; the rest is the thread's own words. */
+  readonly message: boolean;
+};
+const copy = (text: string, failing = false): PulseReason => ({ text, failing, message: true });
 
-const PR_CHECKS_LABEL = {
-  passing: "checks passing",
-  failing: "checks failing",
-  pending: "checks running",
+const PR_REASON = {
+  failing: msg("PR checks failing"),
+  pending: msg("PR checks running"),
+  ready: msg("PR ready"),
+  merged: msg("PR merged"),
+  closed: msg("PR closed"),
 } as const;
 
-export function pulseSubtitle(
+function needsYouReason(thread: PulseThread): PulseReason {
+  const status = resolveThreadListStatus(thread);
+  switch (status) {
+    case "approval":
+      return copy(msg("Waiting for your approval"));
+    case "input":
+      return copy(msg("Asked you a question"));
+    case "request":
+      return copy(msg("A guest message is waiting"));
+    case "limited":
+      return copy(msg("Hit a usage limit"), true);
+    case "offline":
+      return copy(msg("Machine is offline"), true);
+    case "failed":
+      return copy(msg("The run failed"), true);
+    default:
+      return thread.latestRun?.status === "failed"
+        ? copy(msg("The run failed"), true)
+        : copy(msg("Plan waiting for approval"));
+  }
+}
+
+/** One row of the list: its state, its group and the line under the title. */
+export interface PulseRow {
+  readonly status: ThreadPulseStatus;
+  readonly group: PulseGroup;
+  readonly reason: PulseReason | null;
+}
+
+export function pulseRow(
   thread: PulseThread & {
     readonly source: Pick<EnvironmentThreadShell["source"], "latestVisibleMessage">;
   },
-  prs: ReadonlyArray<PulsePullRequest>,
-  requestText?: string | null,
-  assistantText?: string | null,
-): PulseSubtitle | null {
+  options: {
+    readonly prs: ReadonlyArray<PulsePullRequest>;
+    readonly activityAt: string | null;
+    readonly nowMs: number;
+    readonly assistantText?: string | null;
+    /** A thread that went quiet mid-task; nothing sets it yet. */
+    readonly stuckReason?: string | null;
+    /** A host that is struggling puts its thread in Needs you. */
+    readonly pressureNote?: string | null;
+  },
+): PulseRow {
   const line = (value: string) =>
     value
       .trim()
       .split("\n")
       .find((part) => part.trim())
       ?.trim() ?? null;
-  const text = (value: string | null, failing = false): PulseSubtitle | null =>
-    value ? { kind: "text", text: value, failing } : null;
-  const status = threadPulseStatus(thread, prs);
-  if (status === "needs-you" && requestText) return text(line(requestText));
-  if (status === "running") return { kind: "running" };
-  const newest = prs.toSorted((a, b) => (b.linkedAt ?? "").localeCompare(a.linkedAt ?? ""));
+  const base = options.pressureNote ? "needs-you" : threadPulseStatus(thread, options.prs);
+  const status = base !== "needs-you" && base !== "running" && options.stuckReason ? "stuck" : base;
+  const group = pulseGroup(status, options.activityAt, options.nowMs);
+  if (options.pressureNote) {
+    return {
+      status,
+      group,
+      reason: { text: options.pressureNote, failing: false, message: false },
+    };
+  }
+  if (status === "stuck") {
+    return { status, group, reason: { text: options.stuckReason!, failing: true, message: false } };
+  }
+  if (status === "needs-you") return { status, group, reason: needsYouReason(thread) };
+  if (status === "running") return { status, group, reason: null };
+  const newest = options.prs.toSorted((a, b) => (b.linkedAt ?? "").localeCompare(a.linkedAt ?? ""));
   const pr = newest.find((item) => item.state === "open") ?? newest[0];
   if (pr) {
-    const checks = pr.state === "open" && pr.checksState ? pr.checksState : null;
-    return text(
-      `#${pr.number} ${checks ? PR_CHECKS_LABEL[checks] : pr.state}`,
-      checks === "failing",
-    );
+    if (pr.state !== "open") return { status, group, reason: copy(PR_REASON[pr.state]) };
+    const checks =
+      pr.checksState === "failing" || pr.checksState === "pending" ? pr.checksState : null;
+    return {
+      status,
+      group,
+      reason: copy(PR_REASON[checks ?? "ready"], checks === "failing"),
+    };
   }
   const latest = thread.source.latestVisibleMessage;
-  const assistantLine = line(latest?.role === "assistant" ? latest.text : (assistantText ?? ""));
+  const assistantLine = line(
+    latest?.role === "assistant" ? latest.text : (options.assistantText ?? ""),
+  );
   const plain = assistantLine ? markdownPlainText(assistantLine.slice(0, 1_500)).trim() : "";
-  return !plain || /^done[.!]?$/i.test(plain) ? null : text(plain);
+  return {
+    status,
+    group,
+    reason:
+      !plain || /^done[.!]?$/i.test(plain) ? null : { text: plain, failing: false, message: false },
+  };
 }
 
 export function orderPulseThreads<T extends PulseActivityThread>(
   threads: readonly T[],
-  statusOf: (thread: T) => ThreadPulseStatus = (thread) => threadPulseStatus(thread),
+  groupOf: (thread: T) => PulseGroup,
 ): T[] {
   return threads.toSorted((a, b) => {
     if (a.pinnedAt !== null || b.pinnedAt !== null) {
@@ -192,8 +305,7 @@ export function orderPulseThreads<T extends PulseActivityThread>(
       if (b.pinnedAt === null) return -1;
       return (a.pinOrderKey ?? a.pinnedAt).localeCompare(b.pinOrderKey ?? b.pinnedAt);
     }
-    const group =
-      THREAD_PULSE_GROUPS.indexOf(statusOf(a)) - THREAD_PULSE_GROUPS.indexOf(statusOf(b));
+    const group = THREAD_PULSE_GROUPS.indexOf(groupOf(a)) - THREAD_PULSE_GROUPS.indexOf(groupOf(b));
     return group || pulseOrderKey(a).localeCompare(pulseOrderKey(b));
   });
 }

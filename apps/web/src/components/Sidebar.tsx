@@ -126,14 +126,18 @@ import {
 import { zemOpenInTab } from "~/zem/ZemTitleTabs";
 import { useZemStore, useZemFlag } from "~/zem/store";
 import {
+  isEmptyPulseDraft,
   orderPulseThreads,
-  pulseLabel,
+  pulseGroup,
   pulseOrderKey,
-  pulseTagsDiffer,
   threadPulseStatus,
+  PULSE_GROUP_LABEL,
   THREAD_PULSE_GROUPS,
-  THREAD_PULSE_LABEL,
+  type PulseGroup,
+  type ThreadPulseStatus,
 } from "~/zem/threadPulse";
+import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
+import { useNowMinute } from "~/hooks/useNowMinute";
 import { useThreadPulsePullRequestsByThread } from "~/state/pullRequests";
 import { ThreadPulsePin } from "~/zem/ThreadPulsePin";
 import { readLocalApi } from "../localApi";
@@ -235,6 +239,7 @@ import {
   buildBulkUnpinContextMenuItem,
   deleteSelectedThreadEntries,
   isSidebarNestedLinkClick,
+  isSidebarStatusMarker,
   isTrailingDoubleClick,
   orderItemsByPreferredIds,
   planSidebarGroupMove,
@@ -331,6 +336,7 @@ import {
 } from "./sidebar/SidebarProjectFolderHeader";
 import {
   SidebarDragBoundary,
+  SidebarStatusHeader,
   SidebarSectionHeader,
   SidebarSectionPlaceholder,
 } from "./sidebar/SidebarListMarkers";
@@ -588,6 +594,7 @@ function useSidebarThreads(input: {
     keepEmptyFolders: keepEmpty,
   } = input;
   const pulseEnabled = useZemFlag("threadPulse");
+  const nowMinute = useNowMinute();
   const hostPressures = useAtomValue(environmentHostPressureAtom, (value) =>
     pulseEnabled ? value : null,
   );
@@ -706,32 +713,42 @@ function useSidebarThreads(input: {
             canShowLess: showAll && hidden.length > 0,
           };
         });
-  const pulseThreads = pulseEnabled
+  const pulseNowMs = Date.parse(`${nowMinute}:00.000Z`);
+  const pulseCandidates = pulseEnabled
     ? [
         ...pinnedThreads,
-        ...activeThreads,
-        ...workingThreads,
-        ...snoozedThreads,
-        ...renderedSettledThreads,
+        ...[
+          ...activeThreads,
+          ...workingThreads,
+          ...snoozedThreads,
+          ...renderedSettledThreads,
+        ].filter(
+          (thread) => !isEmptyPulseDraft(thread) || threadShellKey(thread) === routeRowThreadKey,
+        ),
       ]
     : EMPTY_THREADS;
-  const pulsePullRequests = useThreadPulsePullRequestsByThread(pulseThreads);
-  const pulseStatusByKey = new Map(
-    pulseThreads.map((thread) => {
+  const pulsePullRequests = useThreadPulsePullRequestsByThread(pulseCandidates);
+  const settledKeys = new Set(settledThreads.map(threadShellKey));
+  const pulseByKey = new Map<string, { status: ThreadPulseStatus; group: PulseGroup }>(
+    pulseCandidates.map((thread) => {
       const key = threadShellKey(thread);
-      const status =
+      const status: ThreadPulseStatus =
         connectedEnvironmentIds.includes(thread.environmentId) &&
         hostPressureCulprit(hostPressures?.get(thread.environmentId), thread.id) !== null
           ? "needs-you"
           : threadPulseStatus(thread, pulsePullRequests.get(key));
-      return [key, status] as const;
+      // A thread settled by hand is done, however recent.
+      const activityAt = settledKeys.has(key) ? null : resolveThreadActivityTimestamp(thread);
+      return [key, { status, group: pulseGroup(status, activityAt, pulseNowMs) }] as const;
     }),
   );
+  const pulseThreads = pulseCandidates;
   const orderedThreads = pulseEnabled
     ? [
         ...pinnedThreads,
-        ...orderPulseThreads(pulseThreads.slice(pinnedThreads.length), (thread) =>
-          pulseStatusByKey.get(threadShellKey(thread))!,
+        ...orderPulseThreads(
+          pulseThreads.slice(pinnedThreads.length),
+          (thread) => pulseByKey.get(threadShellKey(thread))!.group,
         ),
       ]
     : [
@@ -807,7 +824,7 @@ function useSidebarThreads(input: {
     settledThreadKeys: new Set(settledThreads.map(threadShellKey)),
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
-    pulseStatusByKey,
+    pulseByKey,
     pinnedKeys: pinnedThreads.map(threadShellKey),
     activeKeys: (pulseEnabled
       ? orderedThreads.filter((thread) => thread.pinnedAt === null)
@@ -1414,6 +1431,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   // Oz Lab spaces: calm single-line rows (title and one status glyph).
   const pulseEnabled = useZemFlag("threadPulse");
+  const [pulseOlderOpen, setPulseOlderOpen] = useState(false);
   const zemCalm = useZemCalmRows();
   const rowLayout = resolveSidebarRowLayout(zemCalm ? ZEM_CALM_ROW_LAYOUT : storedRowLayout);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
@@ -1568,7 +1586,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledThreadKeys,
     snoozedThreadKeys,
     sectionByThreadKey,
-    pulseStatusByKey,
+    pulseByKey,
     pinnedKeys,
     activeKeys,
   } = useSidebarThreads({
@@ -2591,6 +2609,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
       ),
   );
+  const pulseKeysByGroup = Object.fromEntries(
+    THREAD_PULSE_GROUPS.map((group) => [
+      group,
+      activeKeys.filter((key) => pulseByKey.get(key)?.group === group),
+    ]),
+  ) as Record<PulseGroup, string[]>;
+  // The open thread stays in view when it is older.
+  const pulseOlderShown =
+    pulseOlderOpen ||
+    (routeRowThreadKey !== null && pulseKeysByGroup.older.includes(routeRowThreadKey));
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     if (pulseEnabled) {
       if (orderedThreadKeys.length === 0) return [];
@@ -2598,14 +2626,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         { kind: "marker", marker: "pinned-header" },
         ...pinnedKeys.map((key) => ({ kind: "thread", key, section: "pinned" }) as const),
         { kind: "marker", marker: "pinned-divider" },
-        ...THREAD_PULSE_GROUPS.flatMap((status): SidebarListItem[] => {
-          const keys = activeKeys.filter((key) => pulseStatusByKey.get(key) === status);
-          return keys.length === 0
-            ? []
-            : [
-                { kind: "marker", marker: `status-${status}` },
-                ...keys.map((key) => ({ kind: "thread", key, section: "active" }) as const),
-              ];
+        ...THREAD_PULSE_GROUPS.flatMap((group): SidebarListItem[] => {
+          const keys = pulseKeysByGroup[group];
+          if (keys.length === 0 && (group !== "older" || hiddenSettledCount === 0)) return [];
+          return [
+            { kind: "marker", marker: `status-${group}` },
+            ...(group === "older" && !pulseOlderShown
+              ? []
+              : keys.map((key) => ({ kind: "thread", key, section: "active" }) as const)),
+          ];
         }),
       ];
     }
@@ -3883,17 +3912,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const newThreadInProjectShortcutLabel = shortcutLabelForCommand(keybindings, "chat.newLocal");
   // On a phone the status sidebar starts at search, so the toggle moves into the search row.
   const pulsePhone = pulseEnabled && isMobile && !isElectron;
-  const pulseTagShown =
-    pulseEnabled &&
-    pulseTagsDiffer(
-      [...threadByKey.values()].map(
-        (thread) =>
-          pulseLabel(
-            thread,
-            projectDisplayNameByKey.get(`${thread.environmentId}:${thread.projectId}`) ?? null,
-          ).tag,
-      ),
-    );
   return (
     <SidebarFolderDrop>
       {pulsePhone ? null : <SidebarChromeHeader isElectron={isElectron} />}
@@ -4293,8 +4311,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               `${thread.environmentId}:${thread.projectId}`,
                             ) ?? null
                           }
-                          pulseStatus={pulseStatusByKey.get(threadKey)}
-                          pulseTagShown={pulseTagShown}
+                          pulse={pulseByKey.get(threadKey)}
                           providerEntryByInstanceId={
                             providerEntriesByEnvironment.get(thread.environmentId) ??
                             EMPTY_PROVIDER_ENTRIES
@@ -4431,18 +4448,25 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           items.push(renderThreadRow(threadByKey.get(item.key)!, item.section));
                         continue;
                       }
-                      const status = THREAD_PULSE_GROUPS.find(
-                        (group) => item.marker === `status-${group}`,
-                      );
-                      if (status) {
+                      if (isSidebarStatusMarker(item.marker)) {
+                        const group = item.marker.slice("status-".length) as PulseGroup;
                         items.push(
-                          <SidebarDragBoundary
+                          <SidebarStatusHeader
                             key={item.marker}
-                            marker={`status-${status}`}
-                            label={THREAD_PULSE_LABEL[status]}
-                            visible
-                            atRest
-                            isDropTarget={false}
+                            marker={item.marker}
+                            label={messages(PULSE_GROUP_LABEL[group])}
+                            count={
+                              pulseKeysByGroup[group].length +
+                              (group === "older" ? hiddenSettledCount : 0)
+                            }
+                            {...(group === "older"
+                              ? {
+                                  toggle: {
+                                    expanded: pulseOlderShown,
+                                    onToggle: () => setPulseOlderOpen((open) => !open),
+                                  },
+                                }
+                              : {})}
                           />,
                         );
                         continue;
@@ -4616,7 +4640,8 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
-                  {(pulseEnabled || settledShelfExpanded) && hiddenSettledCount > 0 ? (
+                  {(pulseEnabled ? pulseOlderShown : settledShelfExpanded) &&
+                  hiddenSettledCount > 0 ? (
                     <li className="list-none">
                       <button
                         type="button"

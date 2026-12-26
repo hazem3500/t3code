@@ -14,7 +14,7 @@ import {
 import { backgroundWorkHoldsCompletion } from "@t3tools/shared/orchestrationV2PendingBackgroundWork";
 import { threadPullRequestSearchTerms } from "@t3tools/shared/threadPullRequests";
 import * as React from "react";
-import type { ThreadPulseStatus } from "~/zem/threadPulse";
+import type { PulseGroup } from "~/zem/threadPulse";
 import { type M, mSource, msg } from "gt-react";
 import type { MessageResolver } from "../i18n/messages";
 import {
@@ -219,7 +219,7 @@ export type SidebarListMarker =
   | SidebarStatusMarker;
 
 /** Oz Lab status sidebar: the header above each status group in Active. */
-export type SidebarStatusMarker = `status-${ThreadPulseStatus}`;
+export type SidebarStatusMarker = `status-${PulseGroup}`;
 
 export const isSidebarStatusMarker = (marker: SidebarListMarker): marker is SidebarStatusMarker =>
   marker.startsWith("status-");

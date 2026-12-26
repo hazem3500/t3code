@@ -314,6 +314,9 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
   });
 }
 
+// The status sidebar starts on; the other sidebar tests cover the classic list.
+useZemStore.setState({ flags: { ...useZemStore.getState().flags, threadPulse: false } });
+
 describe("status sidebar", () => {
   it.each([false, true])(
     "groups rows and keeps pinned actions with status mode %s",
@@ -357,26 +360,30 @@ describe("status sidebar", () => {
       );
       expect(
         [...document.querySelectorAll(".sidebar-drag-boundary-label")].map((el) => el.textContent),
-      ).toEqual(enabled ? ["Pinned", "Needs you"] : []);
+      ).toEqual(enabled ? ["Pinned"] : []);
+      expect(
+        [...document.querySelectorAll('[data-testid^="sidebar-status-"]')].map(
+          (el) => el.textContent,
+        ),
+      ).toEqual(enabled ? ["Needs you1"] : []);
       const title = screen.getByText(enabled ? "Review the changes" : thread.title, {
         exact: true,
       });
       await expect.element(title).toBeInTheDocument();
-      expect(document.querySelector('[data-zem="thread-pulse-subtitle"]')?.textContent).toBe(
-        enabled ? "web" : undefined,
-      );
+      expect(
+        [...document.querySelectorAll('[data-zem="thread-pulse-subtitle"]')].map(
+          (el) => el.textContent,
+        ),
+      ).toEqual(enabled ? ["Asked you a question"] : []);
       const button = screen.getByRole("button", { name: "Unpin thread", exact: true });
       const pin = button.element();
-      expect(getComputedStyle(pin).opacity).toBe(enabled ? "0" : "1");
-      await userEvent.hover(title);
-      if (enabled) {
-        await expect.element(screen.getByText(thread.title, { exact: true })).toBeVisible();
-        expect(title.element().getAttribute("title")).toBeNull();
-      }
-      await vi.waitFor(() => expect(getComputedStyle(pin).opacity).toBe("1"));
-      await userEvent.unhover(title);
-      await act(() => pin.focus());
       expect(getComputedStyle(pin).opacity).toBe("1");
+      if (enabled) {
+        expect(pin.className).toContain("text-primary");
+        expect(title.element().className).toContain("line-clamp-2");
+      }
+      await userEvent.hover(title);
+      await userEvent.unhover(title);
       expect(document.querySelectorAll("[data-zem-status]").length).toBe(enabled ? 2 : 0);
       expect(document.querySelectorAll('[data-zem="sidebar-footer-rule"]').length).toBe(
         enabled ? 1 : 0,
