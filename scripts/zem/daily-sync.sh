@@ -36,8 +36,10 @@ export ZEM_FORK="$FORK"
 server=$(zem_server_tag) || die 4 "cannot tell which T3 version the server runs (no 't3 serve' process)"
 log=$(mktemp "$XDG_RUNTIME_DIR/zem-sync.XXXXXX")
 trap 'rm -f "$log"' EXIT
+# The warm build box sometimes never comes up; one try on a fresh heavy box keeps that from holding up an update.
+build='--type large --timeout 2300 --pull out/zem-dist.tgz -- env ZEM_BUILT_ON="$ZEM_BUILT_ON" ./box.sh dist'
 ZEM_TARGET_TAG=$server ZEM_RUNNER_DIR=$RUNNER \
-ZEM_BUILD_CMD='oz-boat exec --ci --type large --timeout 2300 --pull out/zem-dist.tgz -- env ZEM_BUILT_ON="$ZEM_BUILT_ON" ./box.sh dist' \
+ZEM_BUILD_CMD="oz-boat exec --ci $build || { echo '[zem-sync] build box failed, retrying on a heavy box'; oz-boat exec --ci --heavy $build; }" \
   ${ZEM_SYNC_CMD:-"$REPO/scripts/zem/sync.sh"} 2>&1 | tee "$log"
 rc=${PIPESTATUS[0]}
 if [ "$rc" -ne 0 ]; then
