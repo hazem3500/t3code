@@ -748,8 +748,10 @@ function ReasonDot({ column }: { column: "working" | "waiting" }) {
 /** Sidebar entry above the space switch: opens the Kanban with live counts for the space. */
 export function ZemKanbanEntry() {
   const enabled = useZemFlag("kanban");
+  // The Status sidebar already groups threads by state, so this row would repeat it. The shortcut still opens the Kanban.
+  const statusSidebar = useZemFlag("threadPulse");
   const open = useZemStore((state) => state.kanbanOpen);
-  if (!enabled) return null;
+  if (!enabled || statusSidebar) return null;
   return <ZemKanbanEntryButton open={open} />;
 }
 
