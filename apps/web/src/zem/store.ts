@@ -2,7 +2,7 @@
 /**
  * Oz Lab: personal beta features for this fork. Everything here is saved on this device only
  * (localStorage), never in server settings, so the installed T3 Code server never sees a field it
- * does not know. Every flag starts off.
+ * does not know. Every flag starts on; a saved choice always wins.
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -12,30 +12,18 @@ import {
   ZEM_DEFAULT_SPACES,
   ZEM_INFRA_SPACE,
   ZEM_DEFAULT_WORK_PATTERNS,
-  parseZemPatterns,
   zemProjectKey,
   type ZemPins,
   type ZemProjectLike,
   type ZemSpace,
 } from "./spaceTypes";
 
-export { ZEM_DEFAULT_WORK_PATTERNS, parseZemPatterns, zemProjectKey, type ZemProjectLike };
+export { zemProjectKey, type ZemProjectLike };
 
 export const ZEM_FLAGS = [
-  "projectTint",
   "workdayGuard",
-  "boardPanel",
-  "originChip",
-  "pingButtons",
-  "imagePreviews",
-  "costHints",
-  "sidebarFilter",
+  "sideView",
   "threadTabs",
-  "jumpPalette",
-  "threadLabels",
-  "kanban",
-  "kanbanBacklog",
-  "kanbanPr",
   "chiefOfStaff",
   "spaces",
   "projectLogos",
@@ -45,41 +33,14 @@ export const ZEM_FLAGS = [
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
-export type ZemGroup = "work" | "personal";
-export type ZemFilterMode = "all" | ZemGroup;
-
-export interface ZemFilterPreset {
-  readonly name: string;
-  readonly mode: ZemFilterMode;
-  readonly hidden: readonly string[];
-}
-
 export interface ZemConfig {
-  /** Comma or newline separated. A project whose folder, repo or title contains one is Work. */
-  readonly workPatterns: string;
-  /** Explicit group per project key (`environmentId:projectId`); wins over the patterns. */
-  readonly projectGroups: Readonly<Record<string, ZemGroup>>;
   readonly hiddenProjects: readonly string[];
-  readonly filterMode: ZemFilterMode;
-  readonly presets: readonly ZemFilterPreset[];
   /** Days (0 = Sunday) when Work threads ask before sending. */
   readonly guardDays: readonly number[];
   readonly guardTimeZone: string;
   readonly boardUrl: string;
-  readonly pingText: string;
-  readonly boardText: string;
-  /** Optional prices in USD per million tokens; empty means tokens only. */
-  readonly priceInputPerM: number | null;
-  readonly priceOutputPerM: number | null;
-  readonly heavyTokens: number;
   /** Open thread tabs as `environmentId:threadId`. */
   readonly tabs: readonly string[];
-  /** Free-form labels per thread key (`environmentId:threadId`). */
-  readonly threadLabels: Readonly<Record<string, readonly string[]>>;
-  /** Sidebar shows only threads with this label; null shows all. */
-  readonly labelFilter: string | null;
-  /** Board card links seen on threads (`environmentId:threadId` → URL), newest last. */
-  readonly boardLinks: Readonly<Record<string, string>>;
   /** Oz Lab server that holds the OpenMausBot pairing; empty means find it automatically. */
   readonly ombBridgeUrl: string;
   /** Sidebar spaces, in switch order (Ctrl+1, Ctrl+2…). */
@@ -104,33 +65,17 @@ export interface ZemConfig {
 export interface ZemState extends ZemConfig {
   readonly flags: Readonly<Record<ZemFlag, boolean>>;
   readonly boardOpen: boolean;
-  readonly kanbanOpen: boolean;
   setFlag: (flag: ZemFlag, on: boolean) => void;
   update: (patch: Partial<ZemConfig>) => void;
   setBoardOpen: (open: boolean) => void;
-  setKanbanOpen: (open: boolean) => void;
-  rememberBoardLink: (threadKey: string, url: string) => void;
 }
 
 export const ZEM_DEFAULTS: ZemConfig = {
-  workPatterns: ZEM_DEFAULT_WORK_PATTERNS,
-  projectGroups: {},
   hiddenProjects: [],
-  filterMode: "all",
-  presets: [],
   guardDays: [5, 6],
   guardTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   boardUrl: "",
-  pingText: "When you finish, ping me with a one-line summary and the PR link.",
-  boardText:
-    "If you need a decision from me, put it on my board instead of waiting here for an answer.",
-  priceInputPerM: null,
-  priceOutputPerM: null,
-  heavyTokens: 5_000_000,
   tabs: [],
-  threadLabels: {},
-  labelFilter: null,
-  boardLinks: {},
   ombBridgeUrl: "",
   spaces: ZEM_DEFAULT_SPACES,
   activeSpace: "work",
@@ -142,16 +87,22 @@ export const ZEM_DEFAULTS: ZemConfig = {
   pulseKeepPinned: [],
 };
 
-/** Kept small: the newest links win. */
-const BOARD_LINKS_MAX = 300;
-
-/** Beta flags start off; the status sidebar and its Stuck group start on. */
+/** Every flag starts on except Design mode, still being proven; saved choices are kept. */
 const FLAG_DEFAULTS = Object.fromEntries(
-  ZEM_FLAGS.map((flag) => [flag, flag === "threadPulse" || flag === "stuckThreads"]),
-) as Record<ZemFlag, boolean>;
+  ZEM_FLAGS.map((flag) => [flag, flag !== "designMode"]),
+) as Record<
+  ZemFlag,
+  boolean
+>;
+
+/** Saved state from before the Work / Personal groups were replaced by spaces. */
+type SavedZem = Partial<ZemState> & {
+  workPatterns?: string;
+  projectGroups?: Readonly<Record<string, "work" | "personal">>;
+};
 
 export function migrateZemConfig(persisted: unknown, version: number): ZemState {
-  let saved = { ...(persisted as Partial<ZemState> | null) };
+  let saved: SavedZem = { ...(persisted as SavedZem | null) };
   // v1 saved an empty pattern list by default, which put every project in Personal.
   if (version < 2 && (saved.workPatterns ?? "").trim() === "") {
     saved = { ...saved, workPatterns: ZEM_DEFAULT_WORK_PATTERNS };
@@ -159,7 +110,50 @@ export function migrateZemConfig(persisted: unknown, version: number): ZemState 
   if (version < 3) saved = migrateSpacesV3(saved);
   if (version < 4) saved = migrateSpaceColorsV4(saved);
   if (version < 5) saved = migrateInfraSpaceV5(saved);
+  // v6: the Kanban and its saved Board links are gone.
+  if (version < 6)
+    saved = dropRetired(saved, ["kanban", "kanbanBacklog", "kanbanPr"], ["boardLinks"]);
+  // v7: the Work / Personal tint and the sidebar filter are gone; spaces took over.
+  if (version < 7) {
+    saved = dropRetired(
+      saved,
+      ["projectTint", "sidebarFilter"],
+      ["workPatterns", "projectGroups", "filterMode", "presets"],
+    );
+  }
+  // v8: the Jump palette is gone; T3's own command palette does its job.
+  if (version < 8) saved = dropRetired(saved, ["jumpPalette"], []);
+  // v9: Labels, "Who started it", the Ping and Board buttons and the token and cost hints are gone.
+  if (version < 9) {
+    saved = dropRetired(
+      saved,
+      ["threadLabels", "originChip", "pingButtons", "costHints"],
+      [
+        "threadLabels",
+        "labelFilter",
+        "pingText",
+        "boardText",
+        "priceInputPerM",
+        "priceOutputPerM",
+        "heavyTokens",
+      ],
+    );
+  }
+  // v10: the image link previews are gone; messages show images the way stock T3 does.
+  if (version < 10) saved = dropRetired(saved, ["imagePreviews"], []);
   return saved as ZemState;
+}
+
+/** Removes switches and settings of features that no longer exist from saved state. */
+function dropRetired(saved: SavedZem, flags: readonly string[], keys: readonly string[]): SavedZem {
+  const next: Record<string, unknown> = { ...saved };
+  for (const key of keys) delete next[key];
+  if (saved.flags) {
+    next.flags = Object.fromEntries(
+      Object.entries(saved.flags).filter(([k]) => !flags.includes(k)),
+    );
+  }
+  return next as SavedZem;
 }
 
 /**
@@ -193,7 +187,7 @@ function migrateSpaceColorsV4(saved: Partial<ZemState>): Partial<ZemState> {
  * day-off guard; one that followed Personal becomes the catch-all; Work / Personal choices made
  * by hand become project assignments. Pins are kept and turned into native pins on first load.
  */
-function migrateSpacesV3(saved: Partial<ZemState>): Partial<ZemState> {
+function migrateSpacesV3(saved: SavedZem): SavedZem {
   const workPatterns = saved.workPatterns ?? ZEM_DEFAULT_WORK_PATTERNS;
   // Spaces never saved means the old defaults, which followed the Work / Personal groups.
   const oldSpaces =
@@ -201,7 +195,7 @@ function migrateSpacesV3(saved: Partial<ZemState>): Partial<ZemState> {
     ZEM_DEFAULT_SPACES.filter((space) => space.id === "work" || space.id === "personal").map(
       (space) => ({ ...space, match: space.id }),
     );
-  const groupSpace: Partial<Record<ZemGroup, string>> = {};
+  const groupSpace: Partial<Record<"work" | "personal", string>> = {};
   const spaces = oldSpaces.map((space): ZemSpace => {
     const group = space.match.trim().toLowerCase();
     if (group === "work") {
@@ -228,34 +222,16 @@ export const useZemStore = create<ZemState>()(
       ...ZEM_DEFAULTS,
       flags: FLAG_DEFAULTS,
       boardOpen: false,
-      kanbanOpen: false,
       setFlag: (flag, on) => set((state) => ({ flags: { ...state.flags, [flag]: on } })),
       update: (patch) => set(patch),
       setBoardOpen: (open) => set({ boardOpen: open }),
-      setKanbanOpen: (open) => set({ kanbanOpen: open }),
-      rememberBoardLink: (threadKey, url) =>
-        set((state) => {
-          if (state.boardLinks[threadKey] === url) return state;
-          const { [threadKey]: _old, ...rest } = state.boardLinks;
-          const entries = Object.entries({ ...rest, [threadKey]: url });
-          return { boardLinks: Object.fromEntries(entries.slice(-BOARD_LINKS_MAX)) };
-        }),
     }),
     {
       name: "zem-lab:v1",
-      version: 5,
+      version: 10,
       migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
-      partialize: ({
-        setFlag: _a,
-        update: _b,
-        setBoardOpen: _c,
-        boardOpen: _d,
-        setKanbanOpen: _e,
-        kanbanOpen: _f,
-        rememberBoardLink: _g,
-        ...rest
-      }) => rest,
+      partialize: ({ setFlag: _a, update: _b, setBoardOpen: _c, boardOpen: _d, ...rest }) => rest,
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<ZemState>;
         return {
@@ -273,41 +249,6 @@ export const useZemStore = create<ZemState>()(
 
 export function useZemFlag(flag: ZemFlag): boolean {
   return useZemStore((state) => state.flags[flag]);
-}
-
-// ── Projects: Work or Personal ────────────────────────────────────────────────
-
-export function zemProjectGroup(
-  project: ZemProjectLike,
-  config: Pick<ZemConfig, "projectGroups" | "workPatterns">,
-): ZemGroup {
-  const explicit = config.projectGroups[zemProjectKey(project)];
-  if (explicit) return explicit;
-  const patterns = parseZemPatterns(config.workPatterns);
-  if (patterns.length === 0) return "personal";
-  const haystack = [
-    project.workspaceRoot,
-    project.title,
-    project.repositoryIdentity?.canonicalKey ?? "",
-    project.repositoryIdentity?.owner ?? "",
-    project.repositoryIdentity?.name ?? "",
-  ]
-    .join("\n")
-    .toLowerCase();
-  return patterns.some((pattern) => haystack.includes(pattern)) ? "work" : "personal";
-}
-
-export function zemProjectVisible(
-  project: ZemProjectLike,
-  config: Pick<ZemConfig, "projectGroups" | "workPatterns" | "hiddenProjects" | "filterMode">,
-): boolean {
-  if (config.hiddenProjects.includes(zemProjectKey(project))) return false;
-  if (config.filterMode === "all") return true;
-  return zemProjectGroup(project, config) === config.filterMode;
-}
-
-export function zemAllLabels(labels: Readonly<Record<string, readonly string[]>>): string[] {
-  return [...new Set(Object.values(labels).flat())].sort((a, b) => a.localeCompare(b));
 }
 
 // ── Workday guard ─────────────────────────────────────────────────────────────
@@ -336,16 +277,10 @@ export function zemIsGuardedDay(now: Date, config: Pick<ZemConfig, "guardDays" |
   return { guarded: config.guardDays.includes(day), dayName: name };
 }
 
-/**
- * Whether the day-off guard covers a project: with Spaces on, its space's guard switch decides;
- * otherwise Work projects are covered.
- */
+/** Whether the day-off guard covers a project: its space's guard switch decides. */
 export function zemProjectGuarded(project: ZemProjectLike, state: ZemState): boolean {
-  if (state.flags.spaces) {
-    const id = zemProjectSpace(project, state.spaces, state);
-    return state.spaces.find((space) => space.id === id)?.guard === true;
-  }
-  return zemProjectGroup(project, state) === "work";
+  const id = zemProjectSpace(project, state.spaces, state);
+  return state.spaces.find((space) => space.id === id)?.guard === true;
 }
 
 /** True when the send may go ahead. Reads the store directly so ChatView needs no new state. */
@@ -356,129 +291,4 @@ export function zemConfirmSend(project: ZemProjectLike | null | undefined): bool
   const { guarded, dayName } = zemIsGuardedDay(new Date(), state);
   if (!guarded) return true;
   return window.confirm(`It's ${dayName}, a day off from work projects. Send this anyway?`);
-}
-
-// ── Tokens and cost ───────────────────────────────────────────────────────────
-
-export interface ZemTokenTotals {
-  readonly input: number;
-  readonly output: number;
-  readonly cached: number;
-  readonly turns: number;
-}
-
-interface TurnLike {
-  readonly turnTokenUsage?:
-    | {
-        readonly inputTokens?: number | undefined;
-        readonly outputTokens?: number | undefined;
-        readonly cachedInputTokens?: number | undefined;
-      }
-    | null
-    | undefined;
-  readonly tokenUsage?:
-    | {
-        readonly inputTokens?: number | undefined;
-        readonly outputTokens?: number | undefined;
-        readonly cachedInputTokens?: number | undefined;
-      }
-    | null
-    | undefined;
-}
-
-export function zemSumTokens(turns: readonly TurnLike[]): ZemTokenTotals {
-  let input = 0;
-  let output = 0;
-  let cached = 0;
-  let counted = 0;
-  for (const turn of turns) {
-    const usage = turn.turnTokenUsage ?? turn.tokenUsage;
-    if (!usage) continue;
-    counted += 1;
-    input += usage.inputTokens ?? 0;
-    output += usage.outputTokens ?? 0;
-    cached += usage.cachedInputTokens ?? 0;
-  }
-  return { input, output, cached, turns: counted };
-}
-
-export function zemCostUsd(
-  totals: ZemTokenTotals,
-  config: Pick<ZemConfig, "priceInputPerM" | "priceOutputPerM">,
-): number | null {
-  if (config.priceInputPerM === null || config.priceOutputPerM === null) return null;
-  return (
-    (totals.input / 1_000_000) * config.priceInputPerM +
-    (totals.output / 1_000_000) * config.priceOutputPerM
-  );
-}
-
-export function zemCompact(value: number): string {
-  return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(
-    value,
-  );
-}
-
-// ── Origin of a thread ────────────────────────────────────────────────────────
-
-export interface ZemOrigin {
-  readonly label: string;
-  readonly boardLink: string | null;
-  readonly senderThreadId: string | null;
-}
-
-interface FirstMessageLike {
-  readonly text: string;
-  readonly createdBy?: string;
-  readonly creationSource?: string;
-  readonly senderThreadId?: string | undefined;
-  readonly linkedSender?: { readonly title: string } | undefined;
-}
-
-export function zemDetectOrigin(
-  message: FirstMessageLike | null | undefined,
-  boardUrl: string,
-): ZemOrigin | null {
-  if (!message) return null;
-  const text = message.text.slice(0, 4000);
-  let boardLink: string | null = null;
-  try {
-    const host = new URL(boardUrl).host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const match = text.match(new RegExp(`https?://${host}/[^\\s)\\]>"']*`, "i"));
-    boardLink = match ? match[0] : null;
-  } catch {
-    boardLink = null;
-  }
-  const from = text.match(/\[from ([^\]\n]{1,40})\]/i)?.[1];
-  const via = text.match(/\(via ([^)\n]{1,40})\)/i)?.[1];
-  const handedBy = text.match(
-    /^(?:from|handed off by|assigned by|sent by)\s+@?([\w .-]{2,40})[:\n]/im,
-  )?.[1];
-  let label: string | null = null;
-  if (message.linkedSender) label = message.linkedSender.title;
-  else if (from) label = from.trim();
-  else if (via) label = via.trim();
-  else if (handedBy) label = handedBy.trim();
-  else if (message.senderThreadId) label = "another thread";
-  else if (message.createdBy === "agent" || message.creationSource === "mcp") label = "an agent";
-  if (label === null && boardLink === null) return null;
-  return {
-    label: label ?? "the Board",
-    boardLink,
-    senderThreadId: message.senderThreadId ?? null,
-  };
-}
-
-// ── Images ────────────────────────────────────────────────────────────────────
-
-export function zemIsImageUrl(href: string | undefined | null): href is string {
-  if (!href || !/^https?:\/\//i.test(href)) return false;
-  try {
-    const { pathname, hostname } = new URL(href);
-    if (/\.(png|jpe?g|gif|webp|avif|svg)$/i.test(pathname)) return true;
-    // GitHub attachment links carry no extension.
-    return hostname === "github.com" && pathname.includes("/user-attachments/assets/");
-  } catch {
-    return false;
-  }
 }
