@@ -22,7 +22,7 @@ export { zemProjectKey, type ZemProjectLike };
 
 export const ZEM_FLAGS = [
   "workdayGuard",
-  "boardPanel",
+  "sideView",
   "threadTabs",
   "chiefOfStaff",
   "spaces",
@@ -87,9 +87,10 @@ export const ZEM_DEFAULTS: ZemConfig = {
 };
 
 /** Every flag starts on; saved choices are kept as they are. */
-const FLAG_DEFAULTS = Object.fromEntries(
-  ZEM_FLAGS.map((flag) => [flag, true]),
-) as Record<ZemFlag, boolean>;
+const FLAG_DEFAULTS = Object.fromEntries(ZEM_FLAGS.map((flag) => [flag, true])) as Record<
+  ZemFlag,
+  boolean
+>;
 
 /** Saved state from before the Work / Personal groups were replaced by spaces. */
 type SavedZem = Partial<ZemState> & {

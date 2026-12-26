@@ -12,7 +12,6 @@ import type {
 } from "@t3tools/contracts/threadPullRequest";
 import { scopedThreadKey } from "@t3tools/client-runtime/environment";
 import { lazy, Suspense, useState } from "react";
-import { ZemOverviewPanel } from "~/zem/ZemOverview";
 import { ZemCosPanel } from "~/zem/ZemCos";
 import { LinkedThreadPane } from "./LinkedThreadPane";
 import SideThreadPane from "./SideThreadPane";
@@ -411,8 +410,6 @@ function SelectedSurface(props: RightPanelSurfaceContentProps) {
       );
     case "subagents":
       return <ThreadSubagentsPanel key={scopedThreadKey(threadRef)} threadRef={threadRef} />;
-    case "zem-board":
-      return <ZemOverviewPanel threadRef={threadRef} projectId={props.pullRequest.projectId} />;
     case "zem-cos":
       return (
         <ZemCosPanel
