@@ -11,6 +11,11 @@
 // X-Zem-Omb header (so a cross-site page cannot send a simple request), and come from this
 // page's own origin, the T3 Code desktop app, or an origin in ZEM_OMB_ORIGINS. With
 // ZEM_OMB_LOGINS unset the bridge answers 503: it is off until the host opts in.
+//
+// On top of that, every request must carry a live T3 session for this environment: its cookie (or
+// bearer token) is checked against the T3 server's own /api/auth/session over loopback, and the
+// session must hold orchestration:operate. A tailnet login alone is not enough. Nothing here logs
+// a message body, a file name or a credential.
 "use strict";
 const crypto = require("crypto");
 const fs = require("fs");
@@ -21,6 +26,11 @@ const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 20_000;
 const DESKTOP_ORIGIN = /^t3code(-dev)?:\/\//;
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
+const MAX_UPLOAD = 25 * 1024 * 1024;
+const MAX_ATTACHMENTS = 6;
+const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
+const SESSION_TTL_MS = 15_000;
+const UPLOAD_TTL_MS = 60 * 60 * 1000;
 
 function config(env = process.env) {
   const home = os.homedir();
@@ -40,6 +50,9 @@ function config(env = process.env) {
     baseUrl: (env.ZEM_OMB_URL || "").replace(/\/+$/, ""),
     webUrl: (env.ZEM_OMB_WEB || "").replace(/\/+$/, ""),
     botId: env.ZEM_OMB_BOT || "",
+    t3Url: (
+      env.ZEM_T3_URL || `http://${env.T3_HOST || "127.0.0.1"}:${env.T3_PORT || 3773}`
+    ).replace(/\/+$/, ""),
   };
 }
 
@@ -90,12 +103,15 @@ function refuse(cfg, req) {
   }
   const origin = req.headers.origin;
   if (!originAllowed(cfg, req, origin)) return [403, "This page's origin may not use the bridge."];
-  if (req.method !== "OPTIONS" && req.headers["x-zem-omb"] !== "1") {
+  const isPicture =
+    req.method === "GET" && /^\/zem\/omb\/attachment\/[\w.-]+$/.test(String(req.url).split("?")[0]);
+  if (req.method !== "OPTIONS" && !isPicture && req.headers["x-zem-omb"] !== "1") {
     return [400, "Missing X-Zem-Omb header."];
   }
   if (req.method === "OPTIONS") return null;
   const login = String(req.headers["tailscale-user-login"] || "").toLowerCase();
-  if (login) return cfg.logins.includes(login) ? null : [403, "This tailnet login may not use the bridge."];
+  if (login)
+    return cfg.logins.includes(login) ? null : [403, "This tailnet login may not use the bridge."];
   const remote = req.socket && req.socket.remoteAddress;
   const loopback = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
   if (cfg.allowLoopback && loopback) return null;
@@ -147,13 +163,88 @@ function readBody(req) {
   });
 }
 
-async function omb(cfg, route, { method = "GET", body, token, fetchImpl = fetch } = {}) {
-  const headers = { "content-type": "application/json" };
+/** A T3 session for this environment, checked against the T3 server itself (cached for seconds). */
+const sessionCache = new Map();
+async function t3SessionOk(cfg, req, fetchImpl) {
+  const cookie = req.headers.cookie ? String(req.headers.cookie) : "";
+  const authorization = req.headers["authorization"] ? String(req.headers["authorization"]) : "";
+  // A DPoP proof is bound to the URL it was made for, so it cannot be replayed from here.
+  if ((!cookie && !authorization) || req.headers.dpop || /^dpop\s/i.test(authorization))
+    return false;
+  const key = crypto
+    .createHash("sha256")
+    .update(cookie + "\n" + authorization)
+    .digest("hex");
+  const hit = sessionCache.get(key);
+  if (hit && hit > Date.now()) return true;
+  sessionCache.delete(key);
+  try {
+    const res = await fetchImpl(cfg.t3Url + "/api/auth/session", {
+      headers: { ...(cookie ? { cookie } : {}), ...(authorization ? { authorization } : {}) },
+      signal: AbortSignal.timeout(5000),
+      redirect: "error",
+    });
+    if (!res.ok) return false;
+    const state = await res.json();
+    const ok =
+      state &&
+      state.authenticated === true &&
+      Array.isArray(state.scopes) &&
+      state.scopes.includes("orchestration:operate");
+    if (ok) {
+      if (sessionCache.size > 200) sessionCache.clear();
+      sessionCache.set(key, Date.now() + SESSION_TTL_MS);
+    }
+    return ok === true;
+  } catch {
+    return false;
+  }
+}
+
+/** Files this bridge put on the OpenMausBot server, so a send can only name those. */
+const uploads = new Map();
+function noteUpload(file) {
+  const now = Date.now();
+  for (const [path, entry] of uploads) if (entry.until < now) uploads.delete(path);
+  uploads.set(file.path, { ...file, until: now + UPLOAD_TTL_MS });
+}
+
+function readRaw(req, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on("data", (c) => {
+      size += c.length;
+      if (size > limit) {
+        reject(Object.assign(new Error("File is too large."), { status: 413 }));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on("end", () => resolve(Buffer.concat(chunks)));
+    req.on("error", reject);
+  });
+}
+
+/** A name safe to put inside an attachment tag and show back. */
+function cleanName(raw, fallback) {
+  const name = String(raw || "")
+    .replace(/[\u0000-\u001f"<>\\/]/g, "")
+    .trim()
+    .slice(0, 120);
+  return name || fallback;
+}
+
+async function omb(
+  cfg,
+  route,
+  { method = "GET", body, raw, headers: extra, token, fetchImpl = fetch } = {},
+) {
+  const headers = { "content-type": "application/json", ...extra };
   if (token) headers.authorization = `Bearer ${token}`;
   const res = await fetchImpl(ombBase(cfg) + route, {
     method,
     headers,
-    body: body === undefined ? undefined : JSON.stringify(body),
+    body: raw !== undefined ? raw : body === undefined ? undefined : JSON.stringify(body),
     signal: AbortSignal.timeout(20_000),
     redirect: "error",
   });
@@ -192,7 +283,9 @@ function remember(cfg, threadKey, threadId) {
 
 /** One OpenMausBot conversation per T3 thread; the send id makes a retried create land on it. */
 function conversationKey(threadKey) {
-  return "oz-lab-" + crypto.createHash("sha256").update(String(threadKey)).digest("hex").slice(0, 40);
+  return (
+    "oz-lab-" + crypto.createHash("sha256").update(String(threadKey)).digest("hex").slice(0, 40)
+  );
 }
 
 function stateOf(bot) {
@@ -223,6 +316,16 @@ function projectMessage(m) {
     role: m.role === "user" ? "user" : "bot",
     text: typeof m.text === "string" ? m.text : "",
     queued: m.queued === true,
+    attachments: (Array.isArray(m.attachments) ? m.attachments : [])
+      .filter((a) => a && typeof a === "object")
+      .slice(0, 12)
+      .map((a) => ({
+        id: String(a.id || ""),
+        kind: a.kind === "image" || a.kind === "audio" ? a.kind : "file",
+        name: cleanName(a.name, "file"),
+        // Only the stored file's own name leaves, so an image can be fetched back through /attachment.
+        image: a.kind === "image" && typeof a.path === "string" ? path.basename(a.path) : null,
+      })),
   };
 }
 
@@ -230,7 +333,11 @@ function projectMessage(m) {
 function chatMessages(raw) {
   return (Array.isArray(raw) ? raw : [])
     .filter((m) => m && typeof m === "object" && !m.tool && m.kind !== "screen")
-    .filter((m) => (m.role === "user" || m.role === "assistant" || m.role === "bot") && m.text)
+    .filter(
+      (m) =>
+        (m.role === "user" || m.role === "assistant" || m.role === "bot") &&
+        (m.text || (Array.isArray(m.attachments) && m.attachments.length > 0)),
+    )
     .map(projectMessage);
 }
 
@@ -246,13 +353,15 @@ async function chiefOfStaffId(cfg, token, fetchImpl) {
   if (cfg.botId) return cfg.botId;
   const fleet = await omb(cfg, "/api/bots?messages=0", { token, fetchImpl });
   const cos = (fleet && Array.isArray(fleet.bots) ? fleet.bots : []).find((b) => b.chiefOfStaff);
-  if (!cos) throw Object.assign(new Error("No Chief of Staff bot on this server."), { status: 404 });
+  if (!cos)
+    throw Object.assign(new Error("No Chief of Staff bot on this server."), { status: 404 });
   return String(cos.id);
 }
 
 function needToken(cfg) {
   const token = readToken(cfg);
-  if (!token) throw Object.assign(new Error("Not paired yet."), { status: 409, code: "not_paired" });
+  if (!token)
+    throw Object.assign(new Error("Not paired yet."), { status: 409, code: "not_paired" });
   return token;
 }
 
@@ -271,16 +380,22 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
     res.end();
     return true;
   }
+  if (!(await t3SessionOk(cfg, req, fetchImpl))) {
+    reply(res, req, 401, { error: "Sign in to this Oz Lab address first.", code: "no_session" });
+    return true;
+  }
   const route = pathname.slice("/zem/omb".length) || "/";
   try {
     if (route === "/health" && req.method === "GET") {
-      return reply(res, req, 200, { service: "zem-omb", paired: readToken(cfg) !== null }), true;
+      return (reply(res, req, 200, { service: "zem-omb", paired: readToken(cfg) !== null }), true);
     }
     if (route === "/pair" && req.method === "POST") {
       const body = await readBody(req);
-      const code = String(body.code || "").replace(/[\s-]+/g, "").toUpperCase();
+      const code = String(body.code || "")
+        .replace(/[\s-]+/g, "")
+        .toUpperCase();
       if (!/^[A-Z0-9]{6,40}$/.test(code)) {
-        return reply(res, req, 400, { error: "Paste the pairing code from OpenMausBot." }), true;
+        return (reply(res, req, 400, { error: "Paste the pairing code from OpenMausBot." }), true);
       }
       // OpenMausBot shows the code grouped with dashes; send it back the way the docs do.
       const data = await omb(cfg, "/api/auth/pair", {
@@ -293,13 +408,13 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
         throw Object.assign(new Error("OpenMausBot did not return a session."), { status: 502 });
       }
       writeToken(cfg, token);
-      return reply(res, req, 200, { paired: true }), true;
+      return (reply(res, req, 200, { paired: true }), true);
     }
     if (route === "/pair" && req.method === "DELETE") {
       try {
         fs.unlinkSync(cfg.tokenFile);
       } catch {}
-      return reply(res, req, 200, { paired: false }), true;
+      return (reply(res, req, 200, { paired: false }), true);
     }
     if (route === "/fleet" && req.method === "GET") {
       const token = needToken(cfg);
@@ -307,25 +422,28 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
       const bots = (fleet && Array.isArray(fleet.bots) ? fleet.bots : [])
         .filter((b) => !b.hidden)
         .map(projectBot);
-      return reply(res, req, 200, { bots }), true;
+      return (reply(res, req, 200, { bots }), true);
     }
     if (route === "/chat" && req.method === "GET") {
       const token = needToken(cfg);
       const threadKey = searchParams.get("thread") || "";
-      if (!threadKey) return reply(res, req, 400, { error: "thread is required" }), true;
+      if (!threadKey) return (reply(res, req, 400, { error: "thread is required" }), true);
       const botId = await chiefOfStaffId(cfg, token, fetchImpl);
       const fleet = await omb(cfg, "/api/bots?messages=0", { token, fetchImpl });
       const bot = (fleet.bots || []).find((b) => String(b.id) === botId);
       const known = readMap(cfg)[threadKey];
       const task = bot && known && (bot.tasks || []).find((t) => t.threadId === known);
       if (!task) {
-        return reply(res, req, 200, {
-          bot: bot ? projectBot(bot) : null,
-          threadId: null,
-          messages: [],
-          working: false,
-          openUrl: null,
-        }), true;
+        return (
+          reply(res, req, 200, {
+            bot: bot ? projectBot(bot) : null,
+            threadId: null,
+            messages: [],
+            working: false,
+            openUrl: null,
+          }),
+          true
+        );
       }
       const page = await omb(
         cfg,
@@ -333,31 +451,39 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
         { token, fetchImpl },
       );
       const working = task.busy === true || task.activity === "working" || task.working === true;
-      return reply(res, req, 200, {
-        bot: projectBot(bot),
-        threadId: task.threadId,
-        messages: chatMessages(page && page.messages),
-        working,
-        waiting: task.waitingForTeammates === true,
-        openUrl: openUrl(cfg, botId, task.threadId),
-      }), true;
+      return (
+        reply(res, req, 200, {
+          bot: projectBot(bot),
+          threadId: task.threadId,
+          messages: chatMessages(page && page.messages),
+          working,
+          waiting: task.waitingForTeammates === true,
+          openUrl: openUrl(cfg, botId, task.threadId),
+        }),
+        true
+      );
     }
     if (route === "/chat" && req.method === "POST") {
       const token = needToken(cfg);
       const body = await readBody(req);
       const threadKey = String(body.thread || "");
       const text = String(body.text || "").trim();
-      const title = String(body.title || "").trim().slice(0, 60);
+      const title = String(body.title || "")
+        .trim()
+        .slice(0, 60);
       if (!threadKey || !text) {
-        return reply(res, req, 400, { error: "thread and text are required" }), true;
+        return (reply(res, req, 400, { error: "thread and text are required" }), true);
       }
-      if (text.length > MAX_TEXT) return reply(res, req, 413, { error: "Message is too long." }), true;
-      const sendId = typeof body.sendId === "string" && ID.test(body.sendId) ? body.sendId : undefined;
+      if (text.length > MAX_TEXT)
+        return (reply(res, req, 413, { error: "Message is too long." }), true);
+      const sendId =
+        typeof body.sendId === "string" && ID.test(body.sendId) ? body.sendId : undefined;
       const botId = await chiefOfStaffId(cfg, token, fetchImpl);
       const fleet = await omb(cfg, "/api/bots?messages=0", { token, fetchImpl });
       const bot = (fleet.bots || []).find((b) => String(b.id) === botId);
       const known = readMap(cfg)[threadKey];
-      let threadId = bot && known && (bot.tasks || []).some((t) => t.threadId === known) ? known : null;
+      let threadId =
+        bot && known && (bot.tasks || []).some((t) => t.threadId === known) ? known : null;
       if (!threadId) {
         const made = await omb(cfg, `/api/bots/${encodeURIComponent(botId)}/tasks`, {
           method: "POST",
@@ -370,7 +496,9 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
         });
         threadId = made && made.task && made.task.threadId;
         if (typeof threadId !== "string" || !ID.test(threadId)) {
-          throw Object.assign(new Error("OpenMausBot did not return a conversation."), { status: 502 });
+          throw Object.assign(new Error("OpenMausBot did not return a conversation."), {
+            status: 502,
+          });
         }
         remember(cfg, threadKey, threadId);
       }
@@ -380,11 +508,161 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
         token,
         fetchImpl,
       });
-      return reply(res, req, 200, {
-        threadId,
-        queued: !!(receipt && receipt.queued),
-        openUrl: openUrl(cfg, botId, threadId),
-      }), true;
+      return (
+        reply(res, req, 200, {
+          threadId,
+          queued: !!(receipt && receipt.queued),
+          openUrl: openUrl(cfg, botId, threadId),
+        }),
+        true
+      );
+    }
+    if (route === "/cos" && req.method === "GET") {
+      // The Chief of Staff's own conversation: the same one OpenMausBot shows, not a copy.
+      const token = needToken(cfg);
+      const botId = await chiefOfStaffId(cfg, token, fetchImpl);
+      const fleet = await omb(cfg, "/api/bots?messages=0", { token, fetchImpl });
+      const bot = (fleet.bots || []).find((b) => String(b.id) === botId);
+      const threadId =
+        bot && typeof bot.threadId === "string" && ID.test(bot.threadId) ? bot.threadId : null;
+      if (!bot || !threadId) {
+        throw Object.assign(new Error("The Chief of Staff has no conversation yet."), {
+          status: 404,
+        });
+      }
+      const page = await omb(
+        cfg,
+        `/api/threads/${encodeURIComponent(threadId)}/messages?limit=60`,
+        {
+          token,
+          fetchImpl,
+        },
+      );
+      const state = stateOf(bot);
+      return (
+        reply(res, req, 200, {
+          bot: projectBot(bot),
+          threadId,
+          messages: chatMessages(page && page.messages),
+          working: state === "working",
+          waiting: state === "waiting",
+          openUrl: openUrl(cfg, botId, threadId),
+        }),
+        true
+      );
+    }
+    if (route === "/cos" && req.method === "POST") {
+      const token = needToken(cfg);
+      const body = await readBody(req);
+      const text = String(body.text || "").trim();
+      const sendId =
+        typeof body.sendId === "string" && ID.test(body.sendId) ? body.sendId : undefined;
+      const asked = Array.isArray(body.attachments) ? body.attachments : [];
+      if (asked.length > MAX_ATTACHMENTS)
+        return (reply(res, req, 400, { error: "Too many files." }), true);
+      const tags = [];
+      for (const item of asked) {
+        const known = item && typeof item.path === "string" ? uploads.get(item.path) : undefined;
+        if (!known || known.until < Date.now()) {
+          return (
+            reply(res, req, 400, { error: "Attach files again; one is no longer available." }), true
+          );
+        }
+        tags.push(
+          `<${known.kind === "image" ? "attached-image" : "attached-file"} path="${known.path.replace(/"/g, "")}" name="${known.name}" />`,
+        );
+      }
+      if (!text && tags.length === 0)
+        return (reply(res, req, 400, { error: "text is required" }), true);
+      const full = [text, ...tags].filter(Boolean).join("\n");
+      if (full.length > MAX_TEXT)
+        return (reply(res, req, 413, { error: "Message is too long." }), true);
+      const botId = await chiefOfStaffId(cfg, token, fetchImpl);
+      const fleet = await omb(cfg, "/api/bots?messages=0", { token, fetchImpl });
+      const bot = (fleet.bots || []).find((b) => String(b.id) === botId);
+      const threadId =
+        bot && typeof bot.threadId === "string" && ID.test(bot.threadId) ? bot.threadId : null;
+      if (!threadId) {
+        throw Object.assign(new Error("The Chief of Staff has no conversation yet."), {
+          status: 404,
+        });
+      }
+      const receipt = await omb(cfg, `/api/bots/${encodeURIComponent(botId)}/messages`, {
+        method: "POST",
+        body: { text: full, threadId, ...(sendId ? { sendId } : {}) },
+        token,
+        fetchImpl,
+      });
+      return (reply(res, req, 200, { threadId, queued: !!(receipt && receipt.queued) }), true);
+    }
+    if (route === "/upload" && req.method === "POST") {
+      const token = needToken(cfg);
+      const kind = searchParams.get("kind") === "image" ? "image" : "file";
+      const type = String(req.headers["content-type"] || "")
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
+      if (kind === "image" && !IMAGE_TYPES.has(type)) {
+        return (reply(res, req, 415, { error: "Pictures must be PNG, JPEG, WebP or GIF." }), true);
+      }
+      const declared = Number(req.headers["content-length"] || 0);
+      if (declared > MAX_UPLOAD)
+        return (reply(res, req, 413, { error: "File is too large." }), true);
+      const bytes = await readRaw(req, MAX_UPLOAD);
+      if (bytes.length === 0) return (reply(res, req, 400, { error: "Empty file." }), true);
+      const name = cleanName(searchParams.get("name"), kind === "image" ? "picture" : "file");
+      const uploadId = "ozl" + crypto.randomBytes(12).toString("hex");
+      const saved =
+        kind === "image"
+          ? await omb(cfg, `/api/attachments?uploadId=${uploadId}`, {
+              method: "POST",
+              raw: bytes,
+              headers: { "content-type": type },
+              token,
+              fetchImpl,
+            })
+          : await omb(cfg, `/api/files?name=${encodeURIComponent(name)}&uploadId=${uploadId}`, {
+              method: "POST",
+              raw: bytes,
+              headers: { "content-type": type || "application/octet-stream" },
+              token,
+              fetchImpl,
+            });
+      if (!saved || typeof saved.path !== "string" || saved.path.length > 4096) {
+        throw Object.assign(new Error("OpenMausBot did not keep the file."), { status: 502 });
+      }
+      noteUpload({ path: saved.path, kind, name });
+      return (reply(res, req, 200, { path: saved.path, kind, name, size: bytes.length }), true);
+    }
+    if (route.startsWith("/attachment/") && req.method === "GET") {
+      const token = needToken(cfg);
+      const name = route.slice("/attachment/".length);
+      if (!/^[\w.-]{1,160}$/.test(name) || name.startsWith(".")) {
+        return (reply(res, req, 400, { error: "Bad file name." }), true);
+      }
+      const upstream = await fetchImpl(ombBase(cfg) + "/api/attachments/" + name, {
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(20_000),
+        redirect: "error",
+      });
+      const type = String(upstream.headers.get("content-type") || "")
+        .split(";")[0]
+        .trim()
+        .toLowerCase();
+      if (!upstream.ok || !IMAGE_TYPES.has(type)) {
+        return (reply(res, req, 404, { error: "No such picture." }), true);
+      }
+      const bytes = Buffer.from(await upstream.arrayBuffer());
+      if (bytes.length > MAX_UPLOAD)
+        return (reply(res, req, 413, { error: "Picture is too large." }), true);
+      res.writeHead(200, {
+        "content-type": type,
+        "cache-control": "private, max-age=3600",
+        "x-content-type-options": "nosniff",
+        "content-security-policy": "sandbox",
+      });
+      res.end(bytes);
+      return true;
     }
     reply(res, req, 404, { error: "No such bridge route." });
   } catch (error) {
@@ -403,4 +681,14 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
   return true;
 }
 
-module.exports = { handle, config, conversationKey, stateOf, projectBot, chatMessages, refuse, reply, corsHeaders };
+module.exports = {
+  handle,
+  config,
+  conversationKey,
+  stateOf,
+  projectBot,
+  chatMessages,
+  refuse,
+  reply,
+  corsHeaders,
+};

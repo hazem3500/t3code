@@ -18,12 +18,13 @@ function tmpEnv(extra = {}) {
       ZEM_OMB_MAP_FILE: path.join(dir, "map.json"),
       ZEM_OMB_URL: "http://127.0.0.1:9",
       ZEM_OMB_WEB: "https://omb.example.ts.net:8444",
+      ZEM_T3_URL: "http://t3.test",
       ...extra,
     },
   };
 }
 
-function request(method, url, { headers = {}, body, remote = "127.0.0.1" } = {}) {
+function request(method, url, { headers = {}, body, raw, remote = "127.0.0.1" } = {}) {
   const req = new EventEmitter();
   req.method = method;
   req.url = url;
@@ -31,12 +32,14 @@ function request(method, url, { headers = {}, body, remote = "127.0.0.1" } = {})
     host: "box.example.ts.net:8448",
     "x-zem-omb": "1",
     "tailscale-user-login": "me@example.com",
+    cookie: "t3_session=good",
     ...headers,
   };
   req.socket = { remoteAddress: remote };
   req.destroy = () => {};
   process.nextTick(() => {
-    if (body !== undefined) req.emit("data", Buffer.from(JSON.stringify(body)));
+    if (raw !== undefined) req.emit("data", raw);
+    else if (body !== undefined) req.emit("data", Buffer.from(JSON.stringify(body)));
     req.emit("end");
   });
   return req;
@@ -63,6 +66,7 @@ const COS = {
   busy: false,
   activity: "idle",
   soul: "SECRET STANDING INSTRUCTIONS",
+  threadId: "main-1",
   tasks: [],
 };
 
@@ -74,22 +78,94 @@ function fakeOmb(state) {
       path: u.pathname + u.search,
       method: init.method || "GET",
       auth: init.headers && init.headers.authorization,
-      body: init.body ? JSON.parse(init.body) : undefined,
+      body: init.body && typeof init.body === "string" ? JSON.parse(init.body) : undefined,
+      raw: Buffer.isBuffer(init.body) ? init.body : undefined,
+      type: init.headers && init.headers["content-type"],
     };
+    const json = (status, data) => ({
+      ok: status < 400,
+      status,
+      text: async () => JSON.stringify(data),
+      json: async () => data,
+    });
+    if (u.host === "t3.test") {
+      const cookie = init.headers && init.headers.cookie;
+      const scopes =
+        cookie === "t3_session=read" ? ["orchestration:read"] : ["orchestration:operate"];
+      return json(
+        200,
+        cookie && cookie.startsWith("t3_session=") && cookie !== "t3_session=bad"
+          ? { authenticated: true, scopes }
+          : { authenticated: false },
+      );
+    }
     calls.push(call);
-    const json = (status, data) => ({ ok: status < 400, status, text: async () => JSON.stringify(data) });
     if (call.path === "/api/auth/pair") {
-      return call.body.code === "ABCD-1234" ? json(200, { token: "omb_sess_abc" }) : json(400, { error: "bad code" });
+      return call.body.code === "ABCD-1234"
+        ? json(200, { token: "omb_sess_abc" })
+        : json(400, { error: "bad code" });
     }
     if (call.auth !== "Bearer omb_sess_abc") return json(401, { error: "no" });
     if (call.path === "/api/bots?messages=0") return json(200, { bots: state.bots });
     if (call.path === "/api/bots/cos-1/tasks" && call.method === "POST") {
-      const task = { threadId: "omb-thread-1", title: call.body.title, busy: false, activity: "idle" };
+      const task = {
+        threadId: "omb-thread-1",
+        title: call.body.title,
+        busy: false,
+        activity: "idle",
+      };
       state.bots[0].tasks.push(task);
       return json(200, { task });
     }
     if (call.path === "/api/bots/cos-1/messages" && call.method === "POST") {
       return json(200, { message: { id: "m1", at: 1 } });
+    }
+    if (call.path.startsWith("/api/attachments?uploadId=ozl")) {
+      return json(201, {
+        path: "/data/attachments/pic-1.png",
+        bytes: call.raw.length,
+        mime: call.type,
+      });
+    }
+    if (call.path.startsWith("/api/files?name=")) {
+      return json(201, { path: "/data/files/report.pdf", bytes: call.raw.length });
+    }
+    if (call.path === "/api/attachments/pic-1.png") {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "image/png" }),
+        arrayBuffer: async () => new Uint8Array([1, 2, 3]).buffer,
+      };
+    }
+    if (call.path === "/api/attachments/evil.svg") {
+      return {
+        ok: true,
+        status: 200,
+        headers: new Headers({ "content-type": "image/svg+xml" }),
+        arrayBuffer: async () => new Uint8Array([1]).buffer,
+      };
+    }
+    if (call.path.startsWith("/api/threads/main-1/messages")) {
+      return json(200, {
+        messages: [
+          { id: "1", role: "user", text: "morning" },
+          {
+            id: "2",
+            role: "bot",
+            text: "",
+            attachments: [
+              { id: "a", kind: "image", name: "chart.png", path: "/data/attachments/pic-1.png" },
+            ],
+          },
+          {
+            id: "3",
+            role: "bot",
+            text: "",
+            attachments: [{ id: "b", kind: "audio", name: "note.webm", path: "/x/y.webm" }],
+          },
+        ],
+      });
     }
     if (call.path.startsWith("/api/threads/omb-thread-1/messages")) {
       return json(200, {
@@ -128,11 +204,16 @@ test("bridge is off without ZEM_OMB_LOGINS", async () => {
 test("refuses other logins, missing header, foreign origins and bare loopback", async () => {
   const { env } = tmpEnv();
   const f = fakeOmb({ bots: [] }).fetchImpl;
-  let r = await run(env, f, "GET", "/zem/omb/health", { headers: { "tailscale-user-login": "x@y.z" } });
+  let r = await run(env, f, "GET", "/zem/omb/health", {
+    headers: { "tailscale-user-login": "x@y.z" },
+  });
   assert.equal(r.res.status, 403);
   r = await run(env, f, "GET", "/zem/omb/health", { headers: { "x-zem-omb": undefined } });
   assert.equal(r.res.status, 400);
-  r = await run(env, f, "POST", "/zem/omb/pair", { headers: { origin: "https://evil.example" }, body: {} });
+  r = await run(env, f, "POST", "/zem/omb/pair", {
+    headers: { origin: "https://evil.example" },
+    body: {},
+  });
   assert.equal(r.res.status, 403);
   r = await run(env, f, "GET", "/zem/omb/health", { headers: { "tailscale-user-login": "" } });
   assert.equal(r.res.status, 403);
@@ -141,7 +222,9 @@ test("refuses other logins, missing header, foreign origins and bare loopback", 
 test("allows same origin, desktop app origin and preflight", async () => {
   const { env } = tmpEnv();
   const f = fakeOmb({ bots: [] }).fetchImpl;
-  let r = await run(env, f, "GET", "/zem/omb/health", { headers: { origin: "https://box.example.ts.net:8448" } });
+  let r = await run(env, f, "GET", "/zem/omb/health", {
+    headers: { origin: "https://box.example.ts.net:8448" },
+  });
   assert.equal(r.res.status, 200);
   assert.deepEqual(r.res.json(), { service: "zem-omb", paired: false });
   r = await run(env, f, "OPTIONS", "/zem/omb/chat", {
@@ -183,7 +266,12 @@ test("pairing stores the token in a 600 file and never returns it", async () => 
 
 test("chat before pairing says not_paired", async () => {
   const { env } = tmpEnv();
-  const { res } = await run(env, fakeOmb({ bots: [] }).fetchImpl, "GET", "/zem/omb/chat?thread=e:t");
+  const { res } = await run(
+    env,
+    fakeOmb({ bots: [] }).fetchImpl,
+    "GET",
+    "/zem/omb/chat?thread=e:t",
+  );
   assert.equal(res.status, 409);
   assert.equal(res.json().code, "not_paired");
 });
@@ -195,10 +283,15 @@ test("send creates one conversation per thread, reuses it, and reads chat lines 
   const { fetchImpl, calls } = fakeOmb(state);
   let r = await run(env, fetchImpl, "GET", "/zem/omb/chat?thread=env:t1");
   assert.equal(r.res.json().threadId, null);
-  r = await run(env, fetchImpl, "POST", "/zem/omb/chat", { body: { thread: "env:t1", title: "Fix it", text: "help" } });
+  r = await run(env, fetchImpl, "POST", "/zem/omb/chat", {
+    body: { thread: "env:t1", title: "Fix it", text: "help" },
+  });
   assert.equal(r.res.status, 200);
   assert.equal(r.res.json().threadId, "omb-thread-1");
-  assert.equal(r.res.json().openUrl, "https://omb.example.ts.net:8444/?thread=omb-thread-1&bot=cos-1");
+  assert.equal(
+    r.res.json().openUrl,
+    "https://omb.example.ts.net:8444/?thread=omb-thread-1&bot=cos-1",
+  );
   await run(env, fetchImpl, "POST", "/zem/omb/chat", { body: { thread: "env:t1", text: "again" } });
   assert.equal(calls.filter((c) => c.path === "/api/bots/cos-1/tasks").length, 1);
   const create = calls.find((c) => c.path === "/api/bots/cos-1/tasks");
@@ -208,7 +301,10 @@ test("send creates one conversation per thread, reuses it, and reads chat lines 
   const chat = r.res.json();
   assert.deepEqual(
     chat.messages.map((m) => [m.role, m.text]),
-    [["user", "hi"], ["bot", "hello"]],
+    [
+      ["user", "hi"],
+      ["bot", "hello"],
+    ],
   );
   assert.doesNotMatch(r.res.body, /SECRET/);
 });
@@ -228,7 +324,13 @@ test("fleet projects state and drops standing instructions", async () => {
   const { res } = await run(env, fetchImpl, "GET", "/zem/omb/fleet");
   assert.deepEqual(
     res.json().bots.map((b) => [b.name, b.state]),
-    [["Chief of Staff", "idle"], ["B", "working"], ["C", "waiting"], ["D", "stuck"], ["E", "done"]],
+    [
+      ["Chief of Staff", "idle"],
+      ["B", "working"],
+      ["C", "waiting"],
+      ["D", "stuck"],
+      ["E", "done"],
+    ],
   );
   assert.doesNotMatch(res.body, /soul|SECRET/);
 });
@@ -240,4 +342,188 @@ test("a revoked pairing tells the panel to pair again", async () => {
   const { res } = await run(env, fetchImpl, "GET", "/zem/omb/fleet");
   assert.equal(res.status, 409);
   assert.equal(res.json().code, "not_paired");
+});
+
+// ── T3 session ────────────────────────────────────────────────────────────────
+
+test("every route needs a live T3 session with operate scope, never DPoP", async () => {
+  const { env } = tmpEnv();
+  const { fetchImpl, calls } = fakeOmb({ bots: [COS] });
+  for (const [method, url] of [
+    ["GET", "/zem/omb/health"],
+    ["GET", "/zem/omb/fleet"],
+    ["GET", "/zem/omb/cos"],
+    ["POST", "/zem/omb/cos"],
+    ["POST", "/zem/omb/upload?kind=image"],
+    ["POST", "/zem/omb/pair"],
+    ["GET", "/zem/omb/attachment/pic-1.png"],
+  ]) {
+    for (const headers of [
+      { cookie: undefined },
+      { cookie: "t3_session=bad" },
+      { cookie: "t3_session=read" },
+      { cookie: undefined, dpop: "proof", authorization: "DPoP tok" },
+    ]) {
+      const { res } = await run(env, fetchImpl, method, url, { headers, body: {} });
+      assert.equal(res.status, 401, `${method} ${url} ${JSON.stringify(headers)}`);
+      assert.equal(res.json().code, "no_session");
+    }
+  }
+  assert.equal(calls.length, 0, "nothing reaches OpenMausBot without a session");
+});
+
+test("a bearer token is accepted when the T3 server accepts it", async () => {
+  const { env } = tmpEnv();
+  const f = async (url, init) =>
+    new URL(url).host === "t3.test"
+      ? {
+          ok: true,
+          status: 200,
+          json: async () => ({
+            authenticated: init.headers.authorization === "Bearer good",
+            scopes: ["orchestration:operate"],
+          }),
+        }
+      : fakeOmb({ bots: [] }).fetchImpl(url, init);
+  let r = await run(env, f, "GET", "/zem/omb/health", {
+    headers: { cookie: undefined, authorization: "Bearer good" },
+  });
+  assert.equal(r.res.status, 200);
+  r = await run(env, f, "GET", "/zem/omb/health", {
+    headers: { cookie: undefined, authorization: "Bearer nope" },
+  });
+  assert.equal(r.res.status, 401);
+});
+
+// ── Chief of Staff conversation ───────────────────────────────────────────────
+
+function paired(extra) {
+  const t = tmpEnv(extra);
+  fs.writeFileSync(t.env.ZEM_OMB_TOKEN_FILE, "omb_sess_abc\n", { mode: 0o600 });
+  return t;
+}
+
+test("cos reads the bot's own conversation, with pictures and audio as attachments", async () => {
+  const { env } = paired();
+  const { fetchImpl, calls } = fakeOmb({ bots: [structuredClone(COS)] });
+  const { res } = await run(env, fetchImpl, "GET", "/zem/omb/cos");
+  const chat = res.json();
+  assert.equal(chat.threadId, "main-1");
+  assert.equal(chat.openUrl, "https://omb.example.ts.net:8444/?thread=main-1&bot=cos-1");
+  assert.deepEqual(chat.messages[1].attachments, [
+    { id: "a", kind: "image", name: "chart.png", image: "pic-1.png" },
+  ]);
+  assert.equal(chat.messages[2].attachments[0].kind, "audio");
+  assert.equal(chat.messages[2].attachments[0].image, null);
+  assert.doesNotMatch(res.body, /SECRET|\/data\/attachments/);
+  assert.equal(
+    calls.some((c) => c.path.includes("/tasks")),
+    false,
+    "no extra conversation is made",
+  );
+});
+
+test("cos send goes to the main thread, only with files the bridge uploaded", async () => {
+  const { env } = paired();
+  const { fetchImpl, calls } = fakeOmb({ bots: [structuredClone(COS)] });
+  let r = await run(env, fetchImpl, "POST", "/zem/omb/upload?kind=image&name=chart%22.png", {
+    raw: Buffer.from("png-bytes"),
+    headers: { "content-type": "image/png" },
+  });
+  assert.equal(r.res.status, 200);
+  assert.deepEqual(r.res.json(), {
+    path: "/data/attachments/pic-1.png",
+    kind: "image",
+    name: "chart.png",
+    size: 9,
+  });
+  r = await run(env, fetchImpl, "POST", "/zem/omb/upload?kind=file&name=report.pdf", {
+    raw: Buffer.from("pdf"),
+    headers: { "content-type": "application/pdf" },
+  });
+  assert.equal(r.res.json().path, "/data/files/report.pdf");
+
+  r = await run(env, fetchImpl, "POST", "/zem/omb/cos", {
+    body: {
+      text: "see these",
+      sendId: "oz-1",
+      attachments: [{ path: "/data/attachments/pic-1.png" }, { path: "/data/files/report.pdf" }],
+    },
+  });
+  assert.equal(r.res.status, 200);
+  const sent = calls.find((c) => c.path === "/api/bots/cos-1/messages");
+  assert.equal(sent.body.threadId, "main-1");
+  assert.equal(sent.body.sendId, "oz-1");
+  assert.equal(
+    sent.body.text,
+    'see these\n<attached-image path="/data/attachments/pic-1.png" name="chart.png" />\n<attached-file path="/data/files/report.pdf" name="report.pdf" />',
+  );
+
+  r = await run(env, fetchImpl, "POST", "/zem/omb/cos", {
+    body: { text: "read this", attachments: [{ path: "/home/someone/.ssh/id_ed25519" }] },
+  });
+  assert.equal(r.res.status, 400);
+  assert.equal(calls.filter((c) => c.path === "/api/bots/cos-1/messages").length, 1);
+});
+
+test("upload refuses non-image pictures, empty and oversized bodies", async () => {
+  const { env } = paired();
+  const { fetchImpl } = fakeOmb({ bots: [COS] });
+  let r = await run(env, fetchImpl, "POST", "/zem/omb/upload?kind=image", {
+    raw: Buffer.from("x"),
+    headers: { "content-type": "image/svg+xml" },
+  });
+  assert.equal(r.res.status, 415);
+  r = await run(env, fetchImpl, "POST", "/zem/omb/upload?kind=file", { raw: Buffer.alloc(0) });
+  assert.equal(r.res.status, 400);
+  r = await run(env, fetchImpl, "POST", "/zem/omb/upload?kind=file", {
+    raw: Buffer.from("x"),
+    headers: { "content-length": String(26 * 1024 * 1024) },
+  });
+  assert.equal(r.res.status, 413);
+});
+
+test("pictures come back as images only, and an <img> needs no custom header", async () => {
+  const { env } = paired();
+  const { fetchImpl } = fakeOmb({ bots: [COS] });
+  let r = await run(env, fetchImpl, "GET", "/zem/omb/attachment/pic-1.png", {
+    headers: { "x-zem-omb": undefined },
+  });
+  assert.equal(r.res.status, 200);
+  assert.equal(r.res.headers["content-type"], "image/png");
+  assert.equal(r.res.headers["content-security-policy"], "sandbox");
+  r = await run(env, fetchImpl, "GET", "/zem/omb/attachment/evil.svg", {
+    headers: { "x-zem-omb": undefined },
+  });
+  assert.equal(r.res.status, 404);
+  r = await run(env, fetchImpl, "GET", "/zem/omb/attachment/..%2Fsecret", {
+    headers: { "x-zem-omb": undefined },
+  });
+  assert.ok(r.res.status === 400 || r.res.status === 404);
+  // The tailnet login is still required without the header.
+  r = await run(env, fetchImpl, "GET", "/zem/omb/attachment/pic-1.png", {
+    headers: { "x-zem-omb": undefined, "tailscale-user-login": "x@y.z" },
+  });
+  assert.equal(r.res.status, 403);
+});
+
+test("the bridge never logs message text, file names or credentials", async () => {
+  const { env } = paired();
+  const { fetchImpl } = fakeOmb({ bots: [structuredClone(COS)] });
+  const seen = [];
+  const originals = {};
+  for (const k of ["log", "info", "warn", "error", "debug"]) {
+    originals[k] = console[k];
+    console[k] = (...a) => seen.push(a.join(" "));
+  }
+  try {
+    await run(env, fetchImpl, "POST", "/zem/omb/cos", { body: { text: "TOP SECRET WORDS" } });
+    await run(env, fetchImpl, "POST", "/zem/omb/cos", {
+      body: { text: "x", attachments: [{ path: "/nope" }] },
+    });
+    await run(env, fetchImpl, "GET", "/zem/omb/cos", { headers: { cookie: "t3_session=bad" } });
+  } finally {
+    Object.assign(console, originals);
+  }
+  assert.deepEqual(seen, []);
 });

@@ -78,9 +78,30 @@ Fallback: open the server's own address (stock UI). To remove it, stop the servi
 | Kanban                 | Threads in four columns by live state: Working, Waiting on you, In review (open PR), Done (marked done or merged in the last week). Follows the All / Work / Personal space. Sidebar entry or Mod+Alt+K, Esc closes. Cards show project, PR state and checks, running workers, and on Waiting cards a read-only link to the thread's Board card. A view only: nothing is dragged or stored, the Board stays the to-do list. Layout idea from [t3kanban](https://github.com/what1f/t3kanban). |
 | Spaces                 | Arc-style spaces you make yourself, each with its own projects, colour and icon. Switch at the foot of the sidebar, with a sideways swipe, Ctrl+1–9 (Alt+Shift+1–9 off Mac) or Ctrl+0 for All. Work defaults to blue and Personal to green. Each space keeps its own tabs, and switching brings back the tab you last had open there. All shows every space's tabs in space order. With both on, Mod+Alt+←/→ moves between tabs and adding Shift moves between spaces.                       |
 | Ask Chief of Staff     | A right-panel tab that asks your OpenMausBot Chief of Staff about the thread. Pair it in Settings → Labs → Oz Lab: Panels.                                                                                                                                                                                                                                                                                                                                                                   |
+| Chief of Staff chat | A button on every screen that opens your real Chief of Staff conversation (the same one as in OpenMausBot, not a copy), with pictures and files. A floating panel on desktop, a bottom sheet you can drag away on a phone. Sending from a thread adds its title, project, PR and state. Needs the Chief of Staff pairing and a sign-in on the Oz Lab address. |
 
 Work vs Personal comes from config only: a list of patterns matched against each project's
 folder, repo and title, plus a per-project override table. Nothing is hardcoded.
+
+## The OpenMausBot bridge (`/zem/omb`)
+
+`omb-bridge.cjs` runs inside `zem-web.js` and is the only place that holds the OpenMausBot
+pairing token (a file only your user can read, outside any repo). The web build calls same-origin
+`/zem/omb/...` routes and never sees a key. A request is answered only when all of these hold:
+
+1. The host opted in with `ZEM_OMB_LOGINS` (otherwise the bridge answers 503).
+2. It came through `tailscale serve` from a listed tailnet login.
+3. It carries the `X-Zem-Omb` header and a same-origin (or desktop-app) `Origin`.
+4. It carries a live T3 session for this environment with `orchestration:operate`: the bridge
+   forwards the cookie or bearer token to the T3 server's own `/api/auth/session` over loopback
+   (a positive answer is cached for 15 s, so a revoked session stops working within seconds).
+   DPoP sessions are refused because their proof cannot be replayed from here. The T3 Code
+   desktop frontend on another origin has no cookie for this address, so it needs the browser
+   address to use the chat.
+
+The bridge never logs message text, file names or credentials. Files go up through `/upload` and
+a send may only name files that route returned; pictures come back through `/attachment/<name>`
+as PNG, JPEG, WebP or GIF only.
 
 ## Build it yourself
 

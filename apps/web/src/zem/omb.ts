@@ -5,11 +5,20 @@
 
 export const ZEM_OMB_PATH = "/zem/omb";
 
+export interface ZemOmbAttachment {
+  readonly id: string;
+  readonly kind: "image" | "file" | "audio";
+  readonly name: string;
+  /** Stored file name of a picture, for the bridge's /attachment route. */
+  readonly image: string | null;
+}
+
 export interface ZemOmbChatLine {
   readonly id: string;
   readonly role: "user" | "bot";
   readonly text: string;
   readonly at?: number | string | undefined;
+  readonly attachments?: readonly ZemOmbAttachment[] | undefined;
 }
 
 /** OpenMausBot's own bookkeeping lines (activity digests), not something a person said. */
@@ -24,6 +33,22 @@ export interface ZemOmbChat {
   readonly working: boolean;
   readonly waiting: boolean;
   readonly openUrl: string | null;
+}
+
+/** The Chief of Staff's own OpenMausBot conversation, as the bridge's /cos route returns it. */
+export interface ZemCosConversation extends ZemOmbChat {
+  readonly bot: {
+    readonly id: string;
+    readonly name: string;
+    readonly state: ZemFleetState;
+  } | null;
+}
+
+export interface ZemUploaded {
+  readonly path: string;
+  readonly kind: "image" | "file";
+  readonly name: string;
+  readonly size: number;
 }
 
 export type ZemFleetState = "working" | "waiting" | "stuck" | "done" | "idle";
@@ -91,7 +116,8 @@ export function zemOmbCandidates(input: {
 
 async function call<T>(base: string, path: string, init?: RequestInit): Promise<T> {
   const headers: Record<string, string> = { "X-Zem-Omb": "1" };
-  if (init?.body) headers["Content-Type"] = "application/json";
+  if (typeof init?.body === "string") headers["Content-Type"] = "application/json";
+  else if (init?.body instanceof Blob && init.body.type) headers["Content-Type"] = init.body.type;
   const response = await fetch(`${base}${ZEM_OMB_PATH}${path}`, { ...init, headers });
   const body = (await response.json().catch(() => ({}))) as { error?: string; code?: string } & T;
   if (!response.ok) {
@@ -133,6 +159,21 @@ export const zemOmb = {
   fleet: (base: string) => call<{ bots: ZemFleetBot[] }>(base, "/fleet"),
   chat: (base: string, threadKey: string) =>
     call<ZemOmbChat>(base, `/chat?thread=${encodeURIComponent(threadKey)}`),
+  cos: (base: string) => call<ZemCosConversation>(base, "/cos"),
+  cosSend: (
+    base: string,
+    input: { text: string; sendId: string; attachments: readonly { path: string }[] },
+  ) =>
+    call<{ threadId: string; queued: boolean }>(base, "/cos", {
+      method: "POST",
+      body: JSON.stringify(input),
+    }),
+  /** Puts a picture or file on the OpenMausBot server; the reply names it for the next send. */
+  upload: (base: string, file: File, kind: "image" | "file") =>
+    call<ZemUploaded>(base, `/upload?kind=${kind}&name=${encodeURIComponent(file.name)}`, {
+      method: "POST",
+      body: file,
+    }),
   send: (base: string, input: { thread: string; title: string; text: string; sendId: string }) =>
     call<{ threadId: string; queued: boolean; openUrl: string | null }>(base, "/chat", {
       method: "POST",
@@ -140,14 +181,21 @@ export const zemOmb = {
     }),
 };
 
+/** Where a picture from the Chief of Staff's chat is served (same origin, behind the session). */
+export function zemOmbPictureUrl(base: string, stored: string): string {
+  return `${base}${ZEM_OMB_PATH}/attachment/${encodeURIComponent(stored)}`;
+}
+
 // ── Thread context ────────────────────────────────────────────────────────────
 
 export interface ZemThreadContextInput {
   readonly title: string | null | undefined;
   readonly project?: string | null | undefined;
   readonly branch: string | null | undefined;
+  /** Where the thread stands in words, such as "Waiting on you". */
+  readonly state?: string | null | undefined;
   readonly pullRequest?: { readonly number: number; readonly url: string } | null | undefined;
-  readonly messages: ReadonlyArray<{ readonly role: string; readonly text: string }>;
+  readonly messages?: ReadonlyArray<{ readonly role: string; readonly text: string }>;
 }
 
 const CONTEXT_MESSAGES = 6;
@@ -164,8 +212,9 @@ export function zemBuildThreadContext(input: ZemThreadContextInput): string {
   if (input.title) lines.push(`Thread: ${clip(input.title, 200)}`);
   if (input.project) lines.push(`Project: ${clip(input.project, 200)}`);
   if (input.branch) lines.push(`Branch: ${input.branch}`);
+  if (input.state) lines.push(`State: ${clip(input.state, 80)}`);
   if (input.pullRequest) lines.push(`PR: #${input.pullRequest.number} ${input.pullRequest.url}`);
-  const recent = input.messages
+  const recent = (input.messages ?? [])
     .filter(
       (message) =>
         (message.role === "user" || message.role === "assistant") && message.text.trim() !== "",
@@ -191,4 +240,27 @@ export function zemStripContext(text: string): string {
   const marker = "\n\n[Question]\n";
   const at = text.indexOf(marker);
   return at === -1 ? text : text.slice(at + marker.length);
+}
+
+// ── Attachment tags ───────────────────────────────────────────────────────────
+
+const ATTACHMENT_TAG = /<attached-(image|file) path="([^"]*)" name="([^"]*)" \/>/g;
+
+/** Splits the attachment tags OpenMausBot keeps in a message from the words around them. */
+export function zemParseAttachmentTags(text: string): {
+  readonly text: string;
+  readonly attachments: readonly ZemOmbAttachment[];
+} {
+  const attachments: ZemOmbAttachment[] = [];
+  const rest = text.replace(ATTACHMENT_TAG, (_tag, kind: string, path: string, name: string) => {
+    const stored = path.split(/[\\/]/).at(-1) ?? "";
+    attachments.push({
+      id: `tag-${attachments.length}`,
+      kind: kind === "image" ? "image" : "file",
+      name: name || stored || "file",
+      image: kind === "image" && stored ? stored : null,
+    });
+    return "";
+  });
+  return { text: rest.trim(), attachments };
 }

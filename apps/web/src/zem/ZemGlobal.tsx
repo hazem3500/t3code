@@ -11,6 +11,7 @@ import {
 } from "../components/ui/select";
 import { cn } from "../lib/utils";
 import { useProjects, useQuietThreadShells } from "../state/entities";
+import { ZemCosChat } from "./ZemCosChat";
 import { ZemKanban, ZemKanbanEntry } from "./ZemKanban";
 import { ZemJumpPalette } from "./ZemPalette";
 import { ZemSpaceEffects, ZemSpaceHeader, useZemSpaceOf } from "./ZemSpaces";
@@ -35,6 +36,7 @@ export function ZemGlobal() {
       <ZemJumpPalette />
       <ZemKanban />
       <ZemSpaceEffects />
+      <ZemCosChat />
     </>
   );
 }
