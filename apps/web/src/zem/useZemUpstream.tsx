@@ -9,11 +9,8 @@ export function useZemUpstream() {
   const show = useZemStore((state) => state.showUpstream);
   const update = useZemStore((state) => state.update);
   const accounts = useZemStore((state) => state.githubAccounts);
-  const workPatterns = useZemStore((state) => state.workPatterns);
   const projects = useProjects();
-  const keys = enabled
-    ? upstreamRepositoryKeys(projects, { accounts, workPatterns })
-    : new Set<string>();
+  const keys = enabled ? upstreamRepositoryKeys(projects, { accounts }) : new Set<string>();
   const hiding = enabled && !show && keys.size > 0;
   return {
     /** The page offers the switch: some project is a fork. */

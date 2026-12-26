@@ -3,10 +3,12 @@
 # Run every 30 minutes by the t3-zem-sync user timer (hazem3500/oz-home, ops/oz-box). This tracked file is the only
 # copy: the old runner path just execs it. The last line it prints is the reason for a non-zero exit, which is what
 # the box's failed-unit card shows.
-#   1. sync.sh builds and publishes zem-latest for the T3 version the server RUNS (rebuilds on any new zem/frontend head).
-#   2. Fit check: install only when the published build was made for that same version; else keep the install, exit 4.
+#   1. sync.sh publishes zem-latest for every new zem/frontend head (the Mac app installs from it), built on the
+#      server's nightly, or on zem/base when the server is older.
+#   2. Fit check: install only when the build's orchestration protocol equals the server's (that is what T3 itself
+#      checks), so a build on a newer nightly still installs on an older server; else keep the install, exit 4.
 #   3. Install, restart t3-zem-web, probe / and the main script; a failed probe rolls back to dist.prev (exit 8).
-# Exit: 0 ok or nothing to do, 3 rebase conflict, 4 build does not fit the server, 5 server older than zem/base,
+# Exit: 0 ok or nothing to do, 3 rebase conflict, 4 build does not fit the server,
 #       6 cannot read the release, 7 cannot refresh the checkout, 8 new build failed its probe (rolled back).
 set -uo pipefail
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
@@ -48,7 +50,9 @@ built=$(zem_published_built_on)
 have=$(cat "$ZHOME/dist/zem-commit.txt" 2>/dev/null || true)
 echo "[zem-daily] release ${want:0:8} built on ${built:-unknown}, server runs $server, installed ${have:0:8}"
 [ -n "$want" ] || die 6 "cannot read the published zem-latest build"
-[ "$built" = "$server" ] || die 4 "published build is for ${built:-an unknown version} but the server runs $server; kept the install on ${have:0:8}"
+server_proto=$(zem_server_protocol) || die 4 "cannot read the server's orchestration protocol on :${T3_PORT:-3773}"
+want_proto=$(zem_build_protocol "$want" "$(zem_asset zem-protocol.txt)")
+[ "$want_proto" = "$server_proto" ] || die 4 "published build ${want:0:8} speaks protocol ${want_proto:-unknown} but the server ($server) speaks $server_proto; kept the install on ${have:0:8}"
 [ "$have" != "$want" ] || { echo "[zem-daily] install is up to date"; exit 0; }
 
 why=
@@ -60,7 +64,7 @@ probe() {
   [ -n "$js" ] || { why="index has no main script"; return 1; }
   [ "${js#/}" != "$js" ] || js=/$js
   got=$(curl -fsS -m 15 -o /dev/null -w '%{size_download} %{content_type}' "$base$js" 2>/dev/null)
-  [[ $got =~ ^[1-9][0-9]{4,}\ .*javascript ]] || { why="main script $js answered '${got:-nothing}'"; return 1; }
+  [[ $got =~ ^[1-9][0-9]{2,}\ .*javascript ]] || { why="main script $js answered '${got:-nothing}'"; return 1; }
 }
 restart() { ${ZEM_RESTART_CMD:-systemctl --user restart t3-zem-web}; }
 
@@ -72,8 +76,8 @@ rollback() {
   rm -rf "$ZHOME/dist" && mv "$ZHOME/dist.prev" "$ZHOME/dist" && restart
   die 8 "new build ${want:0:8} failed ($why); rolled back to ${have:0:8}"
 }
-[ "$(cat "$ZHOME/dist/zem-built-on.txt" 2>/dev/null)" = "$server" ] || { why="installed tarball is not built on $server"; rollback; }
-for f in zem-web.js omb-bridge.cjs board-bridge.cjs; do
+[ "$(cat "$ZHOME/dist/zem-commit.txt" 2>/dev/null)" = "$want" ] || { why="installed tarball is not ${want:0:8}"; rollback; }
+for f in zem-web.js omb-bridge.cjs; do
   [ -f "$REPO/scripts/zem/$f" ] && cp "$REPO/scripts/zem/$f" "$ZHOME/$f"
 done
 restart

@@ -41,24 +41,17 @@ export function mostCommonOwners(projects: ReadonlyArray<ProjectWithRepository>)
   return top === 0 ? [] : [...counts].filter(([, count]) => count === top).map(([owner]) => owner);
 }
 
-/**
- * Repositories whose owner is not yours: not one of `accounts` (else the most common owner), and
- * not matching a work pattern, which is how an org you work in stays visible.
- */
+/** Repositories whose owner is not one of `accounts` (else the most common owner). */
 export function upstreamRepositoryKeys(
   projects: ReadonlyArray<ProjectWithRepository>,
-  options: { readonly accounts: string; readonly workPatterns: string },
+  options: { readonly accounts: string },
 ): ReadonlySet<string> {
   const listed = parseZemPatterns(options.accounts);
   const mine = new Set(listed.length > 0 ? listed : mostCommonOwners(projects));
-  const patterns = parseZemPatterns(options.workPatterns).map((pattern) =>
-    pattern.replace(/\/+$/, ""),
-  );
   const hidden = new Set<string>();
   for (const { host, scope } of bindingsOf(projects)) {
     const owner = ownerOf(scope);
-    if (mine.has(owner) || patterns.some((pattern) => pattern !== "" && owner.includes(pattern)))
-      continue;
+    if (mine.has(owner)) continue;
     hidden.add(upstreamKey(host, scope));
   }
   return hidden;

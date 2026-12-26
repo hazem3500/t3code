@@ -115,7 +115,8 @@ import {
 } from "../keybindings";
 import { isModelPickerOpen } from "../modelPickerVisibility";
 import { isMacPlatform } from "~/lib/utils";
-import { ZemSidebarFilterBar, useZemThreadFilter } from "~/zem/ZemGlobal";
+import { useZemThreadFilter } from "~/zem/ZemGlobal";
+import { ZemSpaceHeader } from "~/zem/ZemSpaces";
 import {
   ZEM_CALM_ROW_LAYOUT,
   useZemCalmRows,
@@ -4020,7 +4021,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         }
       >
         <SidebarGroup className="flex-1" role="presentation">
-          <ZemSidebarFilterBar />
+          <ZemSpaceHeader />
           {showRecentSearches ? (
             <>
               <SidebarRecentSearches

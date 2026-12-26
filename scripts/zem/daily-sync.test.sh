@@ -8,14 +8,17 @@ PORT=$((20000 + RANDOM % 20000))
 mkdir -p "$W/bin" "$W/home/dist" "$W/fix"
 
 # Fixtures: a good build (index + a >10 kB script) and a broken one (index points at a missing script).
-mk() { # name commit built-on with-script
+mk() { # name commit built-on with-script [protocol]
   mkdir -p "$W/fix/$1/assets"; printf '%s' "$2" >"$W/fix/$1/zem-commit.txt"; printf '%s' "$3" >"$W/fix/$1/zem-built-on.txt"
+  printf '%s' "${5:-2}" >"$W/fix/$1/zem-protocol.txt"
   printf '<script type="module" src="/assets/index-x.js"></script>' >"$W/fix/$1/index.html"
   [ "$4" = 1 ] && head -c 20000 /dev/zero | tr '\0' 'a' >"$W/fix/$1/assets/index-x.js"
 }
 mk old oldoldoldold v1.0.0-nightly.1 1
 mk good newnewnewnew v1.0.0-nightly.1 1
 mk broken badbadbadbad v1.0.0-nightly.1 0
+mk newer newerbasebld v1.0.0-nightly.9 1
+mk proto3 proto3proto3 v1.0.0-nightly.1 1 3
 cp -a "$W/fix/old/." "$W/home/dist/"
 
 # Stubs: gh serves the "release" named in $W/rel; install swaps in $W/fix/$(cat $W/rel).
@@ -32,10 +35,10 @@ EOF
 chmod +x "$W/bin/gh" "$W/install"
 python3 -I -m http.server "$PORT" -d "$W/home/dist" --bind 127.0.0.1 >/dev/null 2>&1 & SRV=$!
 
-run() { # release-name server-tag
+run() { # release-name server-tag [server-protocol]
   echo "$1" >"$W/rel"
   W_FIX=$W/fix W_REL=$W/rel PATH="$W/bin:$PATH" XDG_RUNTIME_DIR=$W ZEM_DAILY_COPY=test ZEM_REPO=$REPO ZEM_HOME=$W/home ZEM_PORT=$PORT \
-    ZEM_SERVER_VERSION=$2 ZEM_SYNC_CMD=true ZEM_INSTALL_CMD="$W/install" ZEM_RESTART_CMD=true \
+    ZEM_SERVER_VERSION=$2 ZEM_SERVER_PROTOCOL=${3:-2} ZEM_SYNC_CMD=true ZEM_INSTALL_CMD="$W/install" ZEM_RESTART_CMD=true \
     bash "$REPO/scripts/zem/daily-sync.sh" >"$W/out" 2>&1
 }
 fails=0
@@ -46,8 +49,9 @@ check() { # name expected-exit expected-installed-commit
 sleep 1
 run good 1.0.0-nightly.1;   check "fitting build installs"               0 newnewnewnew
 run good 1.0.0-nightly.1;   check "nothing to do when up to date"        0 newnewnewnew
-run old  1.0.0-nightly.2;   check "build for another version is skipped" 4 newnewnewnew
-tail -1 "$W/out" | grep -q 'server runs v1.0.0-nightly.2' || { echo "FAIL last line is not the reason: $(tail -1 "$W/out")"; fails=$((fails + 1)); }
-run broken 1.0.0-nightly.1; check "failed probe rolls back to dist.prev" 8 newnewnewnew
+run proto3 1.0.0-nightly.2; check "build for another protocol is skipped" 4 newnewnewnew
+tail -1 "$W/out" | grep -q 'speaks protocol 3' || { echo "FAIL last line is not the reason: $(tail -1 "$W/out")"; fails=$((fails + 1)); }
+run newer 1.0.0-nightly.1;  check "newer-base build installs on an older server with the same protocol" 0 newerbasebld
+run broken 1.0.0-nightly.1; check "failed probe rolls back to dist.prev" 8 newerbasebld
 tail -1 "$W/out" | grep -q 'rolled back' || { echo "FAIL last line is not the reason: $(tail -1 "$W/out")"; fails=$((fails + 1)); }
 exit $((fails > 0))

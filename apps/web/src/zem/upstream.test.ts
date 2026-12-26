@@ -4,7 +4,7 @@ import { describe, expect, it } from "vite-plus/test";
 import { mostCommonOwners, upstreamKey, upstreamRepositoryKeys } from "./upstream";
 
 const github = SourceControlProviderKind.make("github");
-const NONE = { accounts: "", workPatterns: "" };
+const NONE = { accounts: "" };
 
 /** A checkout whose only configured remote is `remoteName`, so the repository is that remote's. */
 const repo = (key: string, remoteName = "origin") => ({
@@ -51,9 +51,9 @@ describe("upstreamRepositoryKeys", () => {
     ]);
   });
 
-  it("keeps an org that matches a work pattern", () => {
+  it("keeps an org listed in the accounts setting", () => {
     const projects = [...mine, repo("github.com/toggl/track")];
-    expect(upstreamRepositoryKeys(projects, { accounts: "", workPatterns: "toggl" }).size).toBe(0);
+    expect(upstreamRepositoryKeys(projects, { accounts: "me, toggl" }).size).toBe(0);
     expect(upstreamRepositoryKeys(projects, NONE).size).toBe(1);
   });
 
