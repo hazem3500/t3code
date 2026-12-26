@@ -7,7 +7,9 @@ import { Kbd, KbdGroup } from "../components/ui/kbd";
 import { Switch } from "../components/ui/switch";
 import { isMacPlatform } from "../lib/utils";
 import { ZemSpacesSettings } from "./ZemSpacesSettings";
+import { useProjects } from "../state/entities";
 import { useEnvironments } from "../state/environments";
+import { mostCommonOwners } from "./upstream";
 import { zemOmb } from "./omb";
 import { useZemOmbBridge } from "./ZemCos";
 import { ZEM_DEFAULTS, useZemFlag, useZemStore, type ZemFlag } from "./store";
@@ -42,6 +44,11 @@ const FLAGS: readonly FlagCopy[] = [
     ],
   },
   {
+    flag: "calmThread",
+    title: "Calm thread",
+    description: "A finished turn folds what the agent did into one line above its answer.",
+  },
+  {
     flag: "threadTabs",
     title: "Thread tabs",
     description: "Tabs above the chat.",
@@ -56,9 +63,10 @@ const FLAGS: readonly FlagCopy[] = [
     description: "Each project shows its own logo.",
   },
   {
-    flag: "boardPanel",
-    title: "Thread overview",
-    description: "Status, decisions and PRs in a side tab.",
+    flag: "sideView",
+    title: "Side view",
+    description:
+      "The latest picture or preview beside a thread, one sentence on what is happening, and the one thing to do next.",
     keys: [
       ["⌘", "⇧", "B"],
       ["Ctrl", "Shift", "B"],
@@ -68,6 +76,11 @@ const FLAGS: readonly FlagCopy[] = [
     flag: "workdayGuard",
     title: "Day-off guard",
     description: "Guarded spaces ask before sending on days off.",
+  },
+  {
+    flag: "hideUpstream",
+    title: "Hide fork upstreams",
+    description: "Issues and Pull requests skip repos you don’t own, with a Show upstream switch.",
   },
   {
     flag: "chiefOfStaff",
@@ -137,6 +150,30 @@ const inputClass =
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
+function GithubAccountsRow() {
+  const accounts = useZemStore((state) => state.githubAccounts);
+  const update = useZemStore((state) => state.update);
+  const auto = mostCommonOwners(useProjects()).join(", ");
+  return (
+    <SettingsRow
+      id="zem-github-accounts"
+      title="My GitHub accounts"
+      devicePreference
+      description="Repos owned by these accounts are yours, and an org you work in goes here too. Others count as upstream."
+    >
+      <div className="mt-3">
+        <input
+          aria-label="My GitHub accounts"
+          className={`${inputClass} w-full`}
+          placeholder={auto === "" ? "for example: my-login, my-org" : `Auto: ${auto}`}
+          value={accounts}
+          onChange={(event) => update({ githubAccounts: event.target.value })}
+        />
+      </div>
+    </SettingsRow>
+  );
+}
+
 function MoreRow() {
   const state = useZemStore();
   return (
@@ -175,7 +212,7 @@ function MoreRow() {
         </Field>
         <Field
           label="Board URL"
-          hint="Card links to this address show in a thread's Overview and open in the Board. Leave empty to hide them."
+          hint="Card links to this address show in a thread's side view and open in the Board. Leave empty to hide them."
         >
           <input
             className={inputClass}
@@ -338,6 +375,7 @@ export function ZemLabSettings() {
         </summary>
         <SettingsSection id="zem-lab-options" title="Options">
           <MoreRow />
+          <GithubAccountsRow />
           <ChiefOfStaffRow />
         </SettingsSection>
         <ZemSpacesSettings />

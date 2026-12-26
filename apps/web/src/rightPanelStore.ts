@@ -34,7 +34,6 @@ const RIGHT_PANEL_KINDS = [
   "thread",
   "linked-thread",
   "workflow-run",
-  "zem-board",
   "zem-cos",
 ] as const;
 export type RightPanelKind = (typeof RIGHT_PANEL_KINDS)[number];
@@ -96,8 +95,6 @@ export type RightPanelSurface =
     }
   | { id: "pull-requests"; kind: "pull-requests" }
   | { id: "subagents"; kind: "subagents" }
-  /** Oz Lab: the Board page set in Settings → Labs. */
-  | { id: "zem-board"; kind: "zem-board" }
   /** Oz Lab: Ask Chief of Staff, through the OpenMausBot bridge. */
   | { id: "zem-cos"; kind: "zem-cos" }
   /**
@@ -368,8 +365,6 @@ const singletonSurface = (
       return { id: "pull-requests", kind };
     case "subagents":
       return { id: "subagents", kind };
-    case "zem-board":
-      return { id: "zem-board", kind };
     case "zem-cos":
       return { id: "zem-cos", kind };
     case "device":

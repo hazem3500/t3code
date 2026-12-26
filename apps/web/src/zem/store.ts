@@ -22,14 +22,16 @@ export { zemProjectKey, type ZemProjectLike };
 
 export const ZEM_FLAGS = [
   "workdayGuard",
-  "boardPanel",
+  "sideView",
   "threadTabs",
+  "calmThread",
   "chiefOfStaff",
   "cosChat",
   "spaces",
   "projectLogos",
   "threadPulse",
   "stuckThreads",
+  "hideUpstream",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -60,6 +62,10 @@ export interface ZemConfig {
   /** The calm sidebar setup (Done folded away) ran once, the first time Spaces was on. */
   readonly spacesIntroduced: boolean;
   readonly pulseKeepPinned: readonly string[];
+  /** The "Show upstream" switch on the Issues and Pull requests pages, kept across visits. */
+  readonly showUpstream: boolean;
+  /** GitHub owners that count as yours, comma separated. Empty means the most common owner. */
+  readonly githubAccounts: string;
 }
 
 export interface ZemState extends ZemConfig {
@@ -85,6 +91,8 @@ export const ZEM_DEFAULTS: ZemConfig = {
   pinsMigrated: false,
   spacesIntroduced: false,
   pulseKeepPinned: [],
+  showUpstream: false,
+  githubAccounts: "",
 };
 
 /** Every flag starts on except the ones still waiting for a security review. */

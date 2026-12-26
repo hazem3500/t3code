@@ -24,10 +24,16 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta weekend work hours warning"],
   },
   {
-    id: "zem-boardPanel",
-    title: "Thread overview",
+    id: "zem-sideView",
+    title: "Side view",
     to: LABS,
-    searchTerms: ["oz lab beta overview board side panel status decisions"],
+    searchTerms: ["oz lab beta side view picture preview status next step panel"],
+  },
+  {
+    id: "zem-calmThread",
+    title: "Calm thread",
+    to: LABS,
+    searchTerms: ["oz lab beta fold worked commands files answer summary"],
   },
   {
     id: "zem-threadTabs",
