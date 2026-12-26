@@ -14,7 +14,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   BellDotIcon,
-  LayoutDashboardIcon,
+  PanelRightIcon,
   XIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -28,8 +28,8 @@ import { observeResize } from "../lib/observeResize";
 import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
 import { cn, isMacPlatform } from "../lib/utils";
 import { useProject, useQuietThreadShells, useThreadShell } from "../state/entities";
-import { waitingElsewhere } from "./overview";
-import { zemToggleBoardTab } from "./ZemBoard";
+import { waitingElsewhere } from "./threadLinks";
+import { zemToggleSideView } from "./sideViewState";
 import { useOpenThread } from "./ZemThreadChrome";
 import { useZemFlag, useZemStore } from "./store";
 import {
@@ -349,7 +349,7 @@ function ZemTitleTabStrip(props: {
 }) {
   const open = useOpenThread();
   const navigate = useNavigate();
-  const boardOn = useZemFlag("boardPanel");
+  const boardOn = useZemFlag("sideView");
   const shells = useQuietThreadShells();
   const tabs = useZemTabs((state) => state.tabs);
   const preview = useZemTabs((state) => state.preview);
@@ -603,15 +603,15 @@ function ZemTitleTabStrip(props: {
           render={
             <button
               type="button"
-              aria-label="Overview"
+              aria-label="Side view"
               data-zem="title-board"
               className="shrink-0 self-center rounded-md p-1 text-muted-foreground hover:bg-accent hover:text-foreground focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
-              onClick={() => zemToggleBoardTab(props.currentRef)}
+              onClick={() => zemToggleSideView(props.currentRef)}
             />
           }
-          label="Overview (Mod+Shift+B)"
+          label="Side view (Mod+Shift+B)"
         >
-          <LayoutDashboardIcon className="size-4" />
+          <PanelRightIcon className="size-4" />
         </SharedTooltipTrigger>
       ) : null}
     </div>

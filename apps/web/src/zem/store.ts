@@ -24,7 +24,7 @@ export { ZEM_DEFAULT_WORK_PATTERNS, parseZemPatterns, zemProjectKey, type ZemPro
 export const ZEM_FLAGS = [
   "projectTint",
   "workdayGuard",
-  "boardPanel",
+  "sideView",
   "originChip",
   "pingButtons",
   "imagePreviews",

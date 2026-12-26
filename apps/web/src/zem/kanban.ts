@@ -8,7 +8,7 @@ import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell
 import { resolveThreadListStatus } from "@t3tools/client-runtime/state/thread-status";
 import { isListedThreadLineage } from "@t3tools/contracts/orchestrationV2";
 
-import { boardLinks } from "./overview";
+import { boardLinks } from "./threadLinks";
 
 export type ZemKanbanColumnId = "working" | "waiting" | "review" | "done";
 

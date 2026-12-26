@@ -20,7 +20,7 @@ import { useThreadActions } from "../hooks/useThreadActions";
 import { writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { isMacPlatform } from "../lib/utils";
 import { useProjects, useQuietThreadShells } from "../state/entities";
-import { isWaitingOnYou } from "./overview";
+import { isWaitingOnYou } from "./threadLinks";
 import {
   ZEM_ALL_SPACE,
   zemDefaultSpace,

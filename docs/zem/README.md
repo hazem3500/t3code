@@ -66,7 +66,7 @@ Fallback: open the server's own address (stock UI). To remove it, stop the servi
 | Work and Personal tint | Blue stripe on Work threads and green on Personal in the sidebar, and a Work chip on the thread. |
 | Sidebar filter | All / Work / Personal switch, per-project hide, saved presets. |
 | Day-off guard | On chosen days off, Work threads show a banner and ask before sending. |
-| Thread overview | An Overview tab in the right panel: status, decisions, PRs, workers and changes for the thread. Open it from the "+" menu or Mod+Shift+B (toggles it). |
+| Side view | The work itself beside a thread: the newest picture or live preview page (tap opens Design mode, or the image viewer or preview until that lands), one plain sentence on what is happening and what comes next, and the one thing to do now (answer, merge, open, continue). Pull requests, helpers and files fold into one quiet line. Work with nothing to see shows what changed in plain words; a thread with nothing to say shows no side view. A column on wide windows, a strip under the header that pulls open as a sheet on phones and narrow windows. Mod+Shift+B or the title-bar button puts it away and brings it back. |
 | Thread origin | Chip showing who started a thread (bot, another thread, an agent) and a link to its card. |
 | Ping and Board buttons | One click adds a "ping me when done" or "use the board for decisions" line to the next message. Both texts are editable. |
 | Image link previews | Thumbnails under image links in messages. PR links keep upstream's preview card. |
