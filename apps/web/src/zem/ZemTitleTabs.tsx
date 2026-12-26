@@ -27,21 +27,28 @@ import { contextMenuSourceOf } from "../contextMenuSource";
 import { observeResize } from "../lib/observeResize";
 import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
 import { cn, isMacPlatform } from "../lib/utils";
-import { useProject, useQuietThreadShells, useThreadShell } from "../state/entities";
+import { useProject, useProjects, useQuietThreadShells, useThreadShell } from "../state/entities";
 import { waitingElsewhere } from "./overview";
 import { zemToggleBoardTab } from "./ZemBoard";
 import { useOpenThread } from "./ZemThreadChrome";
 import { useZemFlag, useZemStore } from "./store";
+import { ZEM_ALL_SPACE, zemDefaultSpace, zemSpaceResolver } from "./spaces";
 import {
   ZEM_PREVIEW_PIN_MS,
   useZemTabs,
+  zemBucketsSettled,
+  zemBucketsSpaceOf,
+  zemSpaceIds,
+  zemTabsAdopt,
   zemTabsClose,
   zemTabsMove,
   zemTabsOpenPinned,
-  zemTabsOrder,
   zemTabsPin,
+  zemTabsVisible,
   zemTabsVisit,
   zemThreadPath,
+  type ZemTabsBucket,
+  type ZemTabsState,
 } from "./tabs";
 
 // Tabs used to live in the device-wide Oz Lab config; a window with none starts from those.
@@ -50,7 +57,35 @@ if (
   sessionStorage.getItem("zem-tabs:v1") === null &&
   useZemStore.getState().tabs.length > 0
 ) {
-  useZemTabs.getState().apply((state) => ({ ...state, tabs: [...useZemStore.getState().tabs] }));
+  useZemTabs.setState({
+    legacy: { tabs: [...useZemStore.getState().tabs], preview: null, at: {} },
+  });
+}
+
+/** Puts a change on the space that holds `key`; a key no space holds goes to the default space. */
+function applyTabKey(key: string, change: (state: ZemTabsState) => ZemTabsState) {
+  const spaces = useZemStore.getState().spaces;
+  const space =
+    zemBucketsSpaceOf(useZemTabs.getState().buckets, key) ??
+    zemDefaultSpace(spaces)?.id ??
+    useZemStore.getState().activeSpace;
+  useZemTabs.getState().apply(space, change);
+}
+
+function shellsByKey(shells: readonly EnvironmentThreadShell[]) {
+  const map = new Map<string, EnvironmentThreadShell>();
+  for (const shell of shells)
+    map.set(scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)), shell);
+  return map;
+}
+
+/** The strip's tabs: the active space's, or every space's in space order for All. */
+function visibleTabs(
+  buckets: Readonly<Record<string, ZemTabsBucket>>,
+  spaces: ReturnType<typeof useZemStore.getState>["spaces"],
+  activeSpace: string,
+) {
+  return zemTabsVisible(buckets, zemSpaceIds(spaces, buckets), activeSpace);
 }
 
 /** Cmd/Ctrl+click in the sidebar: the thread opens in a pinned tab once its route shows. */
@@ -351,14 +386,16 @@ function ZemTitleTabStrip(props: {
   const navigate = useNavigate();
   const boardOn = useZemFlag("boardPanel");
   const shells = useQuietThreadShells();
-  const tabs = useZemTabs((state) => state.tabs);
-  const preview = useZemTabs((state) => state.preview);
-  const at = useZemTabs((state) => state.at);
+  const projects = useProjects();
+  const spaces = useZemStore((state) => state.spaces);
+  const activeSpace = useZemStore((state) => state.activeSpace);
+  const projectSpaces = useZemStore((state) => state.projectSpaces);
+  const threadSpaces = useZemStore((state) => state.threadSpaces);
+  const buckets = useZemTabs((state) => state.buckets);
+  const legacy = useZemTabs((state) => state.legacy);
   const apply = useZemTabs((state) => state.apply);
   const currentKey = scopedThreadKey(props.currentRef);
-  const byKey = new Map<string, EnvironmentThreadShell>();
-  for (const shell of shells)
-    byKey.set(scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)), shell);
+  const byKey = shellsByKey(shells);
   const path = zemThreadPath(currentKey, byKey);
   const root = path[0]!;
   const waiting = waitingElsewhere(
@@ -372,29 +409,76 @@ function ZemTitleTabStrip(props: {
     projectCwd: props.projectCwd,
     canShareWithGuest,
   });
+  const spaceOf = zemSpaceResolver(projects, spaces, { projectSpaces, threadSpaces });
+  const fallbackSpace = zemDefaultSpace(spaces)?.id ?? activeSpace;
+  const spaceOfKey = (key: string) => {
+    const shell = byKey.get(key);
+    return (shell ? spaceOf(shell, key) : null) ?? fallbackSpace;
+  };
+  const rootSpace = zemBucketsSpaceOf(buckets, root) ?? spaceOfKey(root);
+  const visible = visibleTabs(buckets, spaces, activeSpace);
+  const order = visible.order;
+  const rootPreview = buckets[rootSpace]?.preview ?? null;
 
-  // Every route change lands in a tab: the pinned one for its root, else the preview.
+  // Tabs saved before spaces move into the space of their thread, once threads are loaded.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- one-time migration of saved tabs
+  useEffect(() => {
+    if (legacy === null || shells.length === 0) return;
+    const keyed = shellsByKey(shells);
+    const resolve = zemSpaceResolver(projects, spaces, { projectSpaces, threadSpaces });
+    const fallback = zemDefaultSpace(spaces)?.id ?? activeSpace;
+    const spaceOfSaved = (key: string) => {
+      const shell = keyed.get(key);
+      return (shell ? resolve(shell, key) : null) ?? fallback;
+    };
+    useZemTabs.setState((state) => ({
+      buckets: zemTabsAdopt(legacy, spaceOfSaved, state.buckets),
+      legacy: null,
+    }));
+  }, [legacy, shells, projects, spaces, projectSpaces, threadSpaces, activeSpace]);
+
+  // Every route change lands in a tab: the pinned one for its root, else the preview. The route
+  // also decides the space: a thread opened from another space switches to its own.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the route is the source; tabs follow it
   useEffect(() => {
     const { pinNext } = useZemTabs.getState();
+    const space = useZemStore.getState().activeSpace;
     if (pinNext === currentKey) {
       useZemTabs.setState({ pinNext: null });
-      apply((state) => zemTabsOpenPinned(state, root, currentKey));
+      apply(rootSpace, (state) => zemTabsOpenPinned(state, root, currentKey), root);
     } else {
-      apply((state) => zemTabsVisit(state, root, currentKey));
+      apply(rootSpace, (state) => zemTabsVisit(state, root, currentKey), root);
     }
-  }, [apply, currentKey, root]);
+    if (space !== ZEM_ALL_SPACE && space !== rootSpace)
+      useZemStore.getState().update({ activeSpace: rootSpace });
+  }, [apply, currentKey, root, rootSpace]);
+
+  // Switching space shows that space's last tab; a space with none leaves the current view alone.
+  const seenSpace = useRef(activeSpace);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- a space switch moves the view
+  useEffect(() => {
+    if (seenSpace.current === activeSpace) return;
+    seenSpace.current = activeSpace;
+    if (activeSpace === ZEM_ALL_SPACE) return;
+    const state = useZemTabs.getState();
+    if (zemBucketsSpaceOf(state.buckets, root) === activeSpace) return;
+    const last = state.buckets[activeSpace]?.last;
+    if (last) {
+      const ref = parseScopedThreadKey(last);
+      if (ref) open(ref);
+    }
+  }, [activeSpace, open, root]);
 
   // A preview that stays open long enough becomes a normal tab.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dwell timer for the preview tab
   useEffect(() => {
-    if (preview === null || preview !== root) return;
+    if (rootPreview !== root) return;
     const timer = window.setTimeout(
-      () => apply((state) => zemTabsPin(state, root)),
+      () => applyTabKey(root, (state) => zemTabsPin(state, root)),
       ZEM_PREVIEW_PIN_MS,
     );
     return () => window.clearTimeout(timer);
-  }, [apply, preview, root]);
+  }, [rootPreview, root]);
 
   // Sending a message in a preview pins it.
   const lastSent = useRef<{ key: string; at: string | null } | null>(null);
@@ -404,19 +488,35 @@ function ZemTitleTabStrip(props: {
     const previous = lastSent.current;
     lastSent.current = { key: currentKey, at: sentAt };
     if (previous?.key === currentKey && sentAt !== null && previous.at !== sentAt) {
-      apply((state) => zemTabsPin(state, root));
+      applyTabKey(root, (state) => zemTabsPin(state, root));
     }
-  }, [apply, currentKey, root, sentAt]);
+  }, [currentKey, root, sentAt]);
 
-  const order = zemTabsOrder({ tabs, preview, at });
+  // A settled tab closes unless it is the one on screen; moving away from it closes it then.
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- settling happens on the server, the tabs follow
+  useEffect(() => {
+    const keyed = shellsByKey(shells);
+    useZemTabs.setState((state) => {
+      const next = zemBucketsSettled(
+        state.buckets,
+        root,
+        (key) => keyed.get(key)?.settledOverride === "settled",
+      );
+      return next === state.buckets ? state : { buckets: next };
+    });
+  }, [root, shells]);
+
   const showProject = new Set(order.map((key) => byKey.get(key)?.projectId)).size > 1;
   const showKey = (key: string) => {
     const ref = parseScopedThreadKey(key);
     if (ref) open(ref);
   };
   const closeTab = (key: string) => {
-    const result = zemTabsClose(useZemTabs.getState(), key);
-    apply(() => result.state);
+    const state = useZemTabs.getState();
+    const space = zemBucketsSpaceOf(state.buckets, key);
+    if (space === null) return;
+    const result = zemTabsClose(state.buckets[space]!, key);
+    apply(space, () => result.state);
     if (key !== root) return;
     if (result.next) showKey(result.next);
     else void navigate({ to: "/" });
@@ -432,7 +532,9 @@ function ZemTitleTabStrip(props: {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented) return;
       const mod = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
-      const list = zemTabsOrder(useZemTabs.getState());
+      const now = useZemStore.getState();
+      const shown = visibleTabs(useZemTabs.getState().buckets, now.spaces, now.activeSpace);
+      const list = shown.order;
       if (mod && !event.altKey && !event.shiftKey && event.key === "[") {
         if (path.length < 2) return;
         event.preventDefault();
@@ -466,7 +568,7 @@ function ZemTitleTabStrip(props: {
       }
       if (!target) return;
       event.preventDefault();
-      showKey(useZemTabs.getState().at[target] ?? target);
+      showKey(shown.at[target] ?? target);
     };
     window.addEventListener("keydown", onKeyDown, true);
     return () => window.removeEventListener("keydown", onKeyDown, true);
@@ -538,15 +640,15 @@ function ZemTitleTabStrip(props: {
             key={key}
             root={key}
             path={key === root ? path : null}
-            preview={key === preview}
+            preview={visible.previews.has(key)}
             showProject={showProject}
             onActivate={() => {
               if (key === root) return;
-              showKey(at[key] ?? key);
+              showKey(visible.at[key] ?? key);
             }}
             onOpen={showKey}
             onClose={() => closeTab(key)}
-            onPin={() => apply((state) => zemTabsPin(state, key))}
+            onPin={() => applyTabKey(key, (state) => zemTabsPin(state, key))}
             onContextMenu={
               key === root
                 ? (event) => {
@@ -561,7 +663,10 @@ function ZemTitleTabStrip(props: {
             onDrop={() => {
               const from = dragKey.current;
               dragKey.current = null;
-              if (from) apply((state) => zemTabsMove(state, from, key));
+              // Tabs move within a space; across spaces in All there is nowhere to put them.
+              const { buckets: now } = useZemTabs.getState();
+              if (!from || zemBucketsSpaceOf(now, from) !== zemBucketsSpaceOf(now, key)) return;
+              applyTabKey(key, (state) => zemTabsMove(state, from, key));
             }}
           />
         ))}
