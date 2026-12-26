@@ -206,13 +206,6 @@ html[data-zem-space-color]
   background-color: color-mix(in srgb, currentColor 24%, transparent) !important;
 }
 
-/* Kanban: the thread's panel toggles sit fixed in the top-right corner, above the Kanban header,
-   and mean nothing while it covers the thread. */
-html[data-zem-kanban-open] [data-workspace-titlebar-controls],
-html[data-zem-kanban-open] [data-panel-layout-controls] {
-  visibility: hidden;
-}
-
 /* Thread tabs: the title bar gets a base line, so the open tab's underline stands on something and
    thread text has an edge to scroll under. */
 [data-chat-header]:has([data-zem="title-tabs"]) {
