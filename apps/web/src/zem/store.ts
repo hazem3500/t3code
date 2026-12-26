@@ -24,6 +24,7 @@ export const ZEM_FLAGS = [
   "workdayGuard",
   "sideView",
   "threadTabs",
+  "calmThread",
   "chiefOfStaff",
   "spaces",
   "projectLogos",

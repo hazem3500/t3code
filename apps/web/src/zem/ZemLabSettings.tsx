@@ -42,6 +42,11 @@ const FLAGS: readonly FlagCopy[] = [
     ],
   },
   {
+    flag: "calmThread",
+    title: "Calm thread",
+    description: "A finished turn folds what the agent did into one line above its answer.",
+  },
+  {
     flag: "threadTabs",
     title: "Thread tabs",
     description: "Tabs above the chat.",

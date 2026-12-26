@@ -192,6 +192,7 @@ import { useThreadFindPositionReader } from "./useThreadFindPositionReader";
 import { ThreadActivityAnnouncer } from "./ThreadActivityAnnouncer";
 import { useStableHandoffRuns, useIncrementalTimelineRows, useStableRows } from "./useTimelineRows";
 import { useClientSettings } from "../../hooks/useSettings";
+import { useZemFlag } from "../../zem/store";
 import { useAtomValue } from "@effect/atom-react";
 import { serverEnvironment } from "../../state/server";
 
@@ -706,6 +707,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     }
   }
 
+  const calmLabels = useZemFlag("calmThread");
   const preferredToolCallVisibility = useClientSettings((settings) => settings.toolCallVisibility);
   // Find shows Zen as `hideAll`, but Zen ignores this toggle either way.
   const foldBackgroundUpdates = useClientSettings(
@@ -852,6 +854,7 @@ const ConversationTimeline = memo(function ConversationTimeline({
     toolCallVisibility,
     foldBackgroundUpdates,
     revealedMessageId,
+    calmLabels,
   });
   const rows = useStableRows(rawRows, listIdentityKey);
   // A long turn can page its user message out; that thread opens at the end like any other.

@@ -582,6 +582,53 @@ describe("deriveMessagesTimelineRows", () => {
     }
   });
 
+  it("counts commands and files in the fold label when calm labels are on", () => {
+    const runId = RunId.make("calm-run");
+    const time = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
+    const message = (id: string, second: number, role: "user" | "assistant"): TimelineEntry => ({
+      kind: "message",
+      id,
+      createdAt: time(second),
+      message: {
+        id: MessageId.make(id),
+        role,
+        text: id,
+        runId,
+        createdAt: time(second),
+        updatedAt: time(second),
+        streaming: false,
+      },
+    });
+    const work = (id: string, second: number, extra: Partial<WorkLogEntry>): TimelineEntry => ({
+      kind: "work",
+      id,
+      createdAt: time(second),
+      entry: { id, createdAt: time(second), runId, label: "Work", tone: "tool", ...extra },
+    });
+    const rows = (calmLabels: boolean) =>
+      deriveMessagesTimelineRows({
+        timelineEntries: [
+          message("prompt", 0, "user"),
+          work("cmd-1", 4, { itemType: "command_execution" }),
+          work("cmd-2", 6, { itemType: "command_execution" }),
+          work("edit", 8, { itemType: "file_change", changedFiles: ["a.ts", "b.ts"] }),
+          message("final", 30, "assistant"),
+        ],
+        latestRun: null,
+        isWorking: false,
+        turnDiffSummaries: [],
+        supportsConversationRollback: false,
+        calmLabels,
+      });
+
+    expect(rows(true).find((row) => row.kind === "turn-fold")).toMatchObject({
+      label: "Worked 30s · ran 2 commands · changed 2 files",
+    });
+    expect(rows(false).find((row) => row.kind === "turn-fold")).toMatchObject({
+      label: "Worked for 30s",
+    });
+  });
+
   it("splits a settled turn's work at each steer and keeps the total time on top", () => {
     const runId = RunId.make("steered-run");
     const time = (second: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, second)).toISOString();
