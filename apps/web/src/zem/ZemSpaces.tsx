@@ -25,7 +25,7 @@ import { hostPressureCulprit } from "@t3tools/contracts/resourceTelemetry";
 import { useUiStateStore } from "../uiStateStore";
 import { useConnectedEnvironmentIds } from "../state/environments";
 import { environmentHostPressureAtom } from "../state/presentation";
-import { isWaitingOnYou } from "./overview";
+import { isWaitingOnYou } from "./threadLinks";
 import { pulseWaitingBySpace } from "./threadPulse";
 import {
   ZEM_ALL_SPACE,
