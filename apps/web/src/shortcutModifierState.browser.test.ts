@@ -28,3 +28,18 @@ it("tracks physical modifiers and clears a missed release on the next shortcut",
   });
   expect(send("keyup", { ...rightShift, shiftKey: true }).shiftKey).toBe(false);
 });
+
+it("lets go of Command when the pointer shows its release was never seen", () => {
+  using _subscription = { [Symbol.dispose]: shortcutModifierStore.subscribe(() => {}) };
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Meta", code: "MetaLeft" }));
+  expect(shortcutModifierStore.getSnapshot().metaKey).toBe(true);
+
+  // The system swallowed the keyup (a screenshot shortcut); the next pointer move says no Command.
+  window.dispatchEvent(new PointerEvent("pointermove", { metaKey: false }));
+  expect(shortcutModifierStore.getSnapshot().metaKey).toBe(false);
+
+  window.dispatchEvent(new KeyboardEvent("keydown", { key: "Meta", code: "MetaLeft" }));
+  window.dispatchEvent(new PointerEvent("pointermove", { metaKey: true }));
+  expect(shortcutModifierStore.getSnapshot().metaKey).toBe(true);
+  window.dispatchEvent(new KeyboardEvent("keyup", { key: "Meta", code: "MetaLeft" }));
+});

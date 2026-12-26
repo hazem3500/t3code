@@ -2,6 +2,7 @@ import { formatModelSlugName } from "@t3tools/shared/model";
 import { useSharedThreadPullRequestBadge, useThreadPulsePullRequests } from "~/state/pullRequests";
 import { useZemFlag } from "~/zem/store";
 import {
+  projectPrefixNames,
   pulseLabel,
   pulseRow,
   THREAD_PULSE_LABEL,
@@ -9,6 +10,7 @@ import {
   type ThreadPulseStatus,
 } from "~/zem/threadPulse";
 import { ThreadPulseGlyph } from "~/zem/ThreadPulseGlyph";
+import { useRowSwipe } from "~/zem/useRowSwipe";
 import { ThreadStuckContinue } from "~/zem/ThreadStuckContinue";
 import { threadStuck } from "~/zem/threadStuck";
 import { useAssistantMessageText, useQuietThreadProjection } from "~/state/entities";
@@ -536,6 +538,8 @@ function SnoozeMenuButton(props: {
   environmentId: EnvironmentId;
   /** Set while the thread shows Woke: the button turns into the Woke alarm and the menu leads with Dismiss. */
   onDismissWoke: (() => void) | null;
+  /** The status sidebar calls snoozing Later. */
+  later?: boolean;
 }) {
   const { open, onOpenChange, onSnooze, timestampFormat, environmentId, onDismissWoke } = props;
   const gt = useGT();
@@ -579,7 +583,9 @@ function SnoozeMenuButton(props: {
         },
         onMouseDown: (event: ReactMouseEvent) => event.preventDefault(),
       })}
-      aria-label={onDismissWoke ? gt`Woke from snooze` : gt`Snooze thread`}
+      aria-label={
+        onDismissWoke ? gt`Woke from snooze` : props.later ? gt`Later` : gt`Snooze thread`
+      }
       onClick={(event) => {
         event.stopPropagation();
         if (!ready) onOpenChange(true);
@@ -594,7 +600,7 @@ function SnoozeMenuButton(props: {
   const trigger = (
     <SharedTooltipTrigger
       render={ready ? <MenuTrigger render={button} /> : button}
-      label={onDismissWoke ? gt`Woke from snooze` : <T>Snooze thread</T>}
+      label={onDismissWoke ? gt`Woke from snooze` : props.later ? gt`Later` : <T>Snooze thread</T>}
     >
       {onDismissWoke ? (
         <AlarmClockFilledIcon className="size-3" />
@@ -969,7 +975,7 @@ type SidebarThreadRowProps = {
   activeGroup?: boolean | undefined;
   layout: SidebarRowLayout;
   /** Status sidebar: the state and group the list put this row in. */
-  pulse?: { status: ThreadPulseStatus; group: PulseGroup } | undefined;
+  pulse?: { status: ThreadPulseStatus; group: PulseGroup; inNow: boolean } | undefined;
   navigationParent?: string | undefined;
   /** Read by the list motion, which fades a row that moves into or out of Working. */
   section?: SidebarSection | undefined;
@@ -1429,6 +1435,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   };
   const hasStatusSlotControls = props.settlementSupported || showSnoozeButton || hasUnsentDraft;
   const jumpHintLabel = snoozeMenuOpen ? null : props.jumpLabel;
+  const pulseEnabled = useZemFlag("threadPulse");
+  // Status sidebar, on a phone: a swipe left puts the row off until later, or brings a later row back.
+  const swipeRowRef = useRef<HTMLElement | null>(null);
+  const swipeHintRef = useRef<HTMLElement | null>(null);
+  const bringBack = variantAction === "unsnooze";
+  useRowSwipe(swipeRowRef, swipeHintRef, {
+    enabled: pulseEnabled && props.snoozeSupported && (bringBack || showSnoozeButton),
+    onCommit: () => (bringBack ? onUnsnooze(threadRef) : setSnoozeMenuOpen(true)),
+  });
   const handlePrClick = (event: ReactMouseEvent<HTMLElement>, targetUrl?: string) => {
     const url = targetUrl ?? pr?.url ?? currentLinkedPr?.url;
     if (!url) return;
@@ -1514,7 +1529,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
   const pressureNote = useThreadHostPressureNote(thread.environmentId, thread.id);
   // The logo already names the project, so a title does not repeat it.
-  const pulseName = pulseLabel(thread, props.project ? [props.projectDisplayName] : []);
+  const pulseName = pulseLabel(
+    thread,
+    props.project ? projectPrefixNames(props.project, props.projectDisplayName) : [],
+  );
   const pulseTitle =
     pulseName.title ??
     (props.projectDisplayName
@@ -1559,16 +1577,11 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
       : pulseModel.reason.text
     : null;
   const pulseLineContent = pulseReasonText ? (
-    <span
-      className={cn(
-        "min-w-0 line-clamp-2 break-words",
-        pulseModel.reason?.failing && "text-destructive-foreground",
-        pulseStatus === "needs-you" && !pulseModel.reason?.failing && "text-foreground/80",
-      )}
-    >
-      {pulseReasonText}
-    </span>
+    <span className="min-w-0 line-clamp-2 break-words">{pulseReasonText}</span>
   ) : null;
+  // One line per row. The reason shows on hover, for the open thread, and on a stuck row, where
+  // it comes with Continue once the Stuck line is open.
+  const pulseReasonShown = props.isActive || pulseGroup === "stuck";
   const detailsTooltip = (
     <SidebarThreadTooltip
       thread={checkoutThread}
@@ -2202,6 +2215,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
         {...(fileDropHandlers ?? {})}
         className={cn(
           "list-none",
+          pulseEnabled && "relative",
           !outline && skipOffscreenClassName,
           sortable?.isDragging && "relative z-20",
           props.followsGroupDrag && "z-20 bg-sidebar",
@@ -2228,12 +2242,26 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             <span className="absolute start-0 top-0 h-[calc(--spacing(4.5)+1px)] w-full rounded-es border-s border-b border-current" />
           </span>
         ) : null}
+        {pulseEnabled ? (
+          <span
+            ref={swipeHintRef}
+            aria-hidden
+            data-zem="swipe-later"
+            className="pointer-events-none absolute inset-y-0 end-3 flex items-center gap-1 text-xs text-muted-foreground opacity-0"
+          >
+            <ClockIcon className="size-3" />
+            {bringBack ? <T>Bring back</T> : <T>Later</T>}
+          </span>
+        ) : null}
         <ThreadHoverCardTrigger
           card={detailsTooltip}
           disabled={isRenaming || snoozeMenuOpen || sortable?.isDragging || props.preview}
           render={
             <div
-              ref={rowRef}
+              ref={(row) => {
+                swipeRowRef.current = row;
+                return rowRef(row);
+              }}
               role="button"
               tabIndex={0}
               data-sidebar-row={threadKey}
@@ -2256,6 +2284,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                   : "flex h-9 items-center gap-2.5 px-2.5",
                 // Lines titles up with the folder name, past its chevron and icon.
                 outline ? "ps-3" : inFolder && "ps-9",
+                pulseEnabled && "touch-pan-y",
               )}
               onClick={handleClick}
               onFocusCapture={prepareSnooze}
@@ -2291,7 +2320,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 )}
               >
                 {pulseEnabled ? (
-                  <ThreadPulseGlyph status={pulseStatus} group={pulseGroup} />
+                  <ThreadPulseGlyph status={pulseStatus} />
                 ) : props.project ? (
                   <ProjectFavicon
                     project={props.project}
@@ -2313,13 +2342,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
             {!pulseEnabled && outline && shows("projectIcon") ? projectFavicon : null}
             {pulseEnabled ? null : draftIndicator}
             {title}
-            {pulseEnabled && isUnread ? (
-              <span
-                aria-hidden
-                data-zem="thread-pulse-unread"
-                className="size-1.5 shrink-0 rounded-full bg-info"
-              />
-            ) : null}
             {pulseEnabled ? null : outline ? (
               // The title keeps most of the line: a long machine name truncates first.
               <span className="flex max-w-[40%] min-w-0 items-center gap-1.5">
@@ -2363,7 +2385,8 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     snoozeMenuOpen && "pointer-events-none absolute right-0 opacity-0",
                   )}
                 >
-                  {pulseEnabled ? (
+                  {pulseEnabled &&
+                  !(variantAction === "unsnooze" && props.snoozedUntil !== null) ? (
                     <span className="text-xs">
                       {pulseStatus === "running" ? (
                         <WorkingDuration
@@ -2459,6 +2482,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                     {showSnoozeButton ? (
                       <SnoozeMenuButton
                         prepare={snoozePrepared}
+                        later={pulseEnabled}
                         open={snoozeMenuOpen}
                         onOpenChange={handleSnoozeOpenChange}
                         onSnooze={handleSnoozePreset}
@@ -2501,13 +2525,15 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 data-zem="thread-pulse-subtitle"
                 className={cn(
                   // inline-size containment: a long reason must not widen the list's shrink-to-fit scroll content.
-                  "flex w-full min-w-0 items-start gap-2 text-xs leading-4 text-muted-foreground tabular-nums [contain:inline-size]",
+                  "w-full min-w-0 items-start gap-2 text-xs leading-4 text-muted-foreground tabular-nums [contain:inline-size]",
+                  pulseReasonShown ? "flex" : "hidden group-any-hover/sidebar-row:flex",
                   props.project ? "ps-11.5" : "ps-5.5",
-                  pulseStatus === "stuck" && "text-destructive-foreground",
                 )}
               >
                 {pulseLineContent}
-                {pulseStatus === "stuck" ? <ThreadStuckContinue thread={thread} /> : null}
+                {pulseStatus === "stuck" && pulseGroup === "stuck" ? (
+                  <ThreadStuckContinue thread={thread} />
+                ) : null}
               </div>
             ) : null
           ) : multiline ? (

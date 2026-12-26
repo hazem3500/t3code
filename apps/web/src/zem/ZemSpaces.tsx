@@ -19,9 +19,14 @@ import { Popover, PopoverPopup } from "../components/ui/popover";
 import { useThreadActions } from "../hooks/useThreadActions";
 import { writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { isMacPlatform } from "../lib/utils";
-import { useProjects, useQuietThreadShells } from "../state/entities";
+import { useDelegatedUnderParent, useProjects, useQuietThreadShells } from "../state/entities";
+import { useAtomValue } from "@effect/atom-react";
+import { hostPressureCulprit } from "@t3tools/contracts/resourceTelemetry";
+import { useUiStateStore } from "../uiStateStore";
+import { useConnectedEnvironmentIds } from "../state/environments";
+import { environmentHostPressureAtom } from "../state/presentation";
 import { isWaitingOnYou } from "./threadLinks";
-import { threadPulseStatus } from "./threadPulse";
+import { pulseWaitingBySpace } from "./threadPulse";
 import {
   ZEM_ALL_SPACE,
   zemDefaultSpace,
@@ -432,6 +437,20 @@ export function ZemSpaceEditorPopover(props: {
   );
 }
 
+/** Without the status sidebar there is no waiting line; count what is waiting on a person. */
+function legacyWaiting<T extends Parameters<typeof isWaitingOnYou>[0]>(
+  shells: readonly T[],
+  spaceOf: (shell: T) => string | null,
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  for (const shell of shells) {
+    if (!isWaitingOnYou(shell)) continue;
+    const space = spaceOf(shell);
+    if (space !== null) counts[space] = (counts[space] ?? 0) + 1;
+  }
+  return counts;
+}
+
 /** The switcher in the sidebar footer. Renders nothing while the flag is off. */
 export function ZemSpaceBar() {
   const active = useZemActiveSpace();
@@ -447,14 +466,25 @@ function ZemSpaceBarLive(props: { active: string }) {
   // The popover grows out of what was clicked: the "+" for a new space, the space itself to edit.
   const [anchor, setAnchor] = useState<{ el: HTMLElement; align: "start" | "end" } | null>(null);
   const pulseOn = useZemFlag("threadPulse");
-  const waiting: Record<string, number> = {};
-  for (const shell of shells) {
-    if (shell.archivedAt != null) continue;
-    // The status sidebar's Needs you list is the one that counts.
-    if (!(pulseOn ? threadPulseStatus(shell) === "needs-you" : isWaitingOnYou(shell))) continue;
-    const space = spaceOf(shell);
-    if (space !== null) waiting[space] = (waiting[space] ?? 0) + 1;
-  }
+  const hiddenProjects = useZemStore((state) => state.hiddenProjects);
+  const delegatedUnderParent = useDelegatedUnderParent();
+  const excludedIds = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
+  const connectedEnvironmentIds = useConnectedEnvironmentIds();
+  const hostPressures = useAtomValue(environmentHostPressureAtom, (value) =>
+    pulseOn ? value : null,
+  );
+  const sidebarShells = shells.filter((shell) => !excludedIds.includes(shell.environmentId));
+  // The status sidebar's waiting line is the one that counts, so both ask the same question.
+  const waiting = pulseOn
+    ? pulseWaitingBySpace(sidebarShells, {
+        delegatedUnderParent,
+        spaceOf,
+        hostStruggling: (shell) =>
+          connectedEnvironmentIds.includes(shell.environmentId) &&
+          hostPressureCulprit(hostPressures?.get(shell.environmentId), shell.id) !== null,
+        listed: (shell) => !hiddenProjects.includes(`${shell.environmentId}:${shell.projectId}`),
+      })
+    : legacyWaiting(sidebarShells, spaceOf);
   const keys = zemSpaceKeys(useZemFlag("threadTabs"));
   const landed = useLandedStore((state) => state.landed);
   return (

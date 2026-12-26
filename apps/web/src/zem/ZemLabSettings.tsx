@@ -27,12 +27,12 @@ const FLAGS: readonly FlagCopy[] = [
   {
     flag: "threadPulse",
     title: "Status sidebar",
-    description: "What needs you, what’s running, what’s done.",
+    description: "Now on top, the rest folded into quiet lines and Later.",
   },
   {
     flag: "stuckThreads",
     title: "Stuck threads",
-    description: "A Stuck group with a Continue button.",
+    description: "A Stuck line with a Continue button.",
   },
   {
     flag: "spaces",

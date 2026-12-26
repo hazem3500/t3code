@@ -34,10 +34,14 @@ function createShortcutModifierStore(ignoreEditable: boolean, view: Window = glo
   let stopTracking: (() => void) | null = null;
   const heldModifierCodes = new Map<string, keyof ShortcutModifierState>();
 
+  const anyHeld = (value: ShortcutModifierState) =>
+    value.metaKey || value.ctrlKey || value.altKey || value.shiftKey;
   const updateState = (next: ShortcutModifierState) => {
     if (areShortcutModifierStatesEqual(state, next)) return;
-    if (ignoreEditable && next.shiftKey !== state.shiftKey) {
-      if (next.shiftKey) {
+    // While any modifier counts as held, the pointer proves a release the page never saw: the
+    // system can swallow a keyup (a screenshot shortcut, a dictation tool) and leave hints stuck.
+    if (anyHeld(next) !== anyHeld(state)) {
+      if (anyHeld(next)) {
         view.addEventListener("pointermove", onPointer, true);
         view.addEventListener("pointerdown", onPointer, true);
       } else {
@@ -52,10 +56,7 @@ function createShortcutModifierStore(ignoreEditable: boolean, view: Window = glo
     heldModifierCodes.clear();
     updateState(EMPTY_SHORTCUT_MODIFIER_STATE);
   };
-  // A missed Shift release can leave immediate PR actions visible until the next key.
-  const onPointer = (event: PointerEvent) => {
-    if (!event.shiftKey) syncModifiers(event, null);
-  };
+  const onPointer = (event: PointerEvent) => syncModifiers(event, null);
   const stopTrackingPointer = () => {
     view.removeEventListener("pointermove", onPointer, true);
     view.removeEventListener("pointerdown", onPointer, true);
@@ -88,13 +89,18 @@ function createShortcutModifierStore(ignoreEditable: boolean, view: Window = glo
   const onFocus = (event: FocusEvent) => {
     if (ignoreEditable && isEditableFocused(event.target)) onResetEvent();
   };
+  const onVisibilityChange = () => {
+    if (view.document.visibilityState === "hidden") onResetEvent();
+  };
   const startTracking = () => {
     view.addEventListener("focusin", onFocus);
     view.addEventListener("keydown", onKeyboardEvent, true);
     view.addEventListener("keyup", onKeyboardEvent, true);
     view.addEventListener("paste", onResetEvent, true);
     view.addEventListener("blur", onResetEvent);
+    view.document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
+      view.document.removeEventListener("visibilitychange", onVisibilityChange);
       view.removeEventListener("focusin", onFocus);
       view.removeEventListener("keydown", onKeyboardEvent, true);
       view.removeEventListener("keyup", onKeyboardEvent, true);

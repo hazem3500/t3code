@@ -1,16 +1,12 @@
 import { useMessages } from "gt-react";
 import { cn } from "../lib/utils";
-import { observeVisibleAnimation } from "../lib/visibleAnimation";
-import { THREAD_PULSE_LABEL, type PulseGroup, type ThreadPulseStatus } from "./threadPulse";
+import { THREAD_PULSE_LABEL, type ThreadPulseStatus } from "./threadPulse";
 
-/** The state at the start of a row: a dot, or a ring while it works. */
-export function ThreadPulseGlyph({
-  status,
-  group,
-}: {
-  status: ThreadPulseStatus;
-  group: PulseGroup;
-}) {
+/**
+ * The state at the start of a row, one calm static mark: a ring while it works, a small accent dot
+ * when it waits on you, a faint dot otherwise. Nothing repaints, so a long list costs nothing.
+ */
+export function ThreadPulseGlyph({ status }: { status: ThreadPulseStatus }) {
   const m = useMessages();
   return (
     <span
@@ -19,23 +15,14 @@ export function ThreadPulseGlyph({
       data-zem-status={status}
       className="flex size-3.5 shrink-0 items-center justify-center"
     >
-      {status === "running" ? (
-        <span
-          ref={observeVisibleAnimation}
-          className="size-3 visible-animate-spin rounded-full border-2 border-info/40 border-t-info-foreground motion-reduce:animate-none"
-        />
-      ) : (
-        <span
-          className={cn(
-            "size-2 rounded-full",
-            status === "needs-you" && "bg-warning-foreground",
-            status === "stuck" && "bg-destructive-foreground",
-            status !== "needs-you" &&
-              status !== "stuck" &&
-              (group === "just-finished" ? "bg-success-foreground" : "bg-muted-foreground/40"),
-          )}
-        />
-      )}
+      <span
+        className={cn(
+          "rounded-full",
+          status === "running" && "size-2.5 border border-muted-foreground/60",
+          status === "waiting" && "size-2 bg-warning-foreground",
+          status !== "running" && status !== "waiting" && "size-1.5 bg-muted-foreground/35",
+        )}
+      />
     </span>
   );
 }

@@ -7,6 +7,7 @@
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
 
+import { EMPTY_NOW, type NowState } from "./now";
 import { zemProjectSpace } from "./spaces";
 import {
   ZEM_DEFAULT_SPACES,
@@ -60,7 +61,12 @@ export interface ZemConfig {
   readonly pinsMigrated: boolean;
   /** The calm sidebar setup (Done folded away) ran once, the first time Spaces was on. */
   readonly spacesIntroduced: boolean;
-  readonly pulseKeepPinned: readonly string[];
+  /** Status sidebar: what the user has their hands on, by thread key (`environmentId:threadId`). */
+  readonly now: NowState;
+  /** The first Now was filled from recent writing; after that it only follows the user. */
+  readonly nowSeeded: boolean;
+  /** Which quiet lines of the status sidebar are open; closed unless set. */
+  readonly quietOpen: Readonly<Record<string, boolean>>;
   /** The "Show upstream" switch on the Issues and Pull requests pages, kept across visits. */
   readonly showUpstream: boolean;
   /** GitHub owners that count as yours, comma separated. Empty means the most common owner. */
@@ -89,7 +95,9 @@ export const ZEM_DEFAULTS: ZemConfig = {
   spacePins: {},
   pinsMigrated: false,
   spacesIntroduced: false,
-  pulseKeepPinned: [],
+  now: EMPTY_NOW,
+  nowSeeded: false,
+  quietOpen: {},
   showUpstream: false,
   githubAccounts: "",
 };
