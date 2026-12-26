@@ -8,8 +8,12 @@ export function useZemUpstream() {
   const enabled = useZemFlag("hideUpstream");
   const show = useZemStore((state) => state.showUpstream);
   const update = useZemStore((state) => state.update);
+  const accounts = useZemStore((state) => state.githubAccounts);
+  const workPatterns = useZemStore((state) => state.workPatterns);
   const projects = useProjects();
-  const keys = enabled ? upstreamRepositoryKeys(projects) : new Set<string>();
+  const keys = enabled
+    ? upstreamRepositoryKeys(projects, { accounts, workPatterns })
+    : new Set<string>();
   const hiding = enabled && !show && keys.size > 0;
   return {
     /** The page offers the switch: some project is a fork. */
@@ -22,6 +26,8 @@ export function useZemUpstream() {
       (host === undefined
         ? [...keys].some((key) => key.endsWith(` ${repository.toLowerCase()}`))
         : keys.has(upstreamKey(host, repository))),
+    /** A list cursor key, `"<host> <scope>"`, as the server writes it. */
+    isHiddenCursor: (key: string) => hiding && keys.has(key.toLowerCase()),
     hiding,
   };
 }

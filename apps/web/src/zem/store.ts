@@ -101,6 +101,8 @@ export interface ZemConfig {
   readonly pulseKeepPinned: readonly string[];
   /** The "Show upstream" switch on the Issues and Pull requests pages, kept across visits. */
   readonly showUpstream: boolean;
+  /** GitHub owners that count as yours, comma separated. Empty means the most common owner. */
+  readonly githubAccounts: string;
 }
 
 export interface ZemState extends ZemConfig {
@@ -143,6 +145,7 @@ export const ZEM_DEFAULTS: ZemConfig = {
   spacesIntroduced: false,
   pulseKeepPinned: [],
   showUpstream: false,
+  githubAccounts: "",
 };
 
 /** Kept small: the newest links win. */

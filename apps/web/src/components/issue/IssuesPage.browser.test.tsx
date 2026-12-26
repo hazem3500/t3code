@@ -414,6 +414,21 @@ describe("IssuesPage selection", () => {
           origin: { canonicalKey: "github.com/me/web", remoteUrl: "https://github.com/me/web.git" },
         },
       },
+      ...["site", "blog"].map((name) => ({
+        environmentId,
+        id: ProjectId.make(`project-${name}`),
+        title: name,
+        repositoryIdentity: {
+          canonicalKey: `github.com/me/${name}`,
+          locator: {
+            source: "git-remote",
+            remoteName: "origin",
+            remoteUrl: `https://github.com/me/${name}.git`,
+          },
+          provider: "github",
+          displayName: `me/${name}`,
+        },
+      })),
     ];
     const page = issuePage("7", "Upstream issue", "next");
     const own = {
@@ -430,6 +445,7 @@ describe("IssuesPage selection", () => {
         {
           ...page,
           entries: [own, upstream],
+          nextCursors: { "github.com acme/web": "next" },
           errors: [
             {
               projectId: ProjectId.make("project-1"),
@@ -461,11 +477,13 @@ describe("IssuesPage selection", () => {
     );
     await expect.element(screen.getByText("My own issue")).toBeVisible();
     expect(screen.container.textContent).not.toContain("Upstream issue");
+    expect(screen.container.textContent).not.toContain("Load more");
     await expect.element(screen.getByText(/GitHub returned HTTP 502/)).toBeVisible();
     await expect.element(screen.getByRole("button", { name: "Retry" })).toBeVisible();
 
     await expect.element(screen.getByRole("switch", { name: "Show upstream" })).toBeInTheDocument();
     await act(() => useZemStore.getState().update({ showUpstream: true }));
     await expect.element(screen.getByText("Upstream issue")).toBeVisible();
+    await expect.element(screen.getByText("Load more")).toBeVisible();
   });
 });

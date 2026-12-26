@@ -10,6 +10,7 @@ import { ZemSpacesSettings } from "./ZemSpacesSettings";
 import { useProjects } from "../state/entities";
 import { useEnvironments } from "../state/environments";
 import { zemOmb } from "./omb";
+import { mostCommonOwners } from "./upstream";
 import { useZemOmbBridge } from "./ZemCos";
 import {
   ZEM_DEFAULTS,
@@ -233,6 +234,31 @@ function Field(props: { label: string; children: ReactNode; hint?: string }) {
 
 const inputClass =
   "h-8 rounded-md border border-border bg-transparent px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
+
+function GithubAccountsRow() {
+  const accounts = useZemStore((state) => state.githubAccounts);
+  const update = useZemStore((state) => state.update);
+  const projects = useProjects();
+  const auto = mostCommonOwners(projects).join(", ");
+  return (
+    <SettingsRow
+      id="zem-github-accounts"
+      title="My GitHub accounts"
+      devicePreference
+      description="Repos owned by these accounts are yours. Others count as upstream and are hidden above. Orgs matching the work patterns stay visible."
+    >
+      <div className="mt-3">
+        <input
+          aria-label="My GitHub accounts"
+          className={`${inputClass} w-full`}
+          placeholder={auto === "" ? "for example: my-login, my-org" : `Auto: ${auto}`}
+          value={accounts}
+          onChange={(event) => update({ githubAccounts: event.target.value })}
+        />
+      </div>
+    </SettingsRow>
+  );
+}
 
 function ProjectsRow() {
   const projects = useProjects().filter((project) => !project.archivedAt);
@@ -619,6 +645,7 @@ export function ZemLabSettings() {
         description="Personal add-ons. Each starts off and is saved on this device."
       >
         <FlagRows flags={threads!.flags} />
+        <GithubAccountsRow />
       </SettingsSection>
       <SettingsSection id={sidebar!.id} title={sidebar!.title}>
         <FlagRows flags={sidebar!.flags} />

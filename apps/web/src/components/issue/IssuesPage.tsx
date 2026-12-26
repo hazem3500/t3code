@@ -356,6 +356,9 @@ export function IssuesPage() {
             environmentId,
             {
               ...page,
+              nextCursors: Object.fromEntries(
+                Object.entries(page.nextCursors).filter(([key]) => !upstream.isHiddenCursor(key)),
+              ),
               entries: page.entries.filter(
                 (entry) =>
                   !hiddenProjects.has(
