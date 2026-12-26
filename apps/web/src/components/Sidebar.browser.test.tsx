@@ -314,8 +314,12 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
   });
 }
 
-// The status sidebar starts on; the other sidebar tests cover the classic list.
-useZemStore.setState({ flags: { ...useZemStore.getState().flags, threadPulse: false } });
+// Every Oz Lab switch starts on; these tests cover the classic list, and the status test turns its own on.
+useZemStore.setState({
+  flags: Object.fromEntries(
+    Object.keys(useZemStore.getState().flags).map((flag) => [flag, false]),
+  ) as ReturnType<typeof useZemStore.getState>["flags"],
+});
 
 describe("status sidebar", () => {
   it.each([false, true])(
@@ -360,12 +364,12 @@ describe("status sidebar", () => {
       );
       expect(
         [...document.querySelectorAll(".sidebar-drag-boundary-label")].map((el) => el.textContent),
-      ).toEqual(enabled ? ["Pinned"] : []);
+      ).toEqual(enabled ? ["Now"] : []);
       expect(
-        [...document.querySelectorAll('[data-testid^="sidebar-status-"]')].map(
+        [...document.querySelectorAll('[data-testid^="sidebar-quiet-"]')].map(
           (el) => el.textContent,
         ),
-      ).toEqual(enabled ? ["Needs you1"] : []);
+      ).toEqual(enabled ? ["1waiting"] : []);
       const title = screen.getByText(enabled ? "Review the changes" : thread.title, {
         exact: true,
       });
@@ -374,7 +378,7 @@ describe("status sidebar", () => {
         [...document.querySelectorAll('[data-zem="thread-pulse-subtitle"]')].map(
           (el) => el.textContent,
         ),
-      ).toEqual(enabled ? ["Asked you a question"] : []);
+      ).toEqual([]);
       const button = screen.getByRole("button", { name: "Unpin thread", exact: true });
       const pin = button.element();
       expect(getComputedStyle(pin).opacity).toBe("1");
@@ -384,7 +388,7 @@ describe("status sidebar", () => {
       }
       await userEvent.hover(title);
       await userEvent.unhover(title);
-      expect(document.querySelectorAll("[data-zem-status]").length).toBe(enabled ? 2 : 0);
+      expect(document.querySelectorAll("[data-zem-status]").length).toBe(enabled ? 1 : 0);
       expect(document.querySelectorAll('[data-zem="sidebar-footer-rule"]').length).toBe(
         enabled ? 1 : 0,
       );

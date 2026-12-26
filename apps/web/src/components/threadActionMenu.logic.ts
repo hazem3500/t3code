@@ -157,6 +157,8 @@ export type SidebarThreadMenuState = Omit<
   readonly supports: Omit<ThreadActionMenuState["supports"], "autoSettleOptOut">;
   /** Delete asks first only while the confirm setting is on, so only then does it read Delete…. */
   readonly confirmsDelete: boolean;
+  /** The Oz Lab status sidebar words these as Now and Later. */
+  readonly statusSidebar?: boolean;
 };
 
 /**
@@ -381,9 +383,16 @@ export function buildSidebarThreadMenuItems(
           state.isPinned
             ? {
                 id: "unpin" as const,
-                label: resolve(msg({ context: "verb, unpin the thread" })`Unpin`),
+                label: state.statusSidebar
+                  ? resolve(msg({ context: "verb, drop a thread out of Now" })`Drop from Now`)
+                  : resolve(msg({ context: "verb, unpin the thread" })`Unpin`),
               }
-            : { id: "pin" as const, label: resolve(msg({ context: "verb, pin the thread" })`Pin`) },
+            : {
+                id: "pin" as const,
+                label: state.statusSidebar
+                  ? resolve(msg({ context: "verb, keep a thread in Now" })`Keep in Now`)
+                  : resolve(msg({ context: "verb, pin the thread" })`Pin`),
+              },
         ]
       : []),
     ...(state.supports.snooze
@@ -391,11 +400,17 @@ export function buildSidebarThreadMenuItems(
           state.isSnoozed
             ? {
                 id: "unsnooze" as const,
-                label: resolve(msg({ context: "verb, wake a snoozed thread" })`Wake`),
+                label: state.statusSidebar
+                  ? resolve(
+                      msg({ context: "verb, bring back a thread put off until later" })`Bring back`,
+                    )
+                  : resolve(msg({ context: "verb, wake a snoozed thread" })`Wake`),
               }
             : {
                 id: "snooze" as const,
-                label: resolve(msg({ context: "verb, snooze the thread" })`Snooze`),
+                label: state.statusSidebar
+                  ? resolve(msg({ context: "verb, put a thread off until later" })`Later`)
+                  : resolve(msg({ context: "verb, snooze the thread" })`Snooze`),
                 disabled: !state.canSnoozeNow,
                 children: snoozeChildren(state.snoozePresets, resolve),
               },

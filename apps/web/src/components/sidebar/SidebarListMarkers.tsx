@@ -1,3 +1,4 @@
+import { ChevronRightIcon } from "lucide-react";
 import { CollapsibleSectionHeader } from "../ui/collapsible-section-header";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -155,52 +156,51 @@ export function SidebarSectionHeader(props: {
   );
 }
 
-const STATUS_HEADER_TONE = {
-  "needs-you": "text-warning-foreground",
-  stuck: "text-destructive-foreground",
-  running: "text-muted-foreground",
-  "just-finished": "text-muted-foreground",
-  older: "text-muted-foreground",
-} as const;
-
-/** The heading over a status group: its name and count. "Older" folds the rows under it. */
+/**
+ * A quiet line of the status sidebar: "8 running", folded until tapped. The marker for Now's own
+ * rows draws nothing. Waiting is the one line whose number takes the accent.
+ */
 export function SidebarStatusHeader(props: {
   marker: SidebarStatusMarker;
+  /** What follows the count. */
   label: string;
   count: number;
   toggle?: { expanded: boolean; onToggle: () => void };
 }) {
-  const group = props.marker.slice("status-".length) as keyof typeof STATUS_HEADER_TONE;
+  const group = props.marker.slice("status-".length);
   return (
     <SortableSidebarMarker
       marker={props.marker}
       data-testid={`sidebar-${props.marker}`}
-      className="relative mx-0.5 h-8"
+      className={cn("relative mx-0.5", props.toggle ? "h-8" : "h-0")}
     >
       {props.toggle ? (
-        <CollapsibleSectionHeader
-          data-sidebar-row="status:older"
+        <button
+          type="button"
+          data-sidebar-row={`status:${group}`}
+          data-testid={`sidebar-quiet-${group}`}
+          aria-expanded={props.toggle.expanded}
           onClick={props.toggle.onToggle}
-          expanded={props.toggle.expanded}
-          tone="muted"
-          data-testid="sidebar-older-toggle"
-          accessory={<span className="font-normal tabular-nums">{props.count}</span>}
+          className="group/quiet flex h-full w-full cursor-pointer items-center gap-1.5 rounded-md px-2 text-xs text-muted-foreground hover:text-foreground focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring/50 focus-visible:outline-none"
         >
-          {props.label}
-        </CollapsibleSectionHeader>
-      ) : (
-        <div
-          role="heading"
-          aria-level={3}
-          className={cn(
-            "flex h-full items-end gap-1.5 px-2 pb-1 text-xs font-semibold tracking-wide uppercase",
-            STATUS_HEADER_TONE[group],
-          )}
-        >
+          <span
+            className={cn(
+              "font-medium tabular-nums",
+              group === "waiting" && "text-warning-foreground",
+            )}
+          >
+            {props.count}
+          </span>
           <span className="min-w-0 truncate">{props.label}</span>
-          <span className="ms-auto font-medium tabular-nums">{props.count}</span>
-        </div>
-      )}
+          <ChevronRightIcon
+            aria-hidden
+            className={cn(
+              "ms-auto size-3 shrink-0 opacity-0 transition-[transform,opacity] duration-150 group-hover/quiet:opacity-100 group-focus-visible/quiet:opacity-100",
+              props.toggle.expanded && "rotate-90 opacity-100",
+            )}
+          />
+        </button>
+      ) : null}
     </SortableSidebarMarker>
   );
 }
