@@ -56,18 +56,32 @@ const SHORT_SUMMARY = {
     )}`,
 };
 
-/** Fills the free space in the sidebar footer's utility row, so it never moves or covers the list. */
 export function SidebarThreadUndoNotice() {
   const notice = useThreadUndoNotice((state) => state.notice);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
   const m = useMessages();
   // Short enough to fit beside the utility icons; screen readers hear the full summary.
-  const summary = notice ? m(SHORT_SUMMARY[notice.action]({ count: notice.count })) : null;
+  const summary =
+    notice && !notice.summary ? m(SHORT_SUMMARY[notice.action]({ count: notice.count })) : null;
 
   // Keeps the last text on screen while it fades out, then unmounts on transitionend.
   const [shownSummary, setShownSummary] = useState(summary);
   if (summary && summary !== shownSummary) setShownSummary(summary);
   const text = summary ?? shownSummary;
+
+  if (notice?.summary) {
+    return (
+      <SidebarMenuItem className="absolute inset-x-2 bottom-12">
+        <div className="flex min-w-0 flex-col items-start gap-1 rounded-md border bg-sidebar p-2 text-xs text-sidebar-muted-foreground">
+          <span className="line-clamp-3 w-full">{notice.summary}</span>
+          <InlineButton onClick={undoLatestThreadAction}>
+            {threadUndoLabel(keybindings, m)}
+          </InlineButton>
+        </div>
+      </SidebarMenuItem>
+    );
+  }
+
   if (!text) return null;
 
   return (

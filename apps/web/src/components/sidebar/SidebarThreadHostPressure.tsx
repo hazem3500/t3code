@@ -8,7 +8,7 @@ import { environmentHostPressureAtom, environmentPresentations } from "../../sta
 import { hostPressureAgentUsage } from "./SidebarHostPressureWarning";
 
 /** Selects primitives and the server's own agent object, so only culprit rows re-render. */
-function useThreadHostPressureNote(environmentId: EnvironmentId, threadId: ThreadId) {
+export function useThreadHostPressureNote(environmentId: EnvironmentId, threadId: ThreadId) {
   const gt = useGT();
   const agent = useAtomValue(environmentHostPressureAtom, (pressures) =>
     hostPressureCulprit(pressures.get(environmentId), threadId),

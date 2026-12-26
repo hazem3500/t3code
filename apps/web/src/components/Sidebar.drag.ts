@@ -1,9 +1,11 @@
 import { closestCenter, type CollisionDetection, type Modifier } from "@dnd-kit/core";
 import type { SortingStrategy } from "@dnd-kit/sortable";
 import {
+  isSidebarStatusMarker,
   resolveSidebarDropTarget,
   sidebarListItemId,
   sidebarMarkerId,
+  sidebarStatusMarkers,
   type SidebarListItem,
   type SidebarListMarker,
   type SidebarSection,
@@ -295,7 +297,17 @@ export function createSidebarSortingStrategy(input: {
     marker("pinned-header");
     projected.push(...groups.pinned);
     marker("pinned-divider");
-    section("active");
+    const statuses = sidebarStatusMarkers(items);
+    if (statuses.size === 0) section("active");
+    else {
+      let status: SidebarListMarker | undefined;
+      for (const row of groups.active) {
+        // A row that leaves Pinned has no group in the list yet.
+        const next = statuses.get(row.key) ?? status;
+        if (next !== undefined && next !== status) marker((status = next));
+        projected.push(row);
+      }
+    }
     if (items.some((item) => item.kind === "marker" && item.marker === "working-header")) {
       marker("working-header");
       projected.push(...groups.working);
@@ -323,7 +335,9 @@ export function createSidebarSortingStrategy(input: {
         item.kind === "thread" && item.key === active.key && active.section !== item.section;
       if (
         item.kind === "marker" &&
-        (item.marker === "pinned-header" || item.marker === "pinned-divider")
+        (item.marker === "pinned-header" ||
+          item.marker === "pinned-divider" ||
+          isSidebarStatusMarker(item.marker))
       ) {
         // Each boundary cancels the list's 1px gap with a negative margin.
         return (rect?.height ?? 0) - 1;

@@ -91,6 +91,17 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
     title: "Sidebar and spaces",
     flags: [
       {
+        flag: "threadPulse",
+        title: "Status sidebar",
+        description: "One calm list: what needs you, what’s running and what’s done.",
+      },
+      {
+        flag: "stuckThreads",
+        title: "Show stuck threads",
+        description:
+          "Threads that stopped with work left (a failed run, an unkept promise, a dead wait) get a Stuck group with a Continue button.",
+      },
+      {
         flag: "spaces",
         title: "Spaces",
         description: "Arc-style spaces, each with its own projects, colour and icon.",
