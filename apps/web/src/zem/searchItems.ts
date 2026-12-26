@@ -18,18 +18,6 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta project logo icon favicon board"],
   },
   {
-    id: "zem-projectTint",
-    title: "Work / personal tint",
-    to: LABS,
-    searchTerms: ["oz lab beta work personal color project"],
-  },
-  {
-    id: "zem-sidebarFilter",
-    title: "Sidebar filter",
-    to: LABS,
-    searchTerms: ["oz lab beta hide projects filter presets"],
-  },
-  {
     id: "zem-workdayGuard",
     title: "Day-off guard",
     to: LABS,
@@ -82,12 +70,6 @@ export const ZEM_SEARCH_ITEMS = [
     title: "Thread labels",
     to: LABS,
     searchTerms: ["oz lab beta tags labels colors"],
-  },
-  {
-    id: "zem-projects",
-    title: "Projects: Work, Personal, hidden",
-    to: LABS,
-    searchTerms: ["oz lab work personal patterns groups"],
   },
   {
     id: "zem-more",

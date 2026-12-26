@@ -7,19 +7,10 @@ import { Kbd, KbdGroup } from "../components/ui/kbd";
 import { Switch } from "../components/ui/switch";
 import { isMacPlatform } from "../lib/utils";
 import { ZemSpacesSettings } from "./ZemSpacesSettings";
-import { useProjects } from "../state/entities";
 import { useEnvironments } from "../state/environments";
 import { zemOmb } from "./omb";
 import { useZemOmbBridge } from "./ZemCos";
-import {
-  ZEM_DEFAULTS,
-  useZemFlag,
-  useZemStore,
-  zemProjectGroup,
-  zemProjectKey,
-  type ZemFlag,
-  type ZemGroup,
-} from "./store";
+import { ZEM_DEFAULTS, useZemFlag, useZemStore, type ZemFlag } from "./store";
 
 interface FlagCopy {
   readonly flag: ZemFlag;
@@ -116,19 +107,9 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
         description: "Each project shows its own logo, the same one the Board uses.",
       },
       {
-        flag: "projectTint",
-        title: "Work and Personal tint",
-        description: "A blue stripe on Work threads and a green one on Personal.",
-      },
-      {
-        flag: "sidebarFilter",
-        title: "Sidebar filter",
-        description: "Switch the sidebar between All, Work and Personal.",
-      },
-      {
         flag: "workdayGuard",
         title: "Day-off guard",
-        description: "On your days off, Work threads ask before sending.",
+        description: "On your days off, threads in guarded spaces ask before sending.",
       },
     ],
   },
@@ -207,143 +188,6 @@ function Field(props: { label: string; children: ReactNode; hint?: string }) {
 
 const inputClass =
   "h-8 rounded-md border border-border bg-transparent px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
-
-function ProjectsRow() {
-  const projects = useProjects().filter((project) => !project.archivedAt);
-  const state = useZemStore();
-  const [presetName, setPresetName] = useState("");
-  return (
-    <SettingsRow
-      id="zem-projects"
-      title="Projects: Work, Personal, hidden"
-      devicePreference
-      description="Used by the tint, the sidebar filter and the day-off guard. Auto uses the patterns."
-    >
-      <div className="mt-3 flex flex-col gap-3">
-        <Field
-          label="Work patterns"
-          hint="Comma or newline separated. A project whose folder, repo or title contains one counts as Work."
-        >
-          <textarea
-            aria-label="Work patterns"
-            className={`${inputClass} h-16 py-1`}
-            placeholder="for example: ~/work/company, my-org/"
-            value={state.workPatterns}
-            onChange={(event) => state.update({ workPatterns: event.target.value })}
-          />
-        </Field>
-        <div className="overflow-hidden rounded-md border border-border">
-          <table className="w-full text-xs">
-            <thead className="bg-muted/50 text-muted-foreground">
-              <tr>
-                <th className="px-2 py-1 text-start font-medium">Project</th>
-                <th className="px-2 py-1 text-start font-medium">Group</th>
-                <th className="px-2 py-1 text-center font-medium">Show</th>
-              </tr>
-            </thead>
-            <tbody>
-              {projects.map((project) => {
-                const key = zemProjectKey(project);
-                const explicit = state.projectGroups[key];
-                const resolved = zemProjectGroup(project, state);
-                const hidden = state.hiddenProjects.includes(key);
-                return (
-                  <tr
-                    key={key}
-                    data-zem-project={project.title}
-                    className="border-t border-border/60"
-                  >
-                    <td className="max-w-0 truncate px-2 py-1">{project.title}</td>
-                    <td className="px-2 py-1">
-                      <select
-                        aria-label={`Group for ${project.title}`}
-                        className="h-6 rounded border border-border bg-transparent px-1"
-                        value={explicit ?? "auto"}
-                        onChange={(event) => {
-                          const value = event.target.value;
-                          const next = { ...state.projectGroups };
-                          if (value === "auto") delete next[key];
-                          else next[key] = value as ZemGroup;
-                          state.update({ projectGroups: next });
-                        }}
-                      >
-                        <option value="auto">
-                          Auto ({resolved === "work" ? "Work" : "Personal"})
-                        </option>
-                        <option value="work">Work</option>
-                        <option value="personal">Personal</option>
-                      </select>
-                    </td>
-                    <td className="px-2 py-1 text-center">
-                      <Switch
-                        aria-label={`Show ${project.title}`}
-                        checked={!hidden}
-                        onCheckedChange={(checked) =>
-                          state.update({
-                            hiddenProjects: checked
-                              ? state.hiddenProjects.filter((item) => item !== key)
-                              : [...state.hiddenProjects, key],
-                          })
-                        }
-                      />
-                    </td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <Field label="Save the current filter as a preset">
-            <input
-              className={inputClass}
-              placeholder="Preset name"
-              value={presetName}
-              onChange={(event) => setPresetName(event.target.value)}
-            />
-          </Field>
-          <button
-            type="button"
-            className="h-8 rounded-md border border-border px-3 text-sm hover:bg-accent disabled:opacity-50"
-            disabled={presetName.trim().length === 0}
-            onClick={() => {
-              const name = presetName.trim();
-              state.update({
-                presets: [
-                  ...state.presets.filter((preset) => preset.name !== name),
-                  { name, mode: state.filterMode, hidden: [...state.hiddenProjects] },
-                ],
-              });
-              setPresetName("");
-            }}
-          >
-            Save preset
-          </button>
-          {state.presets.map((preset) => (
-            <span
-              key={preset.name}
-              className="inline-flex h-7 items-center gap-1 rounded-full border border-border px-2 text-xs"
-            >
-              {preset.name}
-              <button
-                type="button"
-                aria-label={`Delete preset ${preset.name}`}
-                className="opacity-60 hover:opacity-100"
-                onClick={() =>
-                  state.update({
-                    presets: state.presets.filter((item) => item.name !== preset.name),
-                  })
-                }
-              >
-                ×
-              </button>
-            </span>
-          ))}
-        </div>
-      </div>
-    </SettingsRow>
-  );
-}
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
@@ -443,14 +287,11 @@ function MoreRow() {
         variant="outline"
         size="sm"
         className="mt-3"
-        title="Projects, presets, tabs, labels, spaces and pins stay as they are."
+        title="Tabs, labels, spaces and pins stay as they are."
         onClick={() => {
           const {
             tabs,
-            projectGroups,
             hiddenProjects,
-            presets,
-            workPatterns,
             threadLabels,
             spaces,
             activeSpace,
@@ -463,10 +304,7 @@ function MoreRow() {
           state.update({
             ...ZEM_DEFAULTS,
             tabs,
-            projectGroups,
             hiddenProjects,
-            presets,
-            workPatterns,
             threadLabels,
             spaces,
             activeSpace,
@@ -583,7 +421,6 @@ function ChiefOfStaffRow() {
 }
 
 export function ZemLabSettings() {
-  const spaces = useZemFlag("spaces");
   const [threads, sidebar, panels] = FLAG_GROUPS;
   return (
     <div data-zem="lab-settings" className="contents">
@@ -596,7 +433,6 @@ export function ZemLabSettings() {
       </SettingsSection>
       <SettingsSection id={sidebar!.id} title={sidebar!.title}>
         <FlagRows flags={sidebar!.flags} />
-        {spaces ? null : <ProjectsRow />}
       </SettingsSection>
       <SettingsSection id={panels!.id} title={panels!.title}>
         <FlagRows flags={panels!.flags} />
