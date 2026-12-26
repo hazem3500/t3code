@@ -21,7 +21,7 @@ export interface ThreadStuck {
 /** Older threads are history, not stuck work: they fold into Older. */
 export const STUCK_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
 /** How long a wait may show no thread activity before its background task counts as gone. */
-export const STUCK_WAIT_QUIET_MS = 3 * 60 * 1000;
+export const STUCK_WAIT_QUIET_MS = 20 * 60 * 1000;
 /** A turn that just ended may be about to wake again, so a promise needs a short quiet first. */
 export const STUCK_PROMISE_QUIET_MS = 60 * 1000;
 
@@ -185,7 +185,7 @@ export function threadStuck(thread: StuckThread, nowMs: number): ThreadStuck | n
   if (backgroundWorkHoldsCompletion(tasks) && nowMs - quietSince > STUCK_WAIT_QUIET_MS) {
     return {
       kind: "dead-wait",
-      reason: msg("Waiting on a background task that is no longer running"),
+      reason: msg("Its background task has been silent for 20 minutes"),
     };
   }
 

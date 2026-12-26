@@ -25,13 +25,13 @@ function thread(patch: Patch = {}): StuckThread {
     latestRun: {
       runId: "run-1",
       status: "completed",
-      requestedAt: ago(20 * MIN),
-      startedAt: ago(19 * MIN),
-      completedAt: ago(10 * MIN),
+      requestedAt: ago(40 * MIN),
+      startedAt: ago(39 * MIN),
+      completedAt: ago(30 * MIN),
       assistantMessageId: null,
     } as StuckThread["latestRun"],
-    latestUserMessageAt: ago(20 * MIN),
-    updatedAt: ago(10 * MIN),
+    latestUserMessageAt: ago(40 * MIN),
+    updatedAt: ago(30 * MIN),
     archivedAt: null,
     settledOverride: null,
     settledAt: null,
@@ -50,7 +50,7 @@ function thread(patch: Patch = {}): StuckThread {
   };
 }
 
-const run = (status: string, completedAt = ago(10 * MIN), requestedAt = ago(20 * MIN)) =>
+const run = (status: string, completedAt = ago(30 * MIN), requestedAt = ago(40 * MIN)) =>
   ({ runId: "run-1", status, requestedAt, completedAt }) as StuckThread["latestRun"];
 const said = (text: string, when = at(10 * MIN)) => ({
   id: "m1" as never,
@@ -166,10 +166,10 @@ describe("stuck threads", () => {
     const task = { kind: "background_task", taskId: "t1" } as const;
     const quiet = { updatedAt: at(STUCK_WAIT_QUIET_MS + MIN) };
 
-    it("flags an idle thread whose held task stays silent for over three minutes", () => {
+    it("flags an idle thread whose held task stays silent for over twenty minutes", () => {
       expect(reasonOf({ pendingBackgroundTasks: [task], source: quiet })).toEqual({
         kind: "dead-wait",
-        reason: "Waiting on a background task that is no longer running",
+        reason: "Its background task has been silent for 20 minutes",
       });
       expect(
         reasonOf({

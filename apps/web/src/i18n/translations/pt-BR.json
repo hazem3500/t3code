@@ -11476,7 +11476,7 @@
   "8e946af2ec660847": "A janela de agrupamento deve ter segundos inteiros de 10 a 3600.",
   "72dba8a6224b38cf": "A execução falhou",
   "af416923e278e9d3": "Parou inesperadamente",
-  "10f1ca6f14a70dd2": "Aguardando uma tarefa em segundo plano que não está mais em execução",
+  "5614121820b6b6b0": "Its background task has been silent for 20 minutes",
   "81cb40a2db44c9d1": ["Disse “", ["said"], "” e parou"],
   "a24cfa941c8517d5": "Duplicada",
   "e41c3578557b5093": "Agrupada",

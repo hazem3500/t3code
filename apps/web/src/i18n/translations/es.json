@@ -11514,7 +11514,7 @@
   "8e946af2ec660847": "La ventana de agrupación debe ser de segundos enteros entre 10 y 3600.",
   "72dba8a6224b38cf": "Ejecución fallida",
   "af416923e278e9d3": "Se detuvo inesperadamente",
-  "10f1ca6f14a70dd2": "Esperando una tarea en segundo plano que ya no se ejecuta",
+  "5614121820b6b6b0": "Its background task has been silent for 20 minutes",
   "81cb40a2db44c9d1": ["Dijo «", ["said"], "» y se detuvo"],
   "a24cfa941c8517d5": "Duplicada",
   "e41c3578557b5093": "Agrupada",

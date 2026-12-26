@@ -10984,7 +10984,7 @@
   "8e946af2ec660847": "Coalesce window must be whole seconds from 10 to 3600.",
   "72dba8a6224b38cf": "Run failed",
   "af416923e278e9d3": "Stopped unexpectedly",
-  "10f1ca6f14a70dd2": "Waiting on a background task that is no longer running",
+  "5614121820b6b6b0": "Its background task has been silent for 20 minutes",
   "81cb40a2db44c9d1": ["Said \"", ["said"], "\" and stopped"],
   "a24cfa941c8517d5": "Duplicate",
   "e41c3578557b5093": "Coalesced",

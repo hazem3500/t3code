@@ -11577,7 +11577,7 @@
   "8e946af2ec660847": "La fenêtre de regroupement doit être un nombre entier de secondes entre 10 et 3600.",
   "72dba8a6224b38cf": "Exécution échouée",
   "af416923e278e9d3": "Arrêté de façon inattendue",
-  "10f1ca6f14a70dd2": "En attente d’une tâche en arrière-plan qui ne tourne plus",
+  "5614121820b6b6b0": "Its background task has been silent for 20 minutes",
   "81cb40a2db44c9d1": ["A dit « ", ["said"], " » puis s’est arrêté"],
   "a24cfa941c8517d5": "Doublon",
   "e41c3578557b5093": "Regroupée",

@@ -11258,7 +11258,7 @@
   "8e946af2ec660847": "Sammanslagningsfönstret måste vara hela sekunder från 10 till 3600.",
   "72dba8a6224b38cf": "Körningen misslyckades",
   "af416923e278e9d3": "Stannade oväntat",
-  "10f1ca6f14a70dd2": "Väntar på en bakgrundsuppgift som inte längre körs",
+  "5614121820b6b6b0": "Its background task has been silent for 20 minutes",
   "81cb40a2db44c9d1": ["Sa ”", ["said"], "” och stannade"],
   "a24cfa941c8517d5": "Dubblett",
   "e41c3578557b5093": "Sammanslagen",
