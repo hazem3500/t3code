@@ -156,7 +156,7 @@ export default function StageSidebar() {
                       body={bot.body}
                       color={bot.color}
                       mood={moodOf(bot.state)}
-                      size={24}
+                      size={28}
                       label={bot.name}
                     />
                   </SharedTooltipTrigger>
