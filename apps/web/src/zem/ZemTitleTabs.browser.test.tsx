@@ -9,8 +9,9 @@ import { page } from "vite-plus/test/browser";
 import { render } from "../../test/render";
 import { useProject, useQuietThreadShells, useThreadShell } from "../state/entities";
 import { makeThreadFixture } from "../test-fixtures";
+import { zemDefaultSpace } from "./spaces";
 import { useZemStore } from "./store";
-import { ZEM_TABS_EMPTY, useZemTabs } from "./tabs";
+import { ZEM_BUCKET_EMPTY, useZemTabs } from "./tabs";
 import { ZemTitleTabs } from "./ZemTitleTabs";
 
 vi.mock("../state/entities", { spy: true });
@@ -51,10 +52,16 @@ it("shows whole titles and one clear open tab, with Spaces on", async () => {
     ref?.threadId === RESTING.id ? RESTING : THREAD,
   );
   const state = useZemStore.getState();
-  useZemStore.setState({ flags: { ...state.flags, threadTabs: true, spaces: true } });
+  // Both demo threads have no matching project rule, so they belong to the default space.
+  const home = zemDefaultSpace(state.spaces)!.id;
+  useZemStore.setState({
+    flags: { ...state.flags, threadTabs: true, spaces: true },
+    activeSpace: home,
+  });
+  const restingKey = scopedThreadKey(scopeThreadRef(ENV, RESTING.id));
   useZemTabs.setState({
-    ...ZEM_TABS_EMPTY,
-    tabs: [scopedThreadKey(scopeThreadRef(ENV, RESTING.id))],
+    buckets: { [home]: { ...ZEM_BUCKET_EMPTY, tabs: [restingKey], last: restingKey } },
+    legacy: null,
     pinNext: null,
   });
 
