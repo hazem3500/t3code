@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs on a remote build box. Keeps a clone of the fork's zem/frontend in ~/t3z and runs one step.
 #   box.sh check   typecheck + lint + format check of the web app
-#   box.sh dist    build apps/web and pack dist into ./out/zem-dist.tgz (next to this script)
+#   box.sh dist    build apps/web and pack dist into ./out/zem-dist.tgz (next to this script); needs ZEM_BUILT_ON,
+#                  the T3 nightly tag the build is for, recorded in the tarball as zem-built-on.txt
 #   box.sh sh CMD  run CMD inside the clone
 set -euo pipefail
 REPO_URL="${ZEM_REPO_URL:-https://github.com/hazem3500/t3code.git}"
@@ -29,11 +30,13 @@ case "$step" in
     pnpm exec effect-tsgo vp fmt --check apps/web/src 2>&1 | tail -2
     ;;
   dist)
+    [[ ${ZEM_BUILT_ON:-} =~ ^v[0-9] ]] || { echo "set ZEM_BUILT_ON to the nightly tag this build is for" >&2; exit 2; }
     vp i >/dev/null 2>&1
     (cd apps/web && vp build 2>&1 | tail -4)
     test -f apps/web/dist/index.html
     mkdir -p "$RUNNER_DIR/out"
     git log -1 --format='%H' >apps/web/dist/zem-commit.txt
+    printf '%s\n' "$ZEM_BUILT_ON" >apps/web/dist/zem-built-on.txt
     # Pack a settled copy: build helpers can still touch dist/assets after vp build returns,
     # and tar exits 1 ("file changed as we read it") when a directory moves under it.
     sleep 2
