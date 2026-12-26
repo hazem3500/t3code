@@ -1,48 +1,23 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { zemProjectSpace } from "./spaces";
-import { ZEM_DEFAULTS, migrateZemConfig, zemProjectGroup, type ZemProjectLike } from "./store";
+import { migrateZemConfig } from "./store";
 
-function project(workspaceRoot: string, title = "app"): ZemProjectLike {
-  return { id: "p1", environmentId: "e1", title, workspaceRoot };
-}
+describe("migrateZemConfig from v1", () => {
+  const workMatch = (saved: object, version: number) =>
+    migrateZemConfig(saved, version).spaces.find((space) => space.id === "work")?.match;
 
-describe("zemProjectGroup", () => {
-  it("puts toggl projects in Work with the default patterns", () => {
-    expect(zemProjectGroup(project("/Users/me/code/toggl_focus_fe"), ZEM_DEFAULTS)).toBe("work");
-    expect(zemProjectGroup(project("/Users/me/code/toggl-studio"), ZEM_DEFAULTS)).toBe("work");
-    expect(zemProjectGroup(project("/srv/repo", "Toggl"), ZEM_DEFAULTS)).toBe("work");
-  });
-
-  it("keeps everything else in Personal with the default patterns", () => {
-    expect(zemProjectGroup(project("/Users/me/code/garden-planner"), ZEM_DEFAULTS)).toBe(
-      "personal",
-    );
-  });
-
-  it("lets an explicit group win over the patterns", () => {
-    const config = { ...ZEM_DEFAULTS, projectGroups: { "e1:p1": "personal" as const } };
-    expect(zemProjectGroup(project("/code/toggl"), config)).toBe("personal");
-  });
-
-  it("puts everything in Personal when the patterns are cleared", () => {
-    const config = { ...ZEM_DEFAULTS, workPatterns: "" };
-    expect(zemProjectGroup(project("/code/toggl"), config)).toBe("personal");
-  });
-});
-
-describe("migrateZemConfig", () => {
   it("fills an empty v1 pattern list with the default", () => {
-    expect(migrateZemConfig({ workPatterns: "" }, 1).workPatterns).toBe("toggl");
-    expect(migrateZemConfig({}, 1).workPatterns).toBe("toggl");
+    expect(workMatch({ workPatterns: "" }, 1)).toBe("toggl");
+    expect(workMatch({}, 1)).toBe("toggl");
   });
 
   it("keeps patterns someone already set", () => {
-    expect(migrateZemConfig({ workPatterns: "acme" }, 1).workPatterns).toBe("acme");
+    expect(workMatch({ workPatterns: "acme" }, 1)).toBe("acme");
   });
 
   it("leaves a cleared list alone once on v2", () => {
-    expect(migrateZemConfig({ workPatterns: "" }, 2).workPatterns).toBe("");
+    expect(workMatch({ workPatterns: "" }, 2)).toBe("");
   });
 });
 
@@ -143,5 +118,89 @@ describe("migrateZemConfig to v5 Infra & bots", () => {
     expect(spaceOf("version", "/home/hazem/OpenBot/Agents/agent-1/version")).toBe("infra");
     expect(spaceOf("Fleet learning", "/home/hazem/work/fleet-learning-20261107")).toBe("infra");
     expect(spaceOf("toki", "/Users/hazem/toggl/toki")).toBe("work");
+  });
+});
+
+describe("migrateZemConfig to v6 without the Kanban", () => {
+  it("drops its switches and saved Board links, keeping the rest", () => {
+    const migrated = migrateZemConfig(
+      { flags: { kanban: true, kanbanPr: true, spaces: true }, boardLinks: { "e:t": "u" } },
+      5,
+    ) as unknown as Record<string, unknown>;
+    expect(migrated.flags).toEqual({ spaces: true });
+    expect(migrated).not.toHaveProperty("boardLinks");
+  });
+});
+
+describe("migrateZemConfig to v7 without the tint and sidebar filter", () => {
+  it("drops their switches and the Work / Personal settings, keeping the rest", () => {
+    const migrated = migrateZemConfig(
+      {
+        flags: { projectTint: true, sidebarFilter: true, spaces: true },
+        workPatterns: "acme",
+        projectGroups: { "e:p": "work" },
+        filterMode: "work",
+        presets: [],
+        hiddenProjects: ["e:p"],
+      },
+      6,
+    ) as unknown as Record<string, unknown>;
+    expect(migrated.flags).toEqual({ spaces: true });
+    expect(migrated.hiddenProjects).toEqual(["e:p"]);
+    for (const key of ["workPatterns", "projectGroups", "filterMode", "presets"]) {
+      expect(migrated).not.toHaveProperty(key);
+    }
+  });
+});
+
+describe("migrateZemConfig to v8 without the Jump palette", () => {
+  it("drops its switch, keeping the rest", () => {
+    const migrated = migrateZemConfig({ flags: { jumpPalette: true, spaces: true } }, 7);
+    expect(migrated.flags).toEqual({ spaces: true });
+  });
+});
+
+describe("migrateZemConfig to v9 without labels, origin chip, ping buttons and cost hints", () => {
+  it("drops their switches and saved values, keeping the rest", () => {
+    const migrated = migrateZemConfig(
+      {
+        flags: {
+          threadLabels: true,
+          originChip: true,
+          pingButtons: true,
+          costHints: true,
+          spaces: true,
+        },
+        threadLabels: { "e:t": ["a"] },
+        labelFilter: "a",
+        pingText: "x",
+        boardText: "y",
+        priceInputPerM: 1,
+        priceOutputPerM: 2,
+        heavyTokens: 3,
+        boardUrl: "https://board.example",
+      },
+      8,
+    ) as unknown as Record<string, unknown>;
+    expect(migrated.flags).toEqual({ spaces: true });
+    expect(migrated.boardUrl).toBe("https://board.example");
+    for (const key of [
+      "threadLabels",
+      "labelFilter",
+      "pingText",
+      "boardText",
+      "priceInputPerM",
+      "priceOutputPerM",
+      "heavyTokens",
+    ]) {
+      expect(migrated).not.toHaveProperty(key);
+    }
+  });
+});
+
+describe("migrateZemConfig to v10 without image previews", () => {
+  it("drops the switch, keeping the rest", () => {
+    const migrated = migrateZemConfig({ flags: { imagePreviews: true, spaces: true } }, 9);
+    expect(migrated.flags).toEqual({ spaces: true });
   });
 });
