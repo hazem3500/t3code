@@ -13,8 +13,10 @@ import type {
   PreviewAnnotationRect,
   PreviewAnnotationRegionTarget,
 } from "@t3tools/contracts/ipc";
+import type { PreviewViewportSetting } from "@t3tools/contracts/preview";
 import {
   ArrowUpIcon,
+  LayoutGridIcon,
   MousePointer2Icon,
   SquareDashedIcon,
   SquareDashedMousePointerIcon,
@@ -32,6 +34,7 @@ import {
 import { createPortal } from "react-dom";
 
 import { browserSurfaceElementId } from "~/browser/browserSurfaceStore";
+import { commitBrowserViewportChange } from "~/browser/browserViewportActions";
 import { ComposerSpeechControls } from "~/components/chat/ComposerSpeechButton";
 import { Button } from "~/components/ui/button";
 import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
@@ -54,6 +57,12 @@ import {
   type OzDesignTool,
 } from "./inspector";
 import { deliverDesignAnnotation, type SendAnnotation } from "./send";
+import {
+  CANVAS_SIZES,
+  ZemDesignCanvas,
+  type CanvasShots,
+  type CanvasSize,
+} from "./ZemDesignCanvas";
 import { zemExitDesign, zemToggleDesign } from "./store";
 
 const ACCENT = "#2f7cf6";
@@ -123,7 +132,18 @@ function tabAvailable(tab: EditTab, surface: Surface, info: OzDesignEditInfo | n
 }
 
 type Surface = "desktop" | "stream";
+type View = "live" | "canvas";
 type Mode = "starting" | "inspect" | "fallback";
+
+const nextFrame = () => new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Waits (bounded) until the surface shows the new size, then lets it paint. */
+async function settleAt(ready: () => boolean, paintMs: number) {
+  const deadline = performance.now() + 4000;
+  while (!ready() && performance.now() < deadline) await nextFrame();
+  await pause(paintMs);
+}
 
 function findWebview(runtimeTabId: string): GuestWebview | null {
   return (
@@ -224,6 +244,8 @@ function cropStream(canvas: HTMLCanvasElement, marks: readonly Mark[]) {
 export function ZemDesignMode(props: {
   threadRef: ScopedThreadRef;
   runtimeTabId: string;
+  tabId: string | null;
+  viewport: PreviewViewportSetting;
   surface: Surface;
   pageUrl: string;
   pageTitle: string | null;
@@ -240,6 +262,10 @@ export function ZemDesignMode(props: {
   const [editInfo, setEditInfo] = useState<OzDesignEditInfo | null>(null);
   const [editTab, setEditTab] = useState<EditTabId | null>(null);
   const [changeCount, setChangeCount] = useState(0);
+  const [view, setView] = useState<View>("live");
+  const [shots, setShots] = useState<CanvasShots>({});
+  const [capturing, setCapturing] = useState(false);
+  const captureRun = useRef(0);
   const [marks, setMarks] = useState<readonly Mark[]>([]);
   const [draftMark, setDraftMark] = useState<PreviewAnnotationRect | null>(null);
   const [text, setText] = useState("");
@@ -296,11 +322,81 @@ export function ZemDesignMode(props: {
   };
 
   const onEscape = () => {
-    if (hasTargets) clearSelection();
+    if (view === "canvas") setView("live");
+    else if (hasTargets) clearSelection();
     else zemExitDesign();
   };
 
+  const captureSurface = async (): Promise<string | null> => {
+    if (surface === "stream") {
+      const canvas = props.getStreamCanvas();
+      return canvas && canvas.width > 0 ? canvas.toDataURL("image/jpeg", 0.86) : null;
+    }
+    const image = await webviewRef.current?.capturePage();
+    return image && !image.isEmpty() ? image.toDataURL() : null;
+  };
+
+  const showsSize = (size: CanvasSize) => {
+    if (surface === "stream") {
+      const canvas = props.getStreamCanvas();
+      if (!canvas || canvas.height === 0) return false;
+      return Math.abs(canvas.width / canvas.height - size.width / size.height) < 0.02;
+    }
+    return (
+      webviewRef.current?.getAttribute("data-preview-css-width") === String(size.width) &&
+      webviewRef.current?.getAttribute("data-preview-css-height") === String(size.height)
+    );
+  };
+
+  /** Shows each size once on the real tab, captures it, then puts the tab back as it was. */
+  const captureSizes = async () => {
+    if (!props.tabId || capturing) return;
+    const run = ++captureRun.current;
+    const target = { threadRef, tabId: props.tabId, runtimeTabId };
+    const original = props.viewport;
+    setCapturing(true);
+    setShots({});
+    try {
+      for (const size of CANVAS_SIZES) {
+        if (run !== captureRun.current) return;
+        let shot: string | null = null;
+        try {
+          await commitBrowserViewportChange(target, {
+            _tag: "freeform",
+            width: size.width,
+            height: size.height,
+          });
+          await settleAt(() => showsSize(size), surface === "stream" ? 300 : 450);
+          shot = await captureSurface();
+        } catch {}
+        if (run !== captureRun.current) return;
+        setShots((previous) => ({ ...previous, [size.id]: shot }));
+      }
+    } finally {
+      await commitBrowserViewportChange(target, original).catch(() => undefined);
+      if (run === captureRun.current) setCapturing(false);
+    }
+  };
+
+  const openCanvas = () => {
+    clearSelection();
+    setView("canvas");
+    if (Object.keys(shots).length === 0) void captureSizes();
+  };
+
+  const openSize = (size: CanvasSize) => {
+    captureRun.current++;
+    setCapturing(false);
+    setView("live");
+    if (!props.tabId) return;
+    void commitBrowserViewportChange(
+      { threadRef, tabId: props.tabId, runtimeTabId },
+      { _tag: "freeform", width: size.width, height: size.height },
+    ).catch(() => undefined);
+  };
+
   const chooseTool = (next: OzDesignTool) => {
+    setView("live");
     setTool(next);
     if (surface === "desktop") {
       void guest(`window.__ozDesign && window.__ozDesign.setTool(${JSON.stringify(next)})`)?.catch(
@@ -323,6 +419,9 @@ export function ZemDesignMode(props: {
       onEscape();
     } else if (event.key === "toggle") {
       zemExitDesign();
+    } else if (event.key === "canvas") {
+      if (view === "canvas") setView("live");
+      else openCanvas();
     } else {
       setTool(event.key);
     }
@@ -605,6 +704,10 @@ export function ZemDesignMode(props: {
       if (key === "v" || key === "b") {
         event.preventDefault();
         chooseTool(key === "v" ? "select" : "area");
+      } else if (key === "c" && props.tabId) {
+        event.preventDefault();
+        if (view === "canvas") setView("live");
+        else openCanvas();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -805,16 +908,20 @@ export function ZemDesignMode(props: {
             [
               { id: "select", label: "Select", key: "V", Icon: MousePointer2Icon },
               { id: "area", label: "Area", key: "B", Icon: SquareDashedIcon },
+              ...(props.tabId
+                ? ([{ id: "canvas", label: "Canvas", key: "C", Icon: LayoutGridIcon }] as const)
+                : []),
             ] as const
           ).map(({ id, label, key, Icon }) => (
             <button
               key={id}
               type="button"
-              aria-pressed={tool === id}
-              onClick={() => chooseTool(id)}
+              aria-pressed={id === "canvas" ? view === "canvas" : view === "live" && tool === id}
+              onClick={() => (id === "canvas" ? openCanvas() : chooseTool(id))}
               className={cn(
                 "flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors duration-150 active:scale-[0.97]",
-                tool === id && "bg-accent text-accent-foreground",
+                (id === "canvas" ? view === "canvas" : view === "live" && tool === id) &&
+                  "bg-accent text-accent-foreground",
               )}
             >
               <Icon className="size-3.5" aria-hidden />
@@ -827,7 +934,17 @@ export function ZemDesignMode(props: {
         </div>
       )}
 
-      {surface === "stream" ? (
+      {view === "canvas" ? (
+        <ZemDesignCanvas
+          shots={shots}
+          capturing={capturing}
+          phone={phone}
+          onOpen={openSize}
+          onCapture={() => void captureSizes()}
+        />
+      ) : null}
+
+      {surface === "stream" && view === "live" ? (
         <div className="absolute inset-0">
           {[
             ...marks,
@@ -865,7 +982,10 @@ export function ZemDesignMode(props: {
           event.preventDefault();
           void send();
         }}
-        className="pointer-events-auto absolute inset-x-3 mx-auto flex max-w-xl flex-col rounded-3xl border border-border/70 bg-popover/95 p-1.5 text-popover-foreground shadow-xl backdrop-blur-md"
+        className={cn(
+          "pointer-events-auto absolute inset-x-3 mx-auto flex max-w-xl flex-col rounded-3xl border border-border/70 bg-popover/95 p-1.5 text-popover-foreground shadow-xl backdrop-blur-md",
+          view === "canvas" && "hidden",
+        )}
         style={{ bottom: "max(12px, env(safe-area-inset-bottom))" }}
       >
         {tabs.length > 0 || changeCount > 0 ? (
