@@ -143,6 +143,7 @@ import { useAtomCommand } from "~/state/use-atom-command";
 import { cn } from "~/lib/utils";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { usePrimaryEnvironmentId } from "~/state/environments";
+import { useZemUpstream, ZemUpstreamSwitch } from "~/zem/useZemUpstream";
 import { pullRequestLinkPanelTarget } from "~/lib/openPullRequestLink";
 import { getSourceControlPresentationForKind } from "~/sourceControlPresentation";
 
@@ -182,11 +183,13 @@ const heldRowReaders = new WeakMap<
 function usePendingListEntries(
   input: PullRequestListInput,
   entries: ReadonlyArray<EnvironmentPullRequestEntry> | undefined,
+  visible: (entry: EnvironmentPullRequestEntry) => boolean = () => true,
 ) {
   const key = JSON.stringify(input);
   return useAtomValue(
     Atom.make((get) =>
       (entries ?? []).flatMap((entry) => {
+        if (!visible(entry)) return [];
         let readers = heldRowReaders.get(entry);
         if (readers === undefined) {
           readers = new Map();
@@ -212,6 +215,7 @@ function usePendingListEntries(
 
 export function PullRequestsPage() {
   const gt = useGT();
+  const upstream = useZemUpstream();
   const resolve = useMessages();
   const search = useSearch({ from: "/_chat/pull-requests" });
   const sort = search.sort ?? "ready";
@@ -787,31 +791,44 @@ export function PullRequestsPage() {
 
   const viewers = baselineQuery.data?.viewers ?? listData?.viewers ?? EMPTY_VIEWERS;
   const listErrors = baselineQuery.data?.errors ?? listData?.errors ?? [];
+  const visibleEntry = (entry: EnvironmentPullRequestEntry) =>
+    !upstream.isHidden(entry.host, entry.repository);
   const facets = collectPullRequestListFacets(
     [
       ...(facetQuery.data?.entries ?? []),
       ...(baselineQuery.data?.entries ?? listData?.entries ?? []),
-    ],
+    ].filter(visibleEntry),
     search.state,
   );
 
   const heldEntries = ordered?.key === filterKey ? ordered.entries : (listData?.entries ?? []);
   const overlayInput = { state: search.state, filters };
-  const shownEntries = usePendingListEntries(overlayInput, heldEntries);
+  const shownEntries = usePendingListEntries(overlayInput, heldEntries, visibleEntry);
   const shownBaseline = usePendingListEntries(
     overlayInput,
     typedParsed.filters.checks === undefined ? baselineQuery.data?.entries : undefined,
+    visibleEntry,
   );
   const shownAuthored = usePendingListEntries(
     overlayInput,
     partitionsWanted ? authoredQuery.data?.entries : undefined,
+    visibleEntry,
   );
   const shownReviewing = usePendingListEntries(
     overlayInput,
     partitionsWanted ? reviewingQuery.data?.entries : undefined,
+    visibleEntry,
   );
-  const shownHeldAuthored = usePendingListEntries(overlayInput, heldPartitions?.authored);
-  const shownHeldReviewing = usePendingListEntries(overlayInput, heldPartitions?.reviewing);
+  const shownHeldAuthored = usePendingListEntries(
+    overlayInput,
+    heldPartitions?.authored,
+    visibleEntry,
+  );
+  const shownHeldReviewing = usePendingListEntries(
+    overlayInput,
+    heldPartitions?.reviewing,
+    visibleEntry,
+  );
   const scrollRef = useRef<HTMLDivElement>(null);
   const {
     entries,
@@ -1369,6 +1386,15 @@ export function PullRequestsPage() {
     (!querySettled || (showingCarried && listQuery.isPending));
   const listBody = (
     <>
+      {upstream.available && pullRequestsSupported ? (
+        <div className="flex justify-end px-3 pb-2">
+          <ZemUpstreamSwitch
+            label={gt`Show upstream`}
+            show={upstream.show}
+            onChange={upstream.setShow}
+          />
+        </div>
+      ) : null}
       {!capabilityKnown ? (
         <PullRequestListGhost rows={7} caption={gt`Loading pull requests…`} />
       ) : !pullRequestsSupported ? (

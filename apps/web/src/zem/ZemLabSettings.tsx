@@ -7,7 +7,9 @@ import { Kbd, KbdGroup } from "../components/ui/kbd";
 import { Switch } from "../components/ui/switch";
 import { isMacPlatform } from "../lib/utils";
 import { ZemSpacesSettings } from "./ZemSpacesSettings";
+import { useProjects } from "../state/entities";
 import { useEnvironments } from "../state/environments";
+import { mostCommonOwners } from "./upstream";
 import { zemOmb } from "./omb";
 import { useZemOmbBridge } from "./ZemCos";
 import { ZEM_DEFAULTS, useZemFlag, useZemStore, type ZemFlag } from "./store";
@@ -76,6 +78,11 @@ const FLAGS: readonly FlagCopy[] = [
     description: "Guarded spaces ask before sending on days off.",
   },
   {
+    flag: "hideUpstream",
+    title: "Hide fork upstreams",
+    description: "Issues and Pull requests skip repos you don’t own, with a Show upstream switch.",
+  },
+  {
     flag: "chiefOfStaff",
     title: "Chief of Staff",
     description: "Ask about the thread from a side tab.",
@@ -136,6 +143,30 @@ const inputClass =
   "h-8 rounded-md border border-border bg-transparent px-2 text-sm outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring";
 
 const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function GithubAccountsRow() {
+  const accounts = useZemStore((state) => state.githubAccounts);
+  const update = useZemStore((state) => state.update);
+  const auto = mostCommonOwners(useProjects()).join(", ");
+  return (
+    <SettingsRow
+      id="zem-github-accounts"
+      title="My GitHub accounts"
+      devicePreference
+      description="Repos owned by these accounts are yours, and an org you work in goes here too. Others count as upstream."
+    >
+      <div className="mt-3">
+        <input
+          aria-label="My GitHub accounts"
+          className={`${inputClass} w-full`}
+          placeholder={auto === "" ? "for example: my-login, my-org" : `Auto: ${auto}`}
+          value={accounts}
+          onChange={(event) => update({ githubAccounts: event.target.value })}
+        />
+      </div>
+    </SettingsRow>
+  );
+}
 
 function MoreRow() {
   const state = useZemStore();
@@ -336,6 +367,7 @@ export function ZemLabSettings() {
         </summary>
         <SettingsSection id="zem-lab-options" title="Options">
           <MoreRow />
+          <GithubAccountsRow />
           <ChiefOfStaffRow />
         </SettingsSection>
         <ZemSpacesSettings />
