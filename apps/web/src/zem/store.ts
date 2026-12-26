@@ -22,7 +22,7 @@ export { zemProjectKey, type ZemProjectLike };
 
 export const ZEM_FLAGS = [
   "workdayGuard",
-  "boardPanel",
+  "sideView",
   "threadTabs",
   "calmThread",
   "chiefOfStaff",
