@@ -41,11 +41,6 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
           ["Ctrl", "Alt", "←→"],
         ],
       },
-      {
-        flag: "imagePreviews",
-        title: "Image previews",
-        description: "Thumbnails under image links in messages.",
-      },
     ],
   },
   {
