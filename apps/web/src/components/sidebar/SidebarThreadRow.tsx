@@ -3,6 +3,7 @@ import { useZemProjectKind } from "~/zem/ZemGlobal";
 import { useSharedThreadPullRequestBadge, useThreadPulsePullRequests } from "~/state/pullRequests";
 import { useZemFlag } from "~/zem/store";
 import {
+  projectPrefixNames,
   pulseLabel,
   pulseRow,
   THREAD_PULSE_LABEL,
@@ -1373,7 +1374,10 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   );
   const pressureNote = useThreadHostPressureNote(thread.environmentId, thread.id);
   // The logo already names the project, so a title does not repeat it.
-  const pulseName = pulseLabel(thread, props.project ? [props.projectDisplayName] : []);
+  const pulseName = pulseLabel(
+    thread,
+    props.project ? projectPrefixNames(props.project, props.projectDisplayName) : [],
+  );
   const pulseTitle =
     pulseName.title ??
     (props.projectDisplayName

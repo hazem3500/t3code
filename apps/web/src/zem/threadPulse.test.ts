@@ -3,6 +3,8 @@ import { activeOrderKeyAt } from "@t3tools/client-runtime/state/thread-sort";
 import {
   isEmptyPulseDraft,
   orderPulseThreads,
+  projectPrefixNames,
+  pulseNeedsYouBySpace,
   PULSE_JUST_FINISHED_MS,
   pulseGroup,
   pulseLabel,
@@ -287,6 +289,74 @@ describe("status sidebar", () => {
     expect(stripProjectPrefix("Other: x", atlas)).toBe("Other: x");
     expect(stripProjectPrefix("Atlas: x", [null])).toBe("Atlas: x");
     expect(stripProjectPrefix("  Atlas: x ", [])).toBe("Atlas: x");
+  });
+
+  it("drops the project's name, repo name or slug in any case, with any separator", () => {
+    const names = projectPrefixNames(
+      {
+        title: "Atlas Site",
+        workspaceRoot: "/home/me/code/atlas-site",
+        repositoryIdentity: {
+          canonicalKey: "github.com/acme/atlas-site",
+          owner: "acme",
+          name: "atlas-site",
+        },
+      },
+      "ATLAS-SITE",
+    );
+    expect(names).toEqual(expect.arrayContaining(["atlas-site", "acme/atlas-site", "Atlas Site"]));
+    for (const title of [
+      "ATLAS-SITE fix footer",
+      "atlas-site: fix footer",
+      "Atlas-Site - fix footer",
+      "atlas-site \u2013 fix footer",
+      "atlas-site \u2014 fix footer",
+      "atlas-site / fix footer",
+      "atlas-site | fix footer",
+      "atlas-site \u00b7 fix footer",
+      "acme/atlas-site: fix footer",
+      "Atlas Site: fix footer",
+      "ATLAS-SITE:fix footer",
+    ]) {
+      expect(stripProjectPrefix(title, names)).toBe("Fix footer");
+    }
+    expect(stripProjectPrefix("atlas-site", names)).toBe("atlas-site");
+    expect(stripProjectPrefix("Atlas-Site \u2014", names)).toBe("Atlas-Site \u2014");
+    expect(stripProjectPrefix("atlas-sites: fix", names)).toBe("atlas-sites: fix");
+    expect(projectPrefixNames(null, null)).toEqual([]);
+  });
+
+  it("counts waiting threads per space exactly as the Needs you list lists them", () => {
+    type Shell = Parameters<typeof pulseNeedsYouBySpace>[0][number];
+    const shell = (id: string, patch: Record<string, unknown> = {}) =>
+      ({
+        ...thread({ hasPendingUserInput: true }),
+        id,
+        environmentId: "env",
+        projectId: "p",
+        title: `Thread ${id}`,
+        archivedAt: null,
+        lineage: { relationshipToParent: null },
+        source: { latestVisibleMessage: null },
+        ...patch,
+      }) as unknown as Shell;
+    const shells = [
+      shell("a"),
+      shell("b", { archivedAt: "2026-12-01T00:00:00Z" }),
+      shell("c", { hasPendingUserInput: false }),
+      shell("d", { title: "..", hasPendingUserInput: true }),
+      shell("e", { projectId: "hidden" }),
+      shell("f", { hasPendingUserInput: false, id: "f" }),
+      shell("g", { projectId: "q" }),
+    ];
+    const counts = pulseNeedsYouBySpace(shells, {
+      delegatedUnderParent: new Set(),
+      spaceOf: (item) => (item.projectId === "q" ? "work" : "personal"),
+      hostStruggling: (item) => item.id === "f",
+      listed: (item) => item.projectId !== "hidden",
+    });
+    // a and g wait, f's host is struggling; b is archived, c is idle, d is an empty draft, e is hidden.
+    expect(counts).toEqual({ personal: 2, work: 1 });
   });
 
   it("names an unnamed thread by the user's words, if there are any", () => {

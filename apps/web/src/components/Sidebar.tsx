@@ -130,6 +130,7 @@ import {
   orderPulseThreads,
   pulseGroup,
   pulseOrderKey,
+  isPulseNeedsYou,
   threadPulseStatus,
   PULSE_GROUP_LABEL,
   THREAD_PULSE_GROUPS,
@@ -732,11 +733,13 @@ function useSidebarThreads(input: {
   const pulseByKey = new Map<string, { status: ThreadPulseStatus; group: PulseGroup }>(
     pulseCandidates.map((thread) => {
       const key = threadShellKey(thread);
-      const status: ThreadPulseStatus =
+      const status: ThreadPulseStatus = isPulseNeedsYou(
+        thread,
         connectedEnvironmentIds.includes(thread.environmentId) &&
-        hostPressureCulprit(hostPressures?.get(thread.environmentId), thread.id) !== null
-          ? "needs-you"
-          : threadPulseStatus(thread, pulsePullRequests.get(key));
+          hostPressureCulprit(hostPressures?.get(thread.environmentId), thread.id) !== null,
+      )
+        ? "needs-you"
+        : threadPulseStatus(thread, pulsePullRequests.get(key));
       // A thread settled by hand is done, however recent.
       const activityAt = settledKeys.has(key) ? null : resolveThreadActivityTimestamp(thread);
       return [key, { status, group: pulseGroup(status, activityAt, pulseNowMs) }] as const;
