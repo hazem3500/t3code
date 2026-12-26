@@ -32,7 +32,6 @@ import {
   zemCostUsd,
   zemDetectOrigin,
   zemIsGuardedDay,
-  zemProjectGroup,
   zemSumTokens,
   type ZemProjectLike,
 } from "./store";
@@ -99,7 +98,7 @@ interface ProjectionLike {
 
 function Chip(props: {
   children: React.ReactNode;
-  tone?: "default" | "warn" | "work" | "active";
+  tone?: "default" | "warn" | "active";
   title?: string;
   onClick?: () => void;
   name: string;
@@ -109,7 +108,6 @@ function Chip(props: {
     "inline-flex h-6 shrink-0 items-center gap-1 rounded-full border text-xs leading-none",
     props.iconOnly ? "w-6 justify-center" : "px-2",
     props.tone === "warn" && "border-warning/40 bg-warning/10 text-warning-foreground",
-    props.tone === "work" && "border-info/40 bg-info/10 text-info-foreground",
     props.tone === "active" && "border-success/50 bg-success/10 text-success-foreground",
     (props.tone ?? "default") === "default" && "border-border bg-background text-muted-foreground",
     props.onClick && "cursor-pointer hover:bg-accent",
@@ -293,20 +291,12 @@ export function ZemThreadChrome(props: {
   }, []);
   const currentKey =
     props.environmentId && props.threadId ? `${props.environmentId}:${props.threadId}` : null;
-  const group = props.project ? zemProjectGroup(props.project, config) : null;
   const guard =
     flags.workdayGuard && props.project && zemProjectGuarded(props.project, config)
       ? zemIsGuardedDay(now, config)
       : { guarded: false, dayName: "" };
 
   const chips: React.ReactNode[] = [];
-  if (flags.projectTint && group === "work") {
-    chips.push(
-      <Chip key="group" name="group" tone="work">
-        Work
-      </Chip>,
-    );
-  }
   if (flags.originChip && props.projection && props.environmentId) {
     chips.push(
       <OriginChip key="origin" projection={props.projection} environmentId={props.environmentId} />,

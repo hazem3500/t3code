@@ -2,7 +2,7 @@
 /**
  * Oz Lab: personal beta features for this fork. Everything here is saved on this device only
  * (localStorage), never in server settings, so the installed T3 Code server never sees a field it
- * does not know. Every flag starts off.
+ * does not know. Flags start off, except the ones noted below.
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -12,24 +12,21 @@ import {
   ZEM_DEFAULT_SPACES,
   ZEM_INFRA_SPACE,
   ZEM_DEFAULT_WORK_PATTERNS,
-  parseZemPatterns,
   zemProjectKey,
   type ZemPins,
   type ZemProjectLike,
   type ZemSpace,
 } from "./spaceTypes";
 
-export { ZEM_DEFAULT_WORK_PATTERNS, parseZemPatterns, zemProjectKey, type ZemProjectLike };
+export { zemProjectKey, type ZemProjectLike };
 
 export const ZEM_FLAGS = [
-  "projectTint",
   "workdayGuard",
   "boardPanel",
   "originChip",
   "pingButtons",
   "imagePreviews",
   "costHints",
-  "sidebarFilter",
   "threadTabs",
   "jumpPalette",
   "threadLabels",
@@ -41,23 +38,8 @@ export const ZEM_FLAGS = [
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
-export type ZemGroup = "work" | "personal";
-export type ZemFilterMode = "all" | ZemGroup;
-
-export interface ZemFilterPreset {
-  readonly name: string;
-  readonly mode: ZemFilterMode;
-  readonly hidden: readonly string[];
-}
-
 export interface ZemConfig {
-  /** Comma or newline separated. A project whose folder, repo or title contains one is Work. */
-  readonly workPatterns: string;
-  /** Explicit group per project key (`environmentId:projectId`); wins over the patterns. */
-  readonly projectGroups: Readonly<Record<string, ZemGroup>>;
   readonly hiddenProjects: readonly string[];
-  readonly filterMode: ZemFilterMode;
-  readonly presets: readonly ZemFilterPreset[];
   /** Days (0 = Sunday) when Work threads ask before sending. */
   readonly guardDays: readonly number[];
   readonly guardTimeZone: string;
@@ -104,11 +86,7 @@ export interface ZemState extends ZemConfig {
 }
 
 export const ZEM_DEFAULTS: ZemConfig = {
-  workPatterns: ZEM_DEFAULT_WORK_PATTERNS,
-  projectGroups: {},
   hiddenProjects: [],
-  filterMode: "all",
-  presets: [],
   guardDays: [5, 6],
   guardTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   boardUrl: "",
@@ -137,8 +115,14 @@ const FLAG_DEFAULTS = Object.fromEntries(
   ZEM_FLAGS.map((flag) => [flag, flag === "threadPulse" || flag === "stuckThreads"]),
 ) as Record<ZemFlag, boolean>;
 
+/** Saved state from before the Work / Personal groups were replaced by spaces. */
+type SavedZem = Partial<ZemState> & {
+  workPatterns?: string;
+  projectGroups?: Readonly<Record<string, "work" | "personal">>;
+};
+
 export function migrateZemConfig(persisted: unknown, version: number): ZemState {
-  let saved = { ...(persisted as Partial<ZemState> | null) };
+  let saved: SavedZem = { ...(persisted as SavedZem | null) };
   // v1 saved an empty pattern list by default, which put every project in Personal.
   if (version < 2 && (saved.workPatterns ?? "").trim() === "") {
     saved = { ...saved, workPatterns: ZEM_DEFAULT_WORK_PATTERNS };
@@ -149,15 +133,19 @@ export function migrateZemConfig(persisted: unknown, version: number): ZemState 
   // v6: the Kanban and its saved Board links are gone.
   if (version < 6)
     saved = dropRetired(saved, ["kanban", "kanbanBacklog", "kanbanPr"], ["boardLinks"]);
+  // v7: the Work / Personal tint and the sidebar filter are gone; spaces took over.
+  if (version < 7) {
+    saved = dropRetired(
+      saved,
+      ["projectTint", "sidebarFilter"],
+      ["workPatterns", "projectGroups", "filterMode", "presets"],
+    );
+  }
   return saved as ZemState;
 }
 
 /** Removes switches and settings of features that no longer exist from saved state. */
-function dropRetired(
-  saved: Partial<ZemState>,
-  flags: readonly string[],
-  keys: readonly string[],
-): Partial<ZemState> {
+function dropRetired(saved: SavedZem, flags: readonly string[], keys: readonly string[]): SavedZem {
   const next: Record<string, unknown> = { ...saved };
   for (const key of keys) delete next[key];
   if (saved.flags) {
@@ -165,7 +153,7 @@ function dropRetired(
       Object.entries(saved.flags).filter(([k]) => !flags.includes(k)),
     );
   }
-  return next as Partial<ZemState>;
+  return next as SavedZem;
 }
 
 /**
@@ -199,7 +187,7 @@ function migrateSpaceColorsV4(saved: Partial<ZemState>): Partial<ZemState> {
  * day-off guard; one that followed Personal becomes the catch-all; Work / Personal choices made
  * by hand become project assignments. Pins are kept and turned into native pins on first load.
  */
-function migrateSpacesV3(saved: Partial<ZemState>): Partial<ZemState> {
+function migrateSpacesV3(saved: SavedZem): SavedZem {
   const workPatterns = saved.workPatterns ?? ZEM_DEFAULT_WORK_PATTERNS;
   // Spaces never saved means the old defaults, which followed the Work / Personal groups.
   const oldSpaces =
@@ -207,7 +195,7 @@ function migrateSpacesV3(saved: Partial<ZemState>): Partial<ZemState> {
     ZEM_DEFAULT_SPACES.filter((space) => space.id === "work" || space.id === "personal").map(
       (space) => ({ ...space, match: space.id }),
     );
-  const groupSpace: Partial<Record<ZemGroup, string>> = {};
+  const groupSpace: Partial<Record<"work" | "personal", string>> = {};
   const spaces = oldSpaces.map((space): ZemSpace => {
     const group = space.match.trim().toLowerCase();
     if (group === "work") {
@@ -240,7 +228,7 @@ export const useZemStore = create<ZemState>()(
     }),
     {
       name: "zem-lab:v1",
-      version: 6,
+      version: 7,
       migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
       partialize: ({ setFlag: _a, update: _b, setBoardOpen: _c, boardOpen: _d, ...rest }) => rest,
@@ -263,36 +251,7 @@ export function useZemFlag(flag: ZemFlag): boolean {
   return useZemStore((state) => state.flags[flag]);
 }
 
-// ── Projects: Work or Personal ────────────────────────────────────────────────
-
-export function zemProjectGroup(
-  project: ZemProjectLike,
-  config: Pick<ZemConfig, "projectGroups" | "workPatterns">,
-): ZemGroup {
-  const explicit = config.projectGroups[zemProjectKey(project)];
-  if (explicit) return explicit;
-  const patterns = parseZemPatterns(config.workPatterns);
-  if (patterns.length === 0) return "personal";
-  const haystack = [
-    project.workspaceRoot,
-    project.title,
-    project.repositoryIdentity?.canonicalKey ?? "",
-    project.repositoryIdentity?.owner ?? "",
-    project.repositoryIdentity?.name ?? "",
-  ]
-    .join("\n")
-    .toLowerCase();
-  return patterns.some((pattern) => haystack.includes(pattern)) ? "work" : "personal";
-}
-
-export function zemProjectVisible(
-  project: ZemProjectLike,
-  config: Pick<ZemConfig, "projectGroups" | "workPatterns" | "hiddenProjects" | "filterMode">,
-): boolean {
-  if (config.hiddenProjects.includes(zemProjectKey(project))) return false;
-  if (config.filterMode === "all") return true;
-  return zemProjectGroup(project, config) === config.filterMode;
-}
+// ── Labels ────────────────────────────────────────────────────────────────────
 
 export function zemAllLabels(labels: Readonly<Record<string, readonly string[]>>): string[] {
   return [...new Set(Object.values(labels).flat())].sort((a, b) => a.localeCompare(b));
@@ -324,16 +283,10 @@ export function zemIsGuardedDay(now: Date, config: Pick<ZemConfig, "guardDays" |
   return { guarded: config.guardDays.includes(day), dayName: name };
 }
 
-/**
- * Whether the day-off guard covers a project: with Spaces on, its space's guard switch decides;
- * otherwise Work projects are covered.
- */
+/** Whether the day-off guard covers a project: its space's guard switch decides. */
 export function zemProjectGuarded(project: ZemProjectLike, state: ZemState): boolean {
-  if (state.flags.spaces) {
-    const id = zemProjectSpace(project, state.spaces, state);
-    return state.spaces.find((space) => space.id === id)?.guard === true;
-  }
-  return zemProjectGroup(project, state) === "work";
+  const id = zemProjectSpace(project, state.spaces, state);
+  return state.spaces.find((space) => space.id === id)?.guard === true;
 }
 
 /** True when the send may go ahead. Reads the store directly so ChatView needs no new state. */
