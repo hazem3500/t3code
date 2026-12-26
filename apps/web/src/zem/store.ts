@@ -25,11 +25,13 @@ export const ZEM_FLAGS = [
   "workdayGuard",
   "sideView",
   "threadTabs",
+  "calmThread",
   "chiefOfStaff",
   "spaces",
   "projectLogos",
   "threadPulse",
   "stuckThreads",
+  "hideUpstream",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -65,6 +67,10 @@ export interface ZemConfig {
   readonly nowSeeded: boolean;
   /** Which quiet lines of the status sidebar are open; closed unless set. */
   readonly quietOpen: Readonly<Record<string, boolean>>;
+  /** The "Show upstream" switch on the Issues and Pull requests pages, kept across visits. */
+  readonly showUpstream: boolean;
+  /** GitHub owners that count as yours, comma separated. Empty means the most common owner. */
+  readonly githubAccounts: string;
 }
 
 export interface ZemState extends ZemConfig {
@@ -92,6 +98,8 @@ export const ZEM_DEFAULTS: ZemConfig = {
   now: EMPTY_NOW,
   nowSeeded: false,
   quietOpen: {},
+  showUpstream: false,
+  githubAccounts: "",
 };
 
 /** Every flag starts on; saved choices are kept as they are. */
