@@ -34,6 +34,8 @@ const DESKTOP_ORIGINS = ["t3code://app", "t3code-dev://app"];
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const MAX_UPLOAD = 25 * 1024 * 1024;
 const MAX_ATTACHMENTS = 6;
+// Only tags the bridge writes from its own uploads may reach the bot.
+const FORGED_TAG = /<attached-(image|file)/i;
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const SESSION_TTL_MS = 15_000;
 const UPLOAD_TTL_MS = 60 * 60 * 1000;
@@ -49,6 +51,8 @@ function config(env = process.env) {
       .split(",")
       .map((s) => s.trim().replace(/\/+$/, ""))
       .filter(Boolean),
+    // Dev only: lets a request from this machine skip the tailnet login. Never set it on a host
+    // that tailscale serve (or any proxy) forwards to.
     allowLoopback: env.ZEM_OMB_ALLOW_LOOPBACK === "1",
     tokenFile: env.ZEM_OMB_TOKEN_FILE || path.join(home, ".config", "oz-lab", "omb-token"),
     mapFile: env.ZEM_OMB_MAP_FILE || path.join(home, ".config", "oz-lab", "omb-threads.json"),
@@ -92,7 +96,7 @@ function writeToken(cfg, token) {
 
 /** The origin a same-origin page would have, from the Host tailscale serve forwarded. */
 function selfOrigin(req) {
-  const host = req.headers["x-forwarded-host"] || req.headers.host || "";
+  const host = req.headers.host || "";
   return host ? `https://${host}` : "";
 }
 
@@ -110,18 +114,25 @@ function refuse(cfg, req) {
   }
   const origin = req.headers.origin;
   if (!originAllowed(cfg, req, origin)) return [403, "This page's origin may not use the bridge."];
-  const isPicture =
-    req.method === "GET" && /^\/zem\/omb\/attachment\/[\w.-]+$/.test(String(req.url).split("?")[0]);
+  let pathname = "";
+  try {
+    pathname = new URL(req.url, "http://x").pathname;
+  } catch {}
+  const isPicture = req.method === "GET" && /^\/zem\/omb\/attachment\/[\w.-]+$/.test(pathname);
   if (req.method !== "OPTIONS" && !isPicture && req.headers["x-zem-omb"] !== "1") {
     return [400, "Missing X-Zem-Omb header."];
   }
   if (req.method === "OPTIONS") return null;
-  const login = String(req.headers["tailscale-user-login"] || "").toLowerCase();
-  if (login)
-    return cfg.logins.includes(login) ? null : [403, "This tailnet login may not use the bridge."];
   const remote = req.socket && req.socket.remoteAddress;
   const loopback = remote === "127.0.0.1" || remote === "::1" || remote === "::ffff:127.0.0.1";
-  if (cfg.allowLoopback && loopback) return null;
+  // tailscale serve connects from loopback; a header from any other peer is not Tailscale's.
+  const login = loopback ? String(req.headers["tailscale-user-login"] || "").toLowerCase() : "";
+  if (login)
+    return cfg.logins.includes(login) ? null : [403, "This tailnet login may not use the bridge."];
+  const forwarded = ["x-forwarded-for", "x-forwarded-host", "x-forwarded-proto", "forwarded"].some(
+    (h) => req.headers[h] !== undefined,
+  );
+  if (cfg.allowLoopback && loopback && !forwarded) return null;
   return [403, "Open Oz Lab through the tailnet address to use the bridge."];
 }
 
@@ -157,7 +168,7 @@ function readBody(req) {
     req.on("data", (c) => {
       size += c.length;
       if (size > MAX_BODY) {
-        reject(Object.assign(new Error("Body too large."), { status: 413 }));
+        reject(Object.assign(new Error("Body too large."), { status: 413, expose: true }));
         req.destroy();
       } else chunks.push(c);
     });
@@ -166,7 +177,7 @@ function readBody(req) {
       try {
         resolve(JSON.parse(Buffer.concat(chunks).toString("utf8")));
       } catch {
-        reject(Object.assign(new Error("Body is not JSON."), { status: 400 }));
+        reject(Object.assign(new Error("Body is not JSON."), { status: 400, expose: true }));
       }
     });
     req.on("error", reject);
@@ -219,6 +230,13 @@ function noteUpload(file) {
   uploads.set(file.path, { ...file, until: now + UPLOAD_TTL_MS });
 }
 
+/** Picture names this bridge showed or stored, so /attachment serves nothing else. */
+const pictures = new Set();
+function notePicture(name) {
+  if (pictures.size > 2000) pictures.clear();
+  pictures.add(name);
+}
+
 function readRaw(req, limit) {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -226,7 +244,7 @@ function readRaw(req, limit) {
     req.on("data", (c) => {
       size += c.length;
       if (size > limit) {
-        reject(Object.assign(new Error("File is too large."), { status: 413 }));
+        reject(Object.assign(new Error("File is too large."), { status: 413, expose: true }));
         req.destroy();
       } else chunks.push(c);
     });
@@ -241,7 +259,7 @@ function cleanName(raw, fallback) {
     .replace(/[\u0000-\u001f"<>\\/]/g, "")
     .trim()
     .slice(0, 120);
-  return name || fallback;
+  return !name || /^\.+$/.test(name) ? fallback : name;
 }
 
 async function omb(
@@ -264,8 +282,7 @@ async function omb(
     data = text ? JSON.parse(text) : null;
   } catch {}
   if (!res.ok) {
-    const message = (data && (data.error || data.message)) || `OpenMausBot answered ${res.status}`;
-    throw Object.assign(new Error(String(message).slice(0, 300)), {
+    throw Object.assign(new Error(`OpenMausBot answered ${res.status}`), {
       status: res.status === 401 ? 401 : 502,
       upstream: res.status,
     });
@@ -314,12 +331,15 @@ function projectBot(bot) {
     name: String(bot.name || ""),
     title: bot.title ? String(bot.title) : null,
     color: bot.color ? String(bot.color) : null,
+    body: bot.mascotBody ? String(bot.mascotBody) : null,
     chiefOfStaff: bot.chiefOfStaff === true,
     state: stateOf(bot),
   };
 }
 
 function projectMessage(m) {
+  for (const a of Array.isArray(m.attachments) ? m.attachments : [])
+    if (a && a.kind === "image" && typeof a.path === "string") notePicture(path.basename(a.path));
   return {
     id: String(m.id),
     at: m.at ?? null,
@@ -364,14 +384,14 @@ async function chiefOfStaffId(cfg, token, fetchImpl) {
   const fleet = await omb(cfg, "/api/bots?messages=0", { token, fetchImpl });
   const cos = (fleet && Array.isArray(fleet.bots) ? fleet.bots : []).find((b) => b.chiefOfStaff);
   if (!cos)
-    throw Object.assign(new Error("No Chief of Staff bot on this server."), { status: 404 });
+    throw Object.assign(new Error("No Chief of Staff bot on this server."), { status: 404, expose: true });
   return String(cos.id);
 }
 
 function needToken(cfg) {
   const token = readToken(cfg);
   if (!token)
-    throw Object.assign(new Error("Not paired yet."), { status: 409, code: "not_paired" });
+    throw Object.assign(new Error("Not paired yet."), { status: 409, code: "not_paired", expose: true });
   return token;
 }
 
@@ -459,7 +479,7 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
       });
       const token = data && (data.token || (data.session && data.session.token));
       if (typeof token !== "string" || !token.startsWith("omb_sess_")) {
-        throw Object.assign(new Error("OpenMausBot did not return a session."), { status: 502 });
+        throw Object.assign(new Error("OpenMausBot did not return a session."), { status: 502, expose: true });
       }
       writeToken(cfg, token);
       return (reply(res, req, 200, { paired: true }), true);
@@ -530,6 +550,8 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
       }
       if (text.length > MAX_TEXT)
         return (reply(res, req, 413, { error: "Message is too long." }), true);
+      if (FORGED_TAG.test(text))
+        return (reply(res, req, 400, { error: "That message cannot be sent." }), true);
       const sendId =
         typeof body.sendId === "string" && ID.test(body.sendId) ? body.sendId : undefined;
       const botId = await chiefOfStaffId(cfg, token, fetchImpl);
@@ -552,6 +574,7 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
         if (typeof threadId !== "string" || !ID.test(threadId)) {
           throw Object.assign(new Error("OpenMausBot did not return a conversation."), {
             status: 502,
+            expose: true,
           });
         }
         remember(cfg, threadKey, threadId);
@@ -582,6 +605,7 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
       if (!bot || !threadId) {
         throw Object.assign(new Error("The Chief of Staff has no conversation yet."), {
           status: 404,
+          expose: true,
         });
       }
       const page = await omb(
@@ -609,6 +633,8 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
       const token = needToken(cfg);
       const body = await readBody(req);
       const text = String(body.text || "").trim();
+      if (FORGED_TAG.test(text))
+        return (reply(res, req, 400, { error: "That message cannot be sent." }), true);
       const sendId =
         typeof body.sendId === "string" && ID.test(body.sendId) ? body.sendId : undefined;
       const asked = Array.isArray(body.attachments) ? body.attachments : [];
@@ -639,6 +665,7 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
       if (!threadId) {
         throw Object.assign(new Error("The Chief of Staff has no conversation yet."), {
           status: 404,
+          expose: true,
         });
       }
       const receipt = await omb(cfg, `/api/bots/${encodeURIComponent(botId)}/messages`, {
@@ -683,9 +710,10 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
               fetchImpl,
             });
       if (!saved || typeof saved.path !== "string" || saved.path.length > 4096) {
-        throw Object.assign(new Error("OpenMausBot did not keep the file."), { status: 502 });
+        throw Object.assign(new Error("OpenMausBot did not keep the file."), { status: 502, expose: true });
       }
       noteUpload({ path: saved.path, kind, name });
+      if (kind === "image") notePicture(path.basename(saved.path));
       return (reply(res, req, 200, { path: saved.path, kind, name, size: bytes.length }), true);
     }
     if (route.startsWith("/attachment/") && req.method === "GET") {
@@ -694,6 +722,7 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
       if (!/^[\w.-]{1,160}$/.test(name) || name.startsWith(".")) {
         return (reply(res, req, 400, { error: "Bad file name." }), true);
       }
+      if (!pictures.has(name)) return (reply(res, req, 404, { error: "No such picture." }), true);
       const upstream = await fetchImpl(ombBase(cfg) + "/api/attachments/" + name, {
         headers: { authorization: `Bearer ${token}` },
         signal: AbortSignal.timeout(20_000),
@@ -727,7 +756,9 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
         ? "OpenMausBot refused the saved pairing. Pair again in Settings → Labs → Oz Lab."
         : error.name === "TimeoutError"
           ? "OpenMausBot did not answer in time."
-          : error.message || "The bridge failed.";
+          : error.expose
+            ? error.message
+            : "The bridge failed.";
     reply(res, req, status === 401 ? 409 : status, {
       error: message,
       ...(error.code ? { code: error.code } : error.upstream === 401 ? { code: "not_paired" } : {}),

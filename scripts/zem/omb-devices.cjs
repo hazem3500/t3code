@@ -15,6 +15,7 @@ const MAX_PENDING = 3;
 const FAIL_LIMIT = 5;
 const FAIL_WINDOW_MS = 10 * 60_000;
 const IDLE_MS = 30 * 24 * 3600_000;
+const MAX_AGE_MS = 90 * 24 * 3600_000;
 const TOUCH_EVERY_MS = 3600_000;
 const TOKEN_PREFIX = "zemd_";
 
@@ -65,6 +66,8 @@ function mintCode(file, now = Date.now()) {
   let code = "";
   for (let i = 0; i < CODE_LENGTH; i++) code += CODE_ALPHABET[crypto.randomInt(CODE_ALPHABET.length)];
   state.pending.push({ hash: sha(code), expires: now + CODE_TTL_MS });
+  // Only someone on the host can mint, so a fresh code also clears the wrong-code lockout.
+  state.fails = { count: 0, since: 0 };
   save(file, state);
   return { code: `${code.slice(0, 4)}-${code.slice(4)}`, expiresAt: now + CODE_TTL_MS };
 }
@@ -103,14 +106,14 @@ function redeem(file, code, label, now = Date.now()) {
   return { ok: true, token, id };
 }
 
-/** The device a token belongs to, or null (unknown, revoked or idle for 30 days). */
+/** The device a token belongs to, or null (unknown, revoked, idle for 30 days or older than 90). */
 function verify(file, token, now = Date.now()) {
   if (typeof token !== "string" || !token.startsWith(TOKEN_PREFIX) || token.length > 100)
     return null;
   const state = load(file);
   const hash = sha(token);
   const device = state.devices.find((d) => same(d.hash, hash));
-  if (!device || now - device.lastUsed > IDLE_MS) return null;
+  if (!device || now - device.lastUsed > IDLE_MS || now - device.created > MAX_AGE_MS) return null;
   if (now - device.lastUsed > TOUCH_EVERY_MS) {
     device.lastUsed = now;
     save(file, state);
@@ -124,6 +127,7 @@ function list(file) {
     label,
     created,
     lastUsed,
+    expires: Math.min(lastUsed + IDLE_MS, created + MAX_AGE_MS),
   }));
 }
 
@@ -136,4 +140,4 @@ function revoke(file, id) {
   return before - state.devices.length;
 }
 
-module.exports = { devicesFile, mintCode, redeem, verify, list, revoke, CODE_TTL_MS, IDLE_MS };
+module.exports = { devicesFile, mintCode, redeem, verify, list, revoke, CODE_TTL_MS, IDLE_MS, MAX_AGE_MS };

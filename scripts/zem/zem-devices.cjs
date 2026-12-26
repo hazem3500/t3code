@@ -2,11 +2,10 @@
 // Manage the devices that may use the Oz Lab chat bridge without a T3 cookie (the desktop app).
 // Run on the Oz Lab host:
 //   node zem-devices.cjs code [--tell-bot]   a one-time code, valid 10 minutes
-//   node zem-devices.cjs list                paired devices (id, name, last used)
+//   node zem-devices.cjs list                paired devices (id, name, last used, expires)
 //   node zem-devices.cjs revoke <id|all>     cut a device off at once
-// --tell-bot asks the Chief of Staff, in its own chat, to repeat the code, since the bot API can
-// only send to a bot, not post as one. The code then passes through the bot's model provider;
-// it works once and expires in 10 minutes.
+// --tell-bot also tells the Chief of Staff, in its own chat, that a code was minted. The code
+// itself is only ever printed here, never sent to the bot or its model provider.
 "use strict";
 const bridge = require("./omb-bridge.cjs");
 const devices = require("./omb-devices.cjs");
@@ -16,14 +15,12 @@ async function main(argv, env = process.env) {
   const file = devices.devicesFile(env);
   if (command === "code") {
     const { code } = devices.mintCode(file);
+    console.log(`${code}\nWorks once, for 10 minutes.`);
     if (argv.includes("--tell-bot")) {
       await bridge.postToCos(
         bridge.config(env),
-        `Oz Lab (T3 Code) is pairing a device. Reply with only this code, nothing else: ${code}`,
+        "Oz Lab (T3 Code) is pairing a device: a pairing code was minted on the host.",
       );
-      console.log("Asked the Chief of Staff to show the code in its chat. It works once, for 10 minutes.");
-    } else {
-      console.log(`${code}\nWorks once, for 10 minutes.`);
     }
     return 0;
   }
@@ -32,7 +29,7 @@ async function main(argv, env = process.env) {
     if (rows.length === 0) console.log("No paired devices.");
     for (const d of rows) {
       console.log(
-        `${d.id}  ${d.label}  paired ${new Date(d.created).toISOString().slice(0, 10)}  last used ${new Date(d.lastUsed).toISOString().slice(0, 10)}`,
+        `${d.id}  ${d.label}  paired ${new Date(d.created).toISOString().slice(0, 10)}  last used ${new Date(d.lastUsed).toISOString().slice(0, 10)}  expires ${new Date(d.expires).toISOString().slice(0, 10)}`,
       );
     }
     return 0;

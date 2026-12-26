@@ -79,7 +79,10 @@ pairing token (a file only your user can read, outside any repo). The web build 
 `/zem/omb/...` routes and never sees a key. A request is answered only when all of these hold:
 
 1. The host opted in with `ZEM_OMB_LOGINS` (otherwise the bridge answers 503).
-2. It came through `tailscale serve` from a listed tailnet login.
+2. It came through `tailscale serve` from a listed tailnet login. The login header is trusted
+   only on a loopback connection. `ZEM_OMB_ALLOW_LOOPBACK=1` skips the login for local requests,
+   is for development only, and is ignored when forwarding headers (`X-Forwarded-For` and kin)
+   are present.
 3. It carries the `X-Zem-Omb` header and a same-origin or exact desktop-app `Origin`
    (`t3code://app`, `t3code-dev://app`; CORS answers name only those, never `*`, no credentials).
 4. It carries a live T3 session for this environment with `orchestration:operate` (cookie or
@@ -87,18 +90,19 @@ pairing token (a file only your user can read, outside any repo). The web build 
    for 15 s), **or**, for the desktop app, which has no cookie for this address, a device token.
 
 A device token comes from a one-time code. On the Oz Lab host run `node zem-devices.cjs code`
-(add `--tell-bot` to have the Chief of Staff show the code in its chat; the code then passes
-through the bot's model provider). The code works once and expires in 10 minutes; five wrong
+(add `--tell-bot` to also tell the Chief of Staff that a code was minted; the code itself is
+only printed in the terminal). Minting a code also clears the wrong-code lockout. The code works once and expires in 10 minutes; five wrong
 tries in ten minutes lock pairing for the rest of that window. The app enters it, gets its own
 token and sends it as `X-Zem-Omb-Token`. The token reaches only the chat routes (health, `/cos`,
 `/upload`, pictures), never pairing, the fleet or other routes. The host keeps only SHA-256
-hashes (`ZEM_OMB_DEVICES_FILE`, mode 0600), and a token idle for 30 days stops working.
-`zem-devices.cjs list` shows paired devices and `revoke <id|all>` cuts one off at once. Copy
+hashes (`ZEM_OMB_DEVICES_FILE`, mode 0600), and a token stops working after 30 idle days or 90 days in all.
+`zem-devices.cjs list` shows paired devices and when each expires and `revoke <id|all>` cuts one off at once. Copy
 `omb-bridge.cjs`, `omb-devices.cjs` and `zem-devices.cjs` next to `zem-web.js`.
 
 The bridge never logs message text, file names or credentials. Files go up through `/upload` and
-a send may only name files that route returned; pictures come back through `/attachment/<name>`
-as PNG, JPEG, WebP or GIF only.
+a send may only name files that route returned (text containing an `<attached-image` or
+`<attached-file` tag is refused); pictures come back through `/attachment/<name>`, only for
+names the bridge itself returned, as PNG, JPEG, WebP or GIF only.
 
 ## Build it yourself
 
