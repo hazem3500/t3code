@@ -32,6 +32,7 @@ export const ZEM_FLAGS = [
   "threadPulse",
   "stuckThreads",
   "hideUpstream",
+  "stage",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
