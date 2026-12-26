@@ -1,12 +1,25 @@
+import { useEffect } from "react";
+
 import { useProjects, useQuietThreadShells } from "../state/entities";
 import { ZemSpaceEffects, useZemSpaceOf } from "./ZemSpaces";
 import { ZEM_ALL_SPACE, zemProjectSpace, zemResolveSpace } from "./spaces";
 import { useZemFlag, useZemStore, zemProjectKey } from "./store";
 
 import "./zem.css";
+import "./stage/stage.css";
 
 /** Global Oz Lab pieces. Mounted once beside the sidebar layout. */
 export function ZemGlobal() {
+  const stage = useZemFlag("stage");
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the Stage look lives on <html>, outside React
+  useEffect(() => {
+    const root = document.documentElement;
+    if (stage) root.dataset.zemStage = "";
+    else delete root.dataset.zemStage;
+    return () => {
+      delete root.dataset.zemStage;
+    };
+  }, [stage]);
   return <ZemSpaceEffects />;
 }
 

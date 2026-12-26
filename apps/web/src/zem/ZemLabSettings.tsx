@@ -25,6 +25,11 @@ interface FlagCopy {
 // One line each. Credits for where ideas came from live in docs/zem/README.md, not here.
 const FLAGS: readonly FlagCopy[] = [
   {
+    flag: "stage",
+    title: "Stage",
+    description: "The Oz Lab look: one calm design across T3, the team's faces and their chat.",
+  },
+  {
     flag: "threadPulse",
     title: "Status sidebar",
     description: "Now on top, the rest folded into quiet lines and Later.",

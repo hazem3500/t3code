@@ -18,7 +18,7 @@ export function zemIsChatNoise(line: ZemOmbChatLine): boolean {
 }
 
 export interface ZemOmbChat {
-  readonly bot: { readonly id: string; readonly name: string } | null;
+  readonly bot: Pick<ZemFleetBot, "id" | "name" | "color" | "body"> | null;
   readonly threadId: string | null;
   readonly messages: readonly ZemOmbChatLine[];
   readonly working: boolean;
@@ -33,6 +33,8 @@ export interface ZemFleetBot {
   readonly name: string;
   readonly title?: string | undefined;
   readonly color?: string | undefined;
+  /** The OpenMausBot character the bot wears ("obj-cat"…); none means the default body. */
+  readonly body?: string | null | undefined;
   readonly chiefOfStaff?: boolean | undefined;
   readonly state: ZemFleetState;
 }

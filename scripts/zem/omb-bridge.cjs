@@ -211,6 +211,7 @@ function projectBot(bot) {
     name: String(bot.name || ""),
     title: bot.title ? String(bot.title) : null,
     color: bot.color ? String(bot.color) : null,
+    body: bot.mascotBody ? String(bot.mascotBody) : null,
     chiefOfStaff: bot.chiefOfStaff === true,
     state: stateOf(bot),
   };
