@@ -79,7 +79,7 @@ import { randomUUID } from "~/lib/utils";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { PreviewAnnotationSpeech } from "./PreviewAnnotationSpeech";
 import { useZemFlag } from "~/zem/store";
-import { useZemDesignStore } from "~/zem/design/store";
+import { useZemDesignStore, zemToggleDesign } from "~/zem/design/store";
 import { ZemDesignButton, ZemDesignMode, useZemDesignShortcut } from "~/zem/design/ZemDesignMode";
 import { previewBridge } from "./previewBridge";
 import { subscribePreviewAction } from "./previewActionBus";
@@ -1032,6 +1032,13 @@ export function PreviewView({
     !showEmptyState &&
     !isUnreachable &&
     (isServerTab || desktopSlotShown);
+  const designPending = useZemDesignStore(
+    (state) => state.pendingThreadKey === scopedThreadKey(threadRef),
+  );
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the side view asked for design mode before this preview tab existed
+  useEffect(() => {
+    if (designAvailable && designPending && runtimeTabId) zemToggleDesign(runtimeTabId, true);
+  }, [designAvailable, designPending, runtimeTabId]);
   const designActive = designAvailable && designTabId === runtimeTabId;
   useZemDesignShortcut(designAvailable ? runtimeTabId : null);
   const pageOverlays = (

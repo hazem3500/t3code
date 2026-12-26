@@ -1,5 +1,6 @@
 import { useProjects, useQuietThreadShells } from "../state/entities";
 import { ZemSpaceEffects, useZemSpaceOf } from "./ZemSpaces";
+import { useZemDesignDoor } from "./design/store";
 import { ZEM_ALL_SPACE, zemProjectSpace, zemResolveSpace } from "./spaces";
 import { useZemFlag, useZemStore, zemProjectKey } from "./store";
 
@@ -7,6 +8,7 @@ import "./zem.css";
 
 /** Global Oz Lab pieces. Mounted once beside the sidebar layout. */
 export function ZemGlobal() {
+  useZemDesignDoor();
   return <ZemSpaceEffects />;
 }
 

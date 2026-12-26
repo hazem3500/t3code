@@ -98,6 +98,24 @@ function hostFor(anchor: Element | null): { container: Element; zIndex: number; 
   return { container: document.body, zIndex: 50, nested: false };
 }
 
+/** The ancestor a `position: fixed` element is laid out in, when it is not the window. */
+function fixedContainingBlock(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (
+      style.transform !== "none" ||
+      style.filter !== "none" ||
+      style.perspective !== "none" ||
+      style.containerType !== "normal" ||
+      /paint|layout|strict|content/.test(style.contain) ||
+      /transform|filter/.test(style.willChange)
+    ) {
+      return node;
+    }
+  }
+  return null;
+}
+
 function unionRect(rects: readonly PreviewAnnotationRect[], pad: number, bounds: DOMRect) {
   const left = Math.max(0, Math.min(...rects.map((r) => r.x)) - pad);
   const top = Math.max(0, Math.min(...rects.map((r) => r.y)) - pad);
@@ -310,12 +328,10 @@ export function ZemDesignMode(props: {
     if (!body) return;
     setHost(hostFor(body));
     const fit = () => {
-      body.style.removeProperty("left");
-      body.style.removeProperty("top");
-      body.style.removeProperty("width");
-      body.style.removeProperty("height");
-      const rect = body.getBoundingClientRect();
-      if (rect.left === 0 && rect.top === 0 && rect.width === window.innerWidth) return;
+      for (const prop of ["left", "top", "width", "height"]) body.style.removeProperty(prop);
+      const block = fixedContainingBlock(body);
+      if (!block) return;
+      const rect = block.getBoundingClientRect();
       body.style.left = `${-rect.left}px`;
       body.style.top = `${-rect.top}px`;
       body.style.width = `${window.innerWidth}px`;
