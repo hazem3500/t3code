@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { mSource } from "gt-react";
 import { activeOrderKeyAt } from "@t3tools/client-runtime/state/thread-sort";
 import {
   isEmptyPulseDraft,
@@ -210,18 +211,38 @@ describe("status sidebar", () => {
       });
     });
 
-    it("keeps the Stuck slot empty until a reason arrives", () => {
-      expect(pulseRow({ ...settled, remoteWorking: true }, base).group).toBe("running");
-      const stuck = pulseRow(settled, { ...base, stuckReason: "Tests failed" });
-      expect(stuck).toMatchObject({
+    it("puts a stuck thread in Stuck, but never over running work or a question", () => {
+      const stuck = { kind: "failed", reason: "Run failed: tests" } as const;
+      expect(pulseRow(settled, base).group).not.toBe("stuck");
+      expect(pulseRow(settled, { ...base, stuck })).toMatchObject({
         status: "stuck",
         group: "stuck",
-        reason: { text: "Tests failed", failing: true },
+        reason: { text: "Run failed: tests", failing: true },
       });
-      expect(
-        pulseRow({ ...settled, remoteWorking: true }, { ...base, stuckReason: "Tests failed" })
-          .group,
-      ).toBe("running");
+      expect(pulseRow({ ...settled, remoteWorking: true }, { ...base, stuck }).group).toBe(
+        "running",
+      );
+      expect(pulseRow({ ...settled, hasPendingUserInput: true }, { ...base, stuck }).group).toBe(
+        "needs-you",
+      );
+      const failed = { ...settled, runtime: { status: "failed", activeRunId: null } } as never;
+      expect(pulseRow(failed, base).group).toBe("needs-you");
+      expect(pulseRow(failed, { ...base, stuck }).group).toBe("stuck");
+    });
+
+    it("says a usage limit waits when it lifts by itself", () => {
+      const limited = {
+        ...settled,
+        runtime: { status: "failed", activeRunId: null, lastErrorClass: "usage_limit" },
+      } as never;
+      expect(pulseRow(limited, base).reason).toMatchObject({
+        text: "Hit a usage limit",
+        failing: true,
+      });
+      const waiting = pulseRow(limited, { ...base, limitResetLabel: "14:30" });
+      expect(waiting.group).toBe("needs-you");
+      expect(waiting.reason).toMatchObject({ failing: false });
+      expect(mSource(waiting.reason!.text as never)).toBe("Waits for limits until 14:30");
     });
 
     it("sends a struggling host's thread to Needs you", () => {

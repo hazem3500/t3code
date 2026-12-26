@@ -136,6 +136,7 @@ import {
   type PulseGroup,
   type ThreadPulseStatus,
 } from "~/zem/threadPulse";
+import { threadStuck } from "~/zem/threadStuck";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useThreadPulsePullRequestsByThread } from "~/state/pullRequests";
@@ -594,6 +595,7 @@ function useSidebarThreads(input: {
     keepEmptyFolders: keepEmpty,
   } = input;
   const pulseEnabled = useZemFlag("threadPulse");
+  const stuckEnabled = useZemFlag("stuckThreads");
   const nowMinute = useNowMinute();
   const hostPressures = useAtomValue(environmentHostPressureAtom, (value) =>
     pulseEnabled ? value : null,
@@ -736,7 +738,11 @@ function useSidebarThreads(input: {
         connectedEnvironmentIds.includes(thread.environmentId) &&
         hostPressureCulprit(hostPressures?.get(thread.environmentId), thread.id) !== null
           ? "needs-you"
-          : threadPulseStatus(thread, pulsePullRequests.get(key));
+          : threadPulseStatus(
+              thread,
+              pulsePullRequests.get(key),
+              stuckEnabled ? threadStuck(thread, pulseNowMs) : null,
+            );
       // A thread settled by hand is done, however recent.
       const activityAt = settledKeys.has(key) ? null : resolveThreadActivityTimestamp(thread);
       return [key, { status, group: pulseGroup(status, activityAt, pulseNowMs) }] as const;

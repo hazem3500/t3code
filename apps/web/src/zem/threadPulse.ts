@@ -11,9 +11,10 @@ import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { threadTitleTextFromPrompt } from "@t3tools/client-runtime/operations";
 import { markdownPlainText } from "../components/chat/timelineMinimapItems";
-import { msg } from "gt-react";
+import { msg, type Msg } from "gt-react";
+import type { ThreadStuck } from "./threadStuck";
 
-/** What a thread is doing. "stuck" has a slot but nothing sets it yet; a later change feeds `stuckReason`. */
+/** What a thread is doing. "stuck" comes from `threadStuck` (zem/threadStuck.ts). */
 export type ThreadPulseStatus = "needs-you" | "stuck" | "running" | "pr-waiting" | "done";
 export const THREAD_PULSE_LABEL = {
   "needs-you": msg("Needs you"),
@@ -101,18 +102,19 @@ export function pulseOrderKey(thread: PulseActivityThread): string {
 export function threadPulseStatus(
   thread: PulseThread,
   prs: ReadonlyArray<PulsePullRequest> = pulsePullRequests(thread),
+  stuck: ThreadStuck | null = null,
 ): ThreadPulseStatus {
   const status = resolveThreadListStatus(thread);
-  if (["approval", "input", "request", "failed", "limited", "offline"].includes(status))
-    return "needs-you";
-  if (
+  if (["approval", "input", "request", "offline"].includes(status)) return "needs-you";
+  const working =
     (thread.runtime !== null &&
       ["preparing", "queued", "starting", "running", "waiting"].includes(thread.runtime.status) &&
       thread.runtime.activeRunId !== null) ||
     thread.remoteWorking ||
-    (thread.runningSubagentCount ?? 0) > 0
-  )
-    return "running";
+    (thread.runningSubagentCount ?? 0) > 0;
+  if (stuck && !working) return "stuck";
+  if (["failed", "limited"].includes(status)) return "needs-you";
+  if (working) return "running";
   if (
     thread.latestRun?.status === "failed" ||
     (thread.interactionMode === "plan" && thread.hasActionableProposedPlan)
@@ -189,13 +191,24 @@ export function isEmptyPulseDraft(
 }
 
 /** The line under a title: why it needs you (or is stuck), or a quiet note on how it ended. */
-export type PulseReason = {
-  readonly text: string;
-  readonly failing: boolean;
-  /** Our own copy, which the row translates; the rest is the thread's own words. */
-  readonly message: boolean;
-};
-const copy = (text: string, failing = false): PulseReason => ({ text, failing, message: true });
+export type PulseReason =
+  | {
+      readonly text: string | Msg;
+      readonly failing: boolean;
+      /** Our own copy, which the row translates. */
+      readonly message: true;
+    }
+  | {
+      /** The thread's own words. */
+      readonly text: string;
+      readonly failing: boolean;
+      readonly message: false;
+    };
+const copy = (text: string | Msg, failing = false): PulseReason => ({
+  text,
+  failing,
+  message: true,
+});
 
 const PR_REASON = {
   failing: msg("PR checks failing"),
@@ -205,7 +218,7 @@ const PR_REASON = {
   closed: msg("PR closed"),
 } as const;
 
-function needsYouReason(thread: PulseThread): PulseReason {
+function needsYouReason(thread: PulseThread, limitResetLabel: string | null): PulseReason {
   const status = resolveThreadListStatus(thread);
   switch (status) {
     case "approval":
@@ -215,7 +228,9 @@ function needsYouReason(thread: PulseThread): PulseReason {
     case "request":
       return copy(msg("A guest message is waiting"));
     case "limited":
-      return copy(msg("Hit a usage limit"), true);
+      return limitResetLabel
+        ? copy(msg`Waits for limits until ${{ time: limitResetLabel }}`)
+        : copy(msg("Hit a usage limit"), true);
     case "offline":
       return copy(msg("Machine is offline"), true);
     case "failed":
@@ -243,8 +258,10 @@ export function pulseRow(
     readonly activityAt: string | null;
     readonly nowMs: number;
     readonly assistantText?: string | null;
-    /** A thread that went quiet mid-task; nothing sets it yet. */
-    readonly stuckReason?: string | null;
+    /** Set when the thread stopped with work left (`threadStuck`). */
+    readonly stuck?: ThreadStuck | null;
+    /** When a usage limit lifts, as a time of day; the row says it waits instead of failing. */
+    readonly limitResetLabel?: string | null;
     /** A host that is struggling puts its thread in Needs you. */
     readonly pressureNote?: string | null;
   },
@@ -255,8 +272,9 @@ export function pulseRow(
       .split("\n")
       .find((part) => part.trim())
       ?.trim() ?? null;
-  const base = options.pressureNote ? "needs-you" : threadPulseStatus(thread, options.prs);
-  const status = base !== "needs-you" && base !== "running" && options.stuckReason ? "stuck" : base;
+  const status = options.pressureNote
+    ? "needs-you"
+    : threadPulseStatus(thread, options.prs, options.stuck ?? null);
   const group = pulseGroup(status, options.activityAt, options.nowMs);
   if (options.pressureNote) {
     return {
@@ -265,10 +283,12 @@ export function pulseRow(
       reason: { text: options.pressureNote, failing: false, message: false },
     };
   }
-  if (status === "stuck") {
-    return { status, group, reason: { text: options.stuckReason!, failing: true, message: false } };
+  if (status === "stuck" && options.stuck) {
+    return { status, group, reason: { text: options.stuck.reason, failing: true, message: true } };
   }
-  if (status === "needs-you") return { status, group, reason: needsYouReason(thread) };
+  if (status === "needs-you") {
+    return { status, group, reason: needsYouReason(thread, options.limitResetLabel ?? null) };
+  }
   if (status === "running") return { status, group, reason: null };
   const newest = options.prs.toSorted((a, b) => (b.linkedAt ?? "").localeCompare(a.linkedAt ?? ""));
   const pr = newest.find((item) => item.state === "open") ?? newest[0];
