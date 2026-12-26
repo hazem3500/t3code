@@ -742,6 +742,7 @@ function useSidebarThreads(input: {
               thread,
               pulsePullRequests.get(key),
               stuckEnabled ? threadStuck(thread, pulseNowMs) : null,
+              pulseNowMs,
             );
       // A thread settled by hand is done, however recent.
       const activityAt = settledKeys.has(key) ? null : resolveThreadActivityTimestamp(thread);

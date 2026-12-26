@@ -230,19 +230,31 @@ describe("status sidebar", () => {
       expect(pulseRow(failed, { ...base, stuck }).group).toBe("stuck");
     });
 
-    it("says a usage limit waits when it lifts by itself", () => {
+    it("puts a usage limit wait in Running when it lifts by itself", () => {
       const limited = {
         ...settled,
-        runtime: { status: "failed", activeRunId: null, lastErrorClass: "usage_limit" },
+        runtime: {
+          status: "failed",
+          activeRunId: null,
+          lastErrorClass: "usage_limit",
+          usageLimitResetAt: "2026-12-13T14:30:00Z",
+        },
       } as never;
-      expect(pulseRow(limited, base).reason).toMatchObject({
+      const afterReset = { ...base, nowMs: Date.parse("2026-12-13T15:00:00Z") };
+      expect(pulseRow(limited, afterReset).group).toBe("needs-you");
+      expect(pulseRow(limited, afterReset).reason).toMatchObject({
         text: "Hit a usage limit",
         failing: true,
       });
-      const waiting = pulseRow(limited, { ...base, limitResetLabel: "14:30" });
-      expect(waiting.group).toBe("needs-you");
+      const waiting = pulseRow(limited, {
+        ...base,
+        nowMs: Date.parse("2026-12-13T12:00:00Z"),
+        limitResetLabel: "14:30",
+      });
+      expect(waiting.status).toBe("running");
+      expect(waiting.group).toBe("running");
       expect(waiting.reason).toMatchObject({ failing: false });
-      expect(mSource(waiting.reason!.text as never)).toBe("Waits for limits until 14:30");
+      expect(mSource(waiting.reason!.text as never)).toBe("Resumes 14:30");
     });
 
     it("sends a struggling host's thread to Needs you", () => {

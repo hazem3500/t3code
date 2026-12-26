@@ -1423,7 +1423,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const pulseLineContent = pulseReasonText ? (
     <span
       className={cn(
-        "min-w-0 truncate",
+        "min-w-0 line-clamp-2 break-words",
         pulseModel.reason?.failing && "text-destructive-foreground",
         pulseStatus === "needs-you" && !pulseModel.reason?.failing && "text-foreground/80",
       )}
@@ -2318,7 +2318,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
                 data-zem="thread-pulse-subtitle"
                 className={cn(
                   // inline-size containment: a long reason must not widen the list's shrink-to-fit scroll content.
-                  "flex w-full min-w-0 items-center gap-2 text-xs leading-4 text-muted-foreground tabular-nums [contain:inline-size]",
+                  "flex w-full min-w-0 items-start gap-2 text-xs leading-4 text-muted-foreground tabular-nums [contain:inline-size]",
                   props.project ? "ps-11.5" : "ps-5.5",
                   pulseStatus === "stuck" && "text-destructive-foreground",
                 )}

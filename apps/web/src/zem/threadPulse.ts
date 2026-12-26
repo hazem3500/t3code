@@ -79,6 +79,7 @@ export type PulseThread = ThreadListStatusInput &
     "interactionMode" | "hasActionableProposedPlan" | "runningSubagentCount" | "pullRequests"
   > & {
     readonly latestRun?: EnvironmentThreadShell["latestRun"];
+    readonly source?: Partial<Pick<EnvironmentThreadShell["source"], "usageLimitResetAt">>;
   };
 
 type PulseActivityThread = PulseThread &
@@ -99,10 +100,18 @@ export function pulseOrderKey(thread: PulseActivityThread): string {
     : activeOrderKeyAt(timestamp);
 }
 
+/** A usage limit that lifts by itself is the thread waiting its turn, not something for the user. */
+function waitsForLimit(thread: PulseThread, nowMs: number): boolean {
+  if (resolveThreadListStatus(thread) !== "limited") return false;
+  const resetAt = thread.source?.usageLimitResetAt ?? thread.runtime?.usageLimitResetAt ?? null;
+  return resetAt !== null && Date.parse(resetAt) > nowMs;
+}
+
 export function threadPulseStatus(
   thread: PulseThread,
   prs: ReadonlyArray<PulsePullRequest> = pulsePullRequests(thread),
   stuck: ThreadStuck | null = null,
+  nowMs: number = Date.now(),
 ): ThreadPulseStatus {
   const status = resolveThreadListStatus(thread);
   if (["approval", "input", "request", "offline"].includes(status)) return "needs-you";
@@ -113,6 +122,7 @@ export function threadPulseStatus(
     thread.remoteWorking ||
     (thread.runningSubagentCount ?? 0) > 0;
   if (stuck && !working) return "stuck";
+  if (!working && waitsForLimit(thread, nowMs)) return "running";
   if (["failed", "limited"].includes(status)) return "needs-you";
   if (working) return "running";
   if (
@@ -218,7 +228,7 @@ const PR_REASON = {
   closed: msg("PR closed"),
 } as const;
 
-function needsYouReason(thread: PulseThread, limitResetLabel: string | null): PulseReason {
+function needsYouReason(thread: PulseThread): PulseReason {
   const status = resolveThreadListStatus(thread);
   switch (status) {
     case "approval":
@@ -228,9 +238,7 @@ function needsYouReason(thread: PulseThread, limitResetLabel: string | null): Pu
     case "request":
       return copy(msg("A guest message is waiting"));
     case "limited":
-      return limitResetLabel
-        ? copy(msg`Waits for limits until ${{ time: limitResetLabel }}`)
-        : copy(msg("Hit a usage limit"), true);
+      return copy(msg("Hit a usage limit"), true);
     case "offline":
       return copy(msg("Machine is offline"), true);
     case "failed":
@@ -274,7 +282,12 @@ export function pulseRow(
       ?.trim() ?? null;
   const status = options.pressureNote
     ? "needs-you"
-    : threadPulseStatus(thread, options.prs, options.stuck ?? null);
+    : threadPulseStatus(thread, options.prs, options.stuck ?? null, options.nowMs);
+  const limitWait =
+    status === "running" &&
+    !options.pressureNote &&
+    options.limitResetLabel != null &&
+    resolveThreadListStatus(thread) === "limited";
   const group = pulseGroup(status, options.activityAt, options.nowMs);
   if (options.pressureNote) {
     return {
@@ -286,8 +299,12 @@ export function pulseRow(
   if (status === "stuck" && options.stuck) {
     return { status, group, reason: { text: options.stuck.reason, failing: true, message: true } };
   }
+  if (limitWait) {
+    const time = options.limitResetLabel;
+    return { status, group, reason: copy(msg`Resumes ${{ time }}`) };
+  }
   if (status === "needs-you") {
-    return { status, group, reason: needsYouReason(thread, options.limitResetLabel ?? null) };
+    return { status, group, reason: needsYouReason(thread) };
   }
   if (status === "running") return { status, group, reason: null };
   const newest = options.prs.toSorted((a, b) => (b.linkedAt ?? "").localeCompare(a.linkedAt ?? ""));
