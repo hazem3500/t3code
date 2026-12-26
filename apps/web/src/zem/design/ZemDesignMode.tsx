@@ -18,6 +18,7 @@ import {
   MousePointer2Icon,
   SquareDashedIcon,
   SquareDashedMousePointerIcon,
+  Undo2Icon,
   XIcon,
 } from "lucide-react";
 import {
@@ -46,7 +47,10 @@ import {
   OZ_DESIGN_VERSION,
   ozDesignInstallScript,
   type OzDesignDescription,
+  type OzDesignEditInfo,
   type OzDesignEvent,
+  type OzDesignProperty,
+  type OzDesignTokenGroup,
   type OzDesignTool,
 } from "./inspector";
 import { deliverDesignAnnotation, type SendAnnotation } from "./send";
@@ -75,6 +79,47 @@ interface Mark extends PreviewAnnotationRect {
 interface Selection {
   readonly count: number;
   readonly label: string | null;
+  readonly single: boolean;
+}
+
+type EditTabId = "padding" | "gap" | "radius" | "size" | "color" | "fill" | "text";
+
+interface EditTab {
+  readonly id: EditTabId;
+  readonly label: string;
+  readonly prop: OzDesignProperty | null;
+  readonly group: OzDesignTokenGroup | null;
+}
+
+const EDIT_TABS: readonly EditTab[] = [
+  { id: "padding", label: "Spacing", prop: "padding", group: "spacing" },
+  { id: "gap", label: "Gap", prop: "gap", group: "spacing" },
+  { id: "radius", label: "Radius", prop: "border-radius", group: "radius" },
+  { id: "size", label: "Size", prop: "font-size", group: "size" },
+  { id: "color", label: "Color", prop: "color", group: "color" },
+  { id: "fill", label: "Fill", prop: "background-color", group: "color" },
+  { id: "text", label: "Text", prop: null, group: null },
+];
+
+/** Streamed pages cannot be edited in place, so a step becomes words for the agent. */
+const STREAM_STEPS: Partial<Record<EditTabId, readonly string[]>> = {
+  padding: ["less", "more"],
+  gap: ["less", "more"],
+  radius: ["less", "more"],
+  size: ["smaller", "larger"],
+  color: ["lighter", "darker"],
+  fill: ["lighter", "darker"],
+};
+
+const NONE: Selection = { count: 0, label: null, single: false };
+
+function tabAvailable(tab: EditTab, surface: Surface, info: OzDesignEditInfo | null) {
+  if (surface === "stream") return tab.id in STREAM_STEPS;
+  if (!info) return false;
+  if (tab.id === "gap") return info.canGap;
+  if (tab.id === "text") return info.canEditText;
+  if (tab.id === "size" || tab.id === "color") return info.hasText;
+  return true;
 }
 
 type Surface = "desktop" | "stream";
@@ -191,7 +236,10 @@ export function ZemDesignMode(props: {
   const phone = useMediaQuery("max-sm");
   const [mode, setMode] = useState<Mode>(surface === "stream" ? "inspect" : "starting");
   const [tool, setTool] = useState<OzDesignTool>("select");
-  const [selection, setSelection] = useState<Selection>({ count: 0, label: null });
+  const [selection, setSelection] = useState<Selection>(NONE);
+  const [editInfo, setEditInfo] = useState<OzDesignEditInfo | null>(null);
+  const [editTab, setEditTab] = useState<EditTabId | null>(null);
+  const [changeCount, setChangeCount] = useState(0);
   const [marks, setMarks] = useState<readonly Mark[]>([]);
   const [draftMark, setDraftMark] = useState<PreviewAnnotationRect | null>(null);
   const [text, setText] = useState("");
@@ -205,16 +253,46 @@ export function ZemDesignMode(props: {
   const streamSelection: Selection = {
     count: marks.length,
     label: null,
+    single: marks.length === 1,
   };
   const current = surface === "stream" ? streamSelection : selection;
   const hasTargets = current.count > 0;
+  const canSend = hasTargets || changeCount > 0;
 
   const guest = (code: string) => webviewRef.current?.executeJavaScript(code);
+  const guestCall = (method: string, ...args: unknown[]): Promise<unknown> =>
+    guest(
+      `window.__ozDesign && window.__ozDesign.${method}(${args.map((arg) => JSON.stringify(arg)).join(",")})`,
+    )?.catch(() => null) ?? Promise.resolve(null);
+
+  const refreshEditInfo = async () => {
+    const info = (await guestCall("editInfo")) as OzDesignEditInfo | null;
+    setEditInfo(info);
+  };
 
   const clearSelection = () => {
     if (surface === "stream") setMarks([]);
-    else void guest("window.__ozDesign && window.__ozDesign.clear()")?.catch(() => undefined);
-    setSelection({ count: 0, label: null });
+    else void guestCall("clear");
+    setSelection(NONE);
+    setEditInfo(null);
+  };
+
+  const undoEdit = () => void guestCall("undo");
+
+  const applyEdit = async (prop: OzDesignProperty, value: string) => {
+    await guestCall("apply", prop, value);
+    await refreshEditInfo();
+  };
+
+  const editText = () => {
+    webviewRef.current?.focus();
+    void guestCall("editText");
+  };
+
+  const addStreamStep = (tab: EditTab, step: string) => {
+    const line = `${tab.label}: ${step}`;
+    setText((previous) => (previous.trim() === "" ? line : `${previous.trimEnd()}\n${line}`));
+    inputRef.current?.focus({ preventScroll: true });
   };
 
   const onEscape = () => {
@@ -233,8 +311,12 @@ export function ZemDesignMode(props: {
 
   const onGuestEvent = useEffectEvent((event: OzDesignEvent) => {
     if (event.type === "selection") {
-      setSelection({ count: event.count, label: event.label });
+      setSelection({ count: event.count, label: event.label, single: event.single });
+      if (event.single) void refreshEditInfo();
+      else setEditInfo(null);
       if (event.count > 0) inputRef.current?.focus({ preventScroll: true });
+    } else if (event.type === "changes") {
+      setChangeCount(event.count);
     } else if (event.type === "scroll") {
       setChromeHidden(event.direction === "down");
     } else if (event.key === "escape") {
@@ -286,7 +368,9 @@ export function ZemDesignMode(props: {
       installed = true;
       setMode("inspect");
       setTool("select");
-      setSelection({ count: 0, label: null });
+      setSelection(NONE);
+      setEditInfo(null);
+      setChangeCount(0);
       while (!disposed && mine === generation) {
         let events: OzDesignEvent[] | null;
         try {
@@ -505,7 +589,18 @@ export function ZemDesignMode(props: {
       }
       const typing =
         target?.isContentEditable || target?.tagName === "TEXTAREA" || target?.tagName === "INPUT";
-      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      if (typing) return;
+      if (
+        (event.metaKey || event.ctrlKey) &&
+        !event.shiftKey &&
+        event.key.toLowerCase() === "z" &&
+        changeCount > 0
+      ) {
+        event.preventDefault();
+        undoEdit();
+        return;
+      }
+      if (event.metaKey || event.ctrlKey || event.altKey) return;
       const key = event.key.toLowerCase();
       if (key === "v" || key === "b") {
         event.preventDefault();
@@ -548,14 +643,15 @@ export function ZemDesignMode(props: {
     const regions: PreviewAnnotationRegionTarget[] = [];
     for (const target of description.targets) {
       if (target.element)
-        elements.push({ id: randomUUID(), element: target.element, rect: target.rect });
-      else regions.push({ id: randomUUID(), rect: target.rect });
+        elements.push({ id: target.id, element: target.element, rect: target.rect });
+      else regions.push({ id: target.id, rect: target.rect });
     }
     return {
       pageUrl: description.pageUrl,
       pageTitle: description.pageTitle,
       elements,
       regions,
+      styleChanges: description.changes,
       screenshot,
       hint: null,
     };
@@ -571,18 +667,22 @@ export function ZemDesignMode(props: {
         id: mark.id,
         rect: { x: mark.x, y: mark.y, width: mark.width, height: mark.height },
       })),
+      styleChanges: [],
       screenshot: canvas ? cropStream(canvas, marks) : null,
       hint: STREAM_HINT,
     };
   };
 
   const send = async () => {
-    if (sending || mode !== "inspect" || (!hasTargets && text.trim() === "")) return;
+    if (sending || mode !== "inspect" || (!canSend && text.trim() === "")) return;
     setSending(true);
     try {
       const described = surface === "desktop" ? await describeDesktop() : describeStream();
       if (!described) return;
-      const comment = [text.trim(), described.hint].filter(Boolean).join("\n\n");
+      const words =
+        text.trim() ||
+        (described.styleChanges.length > 0 ? "Make these style changes in the source." : "");
+      const comment = [words, described.hint].filter(Boolean).join("\n\n");
       const annotation: PreviewAnnotationPayload = {
         id: randomUUID(),
         pageUrl: described.pageUrl,
@@ -591,11 +691,12 @@ export function ZemDesignMode(props: {
         elements: described.elements,
         regions: described.regions,
         strokes: [],
-        styleChanges: [],
+        styleChanges: described.styleChanges,
         screenshot: described.screenshot,
         createdAt: new Date().toISOString(),
       };
       const result = await deliverDesignAnnotation(threadRef, annotation, props.onSendAnnotation);
+      if (surface === "desktop") void guestCall("commit");
       setText("");
       clearSelection();
       toastManager.add(
@@ -655,10 +756,16 @@ export function ZemDesignMode(props: {
           : "Point at something, then say what to change";
   const targetLabel =
     current.count === 0
-      ? null
+      ? changeCount > 0
+        ? `${changeCount} ${changeCount === 1 ? "edit" : "edits"}`
+        : null
       : current.count === 1
         ? (current.label ?? "1 mark")
         : `${current.count} picked`;
+  const tabs = current.single
+    ? EDIT_TABS.filter((tab) => tabAvailable(tab, surface, editInfo))
+    : [];
+  const openTab = tabs.find((tab) => tab.id === editTab) ?? null;
 
   const chrome = (
     <div
@@ -758,68 +865,190 @@ export function ZemDesignMode(props: {
           event.preventDefault();
           void send();
         }}
-        className="pointer-events-auto absolute inset-x-3 mx-auto flex max-w-xl items-end gap-1.5 rounded-3xl border border-border/70 bg-popover/95 p-1.5 text-popover-foreground shadow-xl backdrop-blur-md"
+        className="pointer-events-auto absolute inset-x-3 mx-auto flex max-w-xl flex-col rounded-3xl border border-border/70 bg-popover/95 p-1.5 text-popover-foreground shadow-xl backdrop-blur-md"
         style={{ bottom: "max(12px, env(safe-area-inset-bottom))" }}
       >
-        {targetLabel ? (
-          <span className="mb-0.5 flex h-8 max-w-40 shrink-0 items-center gap-1 rounded-full bg-primary/12 ps-2.5 pe-1 text-xs font-medium text-primary">
-            <span className="truncate">{targetLabel}</span>
-            <button
-              type="button"
-              aria-label="Clear what you picked"
-              onClick={clearSelection}
-              className="flex size-6 items-center justify-center rounded-full active:scale-[0.97]"
-            >
-              <XIcon className="size-3.5" aria-hidden />
-            </button>
-          </span>
-        ) : null}
-        <textarea
-          ref={inputRef}
-          rows={1}
-          value={text}
-          disabled={mode === "fallback" || speech.freezesEditor}
-          onChange={(event) => setText(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
-              event.preventDefault();
-              void send();
-            }
-          }}
-          placeholder={placeholder}
-          aria-label="What should change"
-          className="field-sizing-content max-h-32 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
-        />
-        {speech.available ? (
-          <ComposerSpeechControls
-            state={speech.state}
-            size="compact"
-            disabled={mode === "fallback"}
-            onStart={() => void speech.start()}
-            onStop={() => void speech.stop()}
-            onCancel={() => speech.cancel()}
-            onSkipPostProcessing={() => speech.skipPostProcessing()}
-            onPrewarm={speech.prewarm}
+        {tabs.length > 0 || changeCount > 0 ? (
+          <EditRow
+            tabs={tabs}
+            openTab={openTab}
+            onTab={(id) => setEditTab((previous) => (previous === id ? null : id))}
+            surface={surface}
+            info={editInfo}
+            changeCount={changeCount}
+            onApply={(prop, value) => void applyEdit(prop, value)}
+            onStreamStep={addStreamStep}
+            onEditText={editText}
+            onUndo={undoEdit}
           />
         ) : null}
-        <button
-          type="submit"
-          aria-label="Send"
-          disabled={
-            sending ||
-            mode !== "inspect" ||
-            speech.blocksSubmission ||
-            (!hasTargets && text.trim() === "")
-          }
-          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 active:scale-[0.97] disabled:opacity-40"
-        >
-          <ArrowUpIcon className="size-4" aria-hidden />
-        </button>
+        <div className="flex items-end gap-1.5">
+          {targetLabel ? (
+            <span className="mb-0.5 flex h-8 max-w-40 shrink-0 items-center gap-1 rounded-full bg-primary/12 ps-2.5 pe-1 text-xs font-medium text-primary">
+              <span className="truncate">{targetLabel}</span>
+              <button
+                type="button"
+                aria-label="Clear what you picked"
+                onClick={clearSelection}
+                className="flex size-6 items-center justify-center rounded-full active:scale-[0.97]"
+              >
+                <XIcon className="size-3.5" aria-hidden />
+              </button>
+            </span>
+          ) : null}
+          <textarea
+            ref={inputRef}
+            rows={1}
+            value={text}
+            disabled={mode === "fallback" || speech.freezesEditor}
+            onChange={(event) => setText(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+                event.preventDefault();
+                void send();
+              }
+            }}
+            placeholder={placeholder}
+            aria-label="What should change"
+            className="field-sizing-content max-h-32 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+          />
+          {speech.available ? (
+            <ComposerSpeechControls
+              state={speech.state}
+              size="compact"
+              disabled={mode === "fallback"}
+              onStart={() => void speech.start()}
+              onStop={() => void speech.stop()}
+              onCancel={() => speech.cancel()}
+              onSkipPostProcessing={() => speech.skipPostProcessing()}
+              onPrewarm={speech.prewarm}
+            />
+          ) : null}
+          <button
+            type="submit"
+            aria-label="Send"
+            disabled={
+              sending ||
+              mode !== "inspect" ||
+              speech.blocksSubmission ||
+              (!canSend && text.trim() === "")
+            }
+            className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 active:scale-[0.97] disabled:opacity-40"
+          >
+            <ArrowUpIcon className="size-4" aria-hidden />
+          </button>
+        </div>
       </form>
     </div>
   );
 
   return host ? createPortal(chrome, host.container) : null;
+}
+
+/** The property row above the input: one property open at a time, the page's own tokens first. */
+function EditRow(props: {
+  tabs: readonly EditTab[];
+  openTab: EditTab | null;
+  onTab: (id: EditTabId) => void;
+  surface: Surface;
+  info: OzDesignEditInfo | null;
+  changeCount: number;
+  onApply: (prop: OzDesignProperty, value: string) => void;
+  onStreamStep: (tab: EditTab, step: string) => void;
+  onEditText: () => void;
+  onUndo: () => void;
+}) {
+  const { openTab, info } = props;
+  const chip =
+    "flex h-7 shrink-0 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium transition-colors duration-150 active:scale-[0.97]";
+  const prop = openTab?.prop ?? null;
+  const tokens = openTab?.group && info ? info.tokens[openTab.group] : [];
+  const currentValue = prop && info ? info.current[prop] : null;
+  return (
+    <div data-zem="design-edit" className="flex flex-col gap-1 px-1 pt-0.5 pb-1.5">
+      <div className="flex items-center gap-1">
+        <div
+          role="tablist"
+          aria-label="Edit"
+          className="flex min-w-0 flex-1 gap-0.5 overflow-x-auto"
+        >
+          {props.tabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={openTab?.id === tab.id}
+              onClick={() => (tab.id === "text" ? props.onEditText() : props.onTab(tab.id))}
+              className={cn(
+                chip,
+                "text-muted-foreground",
+                openTab?.id === tab.id && "bg-accent text-accent-foreground",
+              )}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </div>
+        {props.changeCount > 0 ? (
+          <button
+            type="button"
+            onClick={props.onUndo}
+            aria-label="Undo the last edit"
+            className={cn(chip, "text-muted-foreground")}
+          >
+            <Undo2Icon className="size-3.5" aria-hidden />
+            Undo
+          </button>
+        ) : null}
+      </div>
+      {openTab && props.surface === "stream" ? (
+        <div className="flex gap-1">
+          {(STREAM_STEPS[openTab.id] ?? []).map((step) => (
+            <button
+              key={step}
+              type="button"
+              onClick={() => props.onStreamStep(openTab, step)}
+              className={cn(chip, "border border-border/70 capitalize")}
+            >
+              {step}
+            </button>
+          ))}
+        </div>
+      ) : prop ? (
+        tokens.length === 0 ? (
+          <p className="px-2.5 py-1 text-xs text-muted-foreground">No color tokens on this page</p>
+        ) : (
+          <div className="flex gap-1 overflow-x-auto pb-0.5">
+            {tokens.map((token) => {
+              const active = token.computed === currentValue;
+              return (
+                <button
+                  key={token.name}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => props.onApply(prop, token.value)}
+                  className={cn(
+                    chip,
+                    "border border-border/70 font-mono tabular-nums",
+                    active && "border-primary bg-primary/12 text-primary",
+                  )}
+                >
+                  {openTab?.group === "color" ? (
+                    <span
+                      aria-hidden
+                      className="size-3 rounded-full border border-border"
+                      style={{ background: token.computed }}
+                    />
+                  ) : null}
+                  {token.label}
+                </button>
+              );
+            })}
+          </div>
+        )
+      ) : null}
+    </div>
+  );
 }
 
 /** Mod+Shift+D toggles design mode for the visible preview tab. */
