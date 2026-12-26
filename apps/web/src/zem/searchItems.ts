@@ -18,18 +18,6 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta project logo icon favicon board"],
   },
   {
-    id: "zem-projectTint",
-    title: "Work / personal tint",
-    to: LABS,
-    searchTerms: ["oz lab beta work personal color project"],
-  },
-  {
-    id: "zem-sidebarFilter",
-    title: "Sidebar filter",
-    to: LABS,
-    searchTerms: ["oz lab beta hide projects filter presets"],
-  },
-  {
     id: "zem-workdayGuard",
     title: "Day-off guard",
     to: LABS,
@@ -42,28 +30,10 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta overview board side panel status decisions"],
   },
   {
-    id: "zem-originChip",
-    title: "Thread origin",
+    id: "zem-calmThread",
+    title: "Calm thread",
     to: LABS,
-    searchTerms: ["oz lab beta started by source chip"],
-  },
-  {
-    id: "zem-pingButtons",
-    title: "Ping and Board buttons",
-    to: LABS,
-    searchTerms: ["oz lab beta notify ping done"],
-  },
-  {
-    id: "zem-imagePreviews",
-    title: "Image link previews",
-    to: LABS,
-    searchTerms: ["oz lab beta images inline preview"],
-  },
-  {
-    id: "zem-costHints",
-    title: "Token and cost hints",
-    to: LABS,
-    searchTerms: ["oz lab beta tokens price usage"],
+    searchTerms: ["oz lab beta fold worked commands files answer summary"],
   },
   {
     id: "zem-threadTabs",
@@ -72,40 +42,10 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta tabs open threads"],
   },
   {
-    id: "zem-jumpPalette",
-    title: "Jump palette",
-    to: LABS,
-    searchTerms: ["oz lab beta quick switch command palette"],
-  },
-  {
-    id: "zem-calmThread",
-    title: "Calm thread",
-    to: LABS,
-    searchTerms: ["oz lab beta fold worked commands files answer summary"],
-  },
-  {
-    id: "zem-threadLabels",
-    title: "Thread labels",
-    to: LABS,
-    searchTerms: ["oz lab beta tags labels colors"],
-  },
-  {
-    id: "zem-projects",
-    title: "Projects: Work, Personal, hidden",
-    to: LABS,
-    searchTerms: ["oz lab work personal patterns groups"],
-  },
-  {
     id: "zem-more",
     title: "Oz Lab options",
     to: LABS,
-    searchTerms: ["oz lab board url prices work hours"],
-  },
-  {
-    id: "zem-kanban",
-    title: "Kanban",
-    to: LABS,
-    searchTerms: ["oz lab beta kanban board columns threads working review done"],
+    searchTerms: ["oz lab board url days off work hours"],
   },
   {
     id: "zem-spaces",
