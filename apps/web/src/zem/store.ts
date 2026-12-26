@@ -33,6 +33,7 @@ export const ZEM_FLAGS = [
   "threadTabs",
   "jumpPalette",
   "threadLabels",
+  "calmThread",
   "kanban",
   "kanbanBacklog",
   "kanbanPr",
@@ -144,9 +145,12 @@ export const ZEM_DEFAULTS: ZemConfig = {
 /** Kept small: the newest links win. */
 const BOARD_LINKS_MAX = 300;
 
-/** Beta flags start off; the status sidebar and its Stuck group start on. */
+/** Beta flags start off; the status sidebar, its Stuck group and the calm thread start on. */
 const FLAG_DEFAULTS = Object.fromEntries(
-  ZEM_FLAGS.map((flag) => [flag, flag === "threadPulse" || flag === "stuckThreads"]),
+  ZEM_FLAGS.map((flag) => [
+    flag,
+    flag === "threadPulse" || flag === "stuckThreads" || flag === "calmThread",
+  ]),
 ) as Record<ZemFlag, boolean>;
 
 export function migrateZemConfig(persisted: unknown, version: number): ZemState {

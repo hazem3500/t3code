@@ -65,6 +65,12 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
         description: "Tag threads, then show one tag at a time in the sidebar.",
       },
       {
+        flag: "calmThread",
+        title: "Calm thread",
+        description:
+          "A finished turn shows its answer with everything the agent did folded into one line above it. Tap the line to see the work.",
+      },
+      {
         flag: "originChip",
         title: "Who started it",
         description: "Shows the bot or thread that started a thread, with its Board card.",

@@ -78,6 +78,12 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta quick switch command palette"],
   },
   {
+    id: "zem-calmThread",
+    title: "Calm thread",
+    to: LABS,
+    searchTerms: ["oz lab beta fold worked commands files answer summary"],
+  },
+  {
     id: "zem-threadLabels",
     title: "Thread labels",
     to: LABS,
