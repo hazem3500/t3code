@@ -170,6 +170,16 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
         title: "Ask Chief of Staff",
         description: "Ask Chief of Staff about the thread from a side tab. Pair it below.",
       },
+      {
+        flag: "designMode",
+        title: "Design mode",
+        description:
+          "Open a preview full screen, point at parts of the page and tell the agent what to change.",
+        keys: [
+          ["⌘", "⇧", "D"],
+          ["Ctrl", "Shift", "D"],
+        ],
+      },
     ],
   },
 ];

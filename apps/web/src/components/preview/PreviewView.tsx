@@ -78,6 +78,9 @@ import { effectiveShortcutsForCommand, shortcutLabelForCommand } from "~/keybind
 import { randomUUID } from "~/lib/utils";
 import { primaryServerKeybindingsAtom } from "~/state/server";
 import { PreviewAnnotationSpeech } from "./PreviewAnnotationSpeech";
+import { useZemFlag } from "~/zem/store";
+import { useZemDesignStore } from "~/zem/design/store";
+import { ZemDesignButton, ZemDesignMode, useZemDesignShortcut } from "~/zem/design/ZemDesignMode";
 import { previewBridge } from "./previewBridge";
 import { subscribePreviewAction } from "./previewActionBus";
 import { isHiddenFromPanel } from "./agentOpenedPreviews";
@@ -224,6 +227,8 @@ export function PreviewView({
   const [annotationVoice, setAnnotationVoice] =
     useState<DesktopPreviewAnnotationVoiceConfig | null>(null);
   const keybindings = useAtomValue(primaryServerKeybindingsAtom);
+  const designFlag = useZemFlag("designMode");
+  const designTabId = useZemDesignStore((state) => state.tabId);
   const previewState = useThreadPreviewState(threadRef);
   const recentHistoryEntries = useThreadRecentHistory(
     threadRef,
@@ -262,6 +267,7 @@ export function PreviewView({
   const isServerTab = snapshot?.runtime === "server" && !nativeServerTab;
   const serverOwnsRendering = snapshot?.runtime === "server";
   const serverSurfaceRef = useRef<ServerBrowserHandle | null>(null);
+  const getStreamCanvas = () => serverSurfaceRef.current?.canvas() ?? null;
   const serverSurfaceBoxRef = useRef<HTMLDivElement | null>(null);
   const [serverAspectRatio, setServerAspectRatio] = useState<number | null>(null);
   const [serverToolbarWidth, setServerToolbarWidth] = useState(0);
@@ -1019,6 +1025,15 @@ export function PreviewView({
   const desktopSlotShown = Boolean(
     runtimeTabId && snapshot && !isServerTab && !showEmptyState && previewBridge,
   );
+  const designAvailable =
+    designFlag &&
+    visible &&
+    runtimeTabId !== null &&
+    !showEmptyState &&
+    !isUnreachable &&
+    (isServerTab || desktopSlotShown);
+  const designActive = designAvailable && designTabId === runtimeTabId;
+  useZemDesignShortcut(designAvailable ? runtimeTabId : null);
   const pageOverlays = (
     <>
       {runtimeTabId &&
@@ -1108,37 +1123,65 @@ export function PreviewView({
           ) : null
         }
         trailingActions={
-          moreMenuActions ? (
-            <PreviewMoreMenu
-              enabled={
-                runtimeTabId !== null &&
-                (serverOwnsRendering || (desktopOverlay?.hasWebContents ?? false))
-              }
-              actions={moreMenuActions}
-              {...(moveTarget
-                ? { move: { label: moveLabel, onMove: () => void handleMoveTab() } }
-                : {})}
-              profileLabel={profileLabel}
-              findShortcutLabel={shortcutLabelForCommand(keybindings, "preview.find", {
-                context: { previewFocus: true },
-              })}
-              zoomFactor={
-                serverOwnsRendering ? serverZoomFactor : (desktopOverlay?.zoomFactor ?? 1)
-              }
-              colorScheme={
-                serverOwnsRendering
-                  ? (snapshot?.colorScheme ?? "system")
-                  : (desktopOverlay?.colorScheme ?? "system")
-              }
-              deviceToolbarVisible={viewport._tag !== "fill"}
-              onToggleDeviceToolbar={handleToggleDeviceToolbar}
-              nativePictureInPicture={desktopOverlay?.pictureInPicture ?? false}
-            />
-          ) : null
+          <>
+            {designAvailable && runtimeTabId ? (
+              <ZemDesignButton tabId={runtimeTabId} active={designActive} />
+            ) : null}
+            {moreMenuActions ? (
+              <PreviewMoreMenu
+                enabled={
+                  runtimeTabId !== null &&
+                  (serverOwnsRendering || (desktopOverlay?.hasWebContents ?? false))
+                }
+                actions={moreMenuActions}
+                {...(moveTarget
+                  ? { move: { label: moveLabel, onMove: () => void handleMoveTab() } }
+                  : {})}
+                profileLabel={profileLabel}
+                findShortcutLabel={shortcutLabelForCommand(keybindings, "preview.find", {
+                  context: { previewFocus: true },
+                })}
+                zoomFactor={
+                  serverOwnsRendering ? serverZoomFactor : (desktopOverlay?.zoomFactor ?? 1)
+                }
+                colorScheme={
+                  serverOwnsRendering
+                    ? (snapshot?.colorScheme ?? "system")
+                    : (desktopOverlay?.colorScheme ?? "system")
+                }
+                deviceToolbarVisible={viewport._tag !== "fill"}
+                onToggleDeviceToolbar={handleToggleDeviceToolbar}
+                nativePictureInPicture={desktopOverlay?.pictureInPicture ?? false}
+              />
+            ) : null}
+          </>
         }
       />
+      {designActive && runtimeTabId ? (
+        <ZemDesignMode
+          key={runtimeTabId}
+          threadRef={threadRef}
+          runtimeTabId={runtimeTabId}
+          surface={isServerTab ? "stream" : "desktop"}
+          pageUrl={url}
+          pageTitle={
+            navStatus._tag === "Success" || navStatus._tag === "Loading" ? navStatus.title : null
+          }
+          bodyRef={serverBodyRef}
+          getStreamCanvas={getStreamCanvas}
+          onSendAnnotation={canSendAnnotation ? onSendAnnotation : undefined}
+          onFallbackPick={previewBridge && !isServerTab ? handlePickElement : undefined}
+        />
+      ) : null}
 
-      <div ref={serverBodyRef} className="relative min-h-0 flex-1 overflow-hidden">
+      <div
+        ref={serverBodyRef}
+        className={cn(
+          "relative min-h-0 flex-1 overflow-hidden",
+          designActive && "fixed! inset-0 z-29 bg-background",
+        )}
+        data-zem-design-body={designActive ? "" : undefined}
+      >
         {runtimeTabId && snapshot && isServerTab ? (
           <>
             {viewport._tag !== "fill" && !showEmptyState && !isUnreachable ? (

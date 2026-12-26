@@ -41,6 +41,7 @@ export const ZEM_FLAGS = [
   "projectLogos",
   "threadPulse",
   "stuckThreads",
+  "designMode",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
