@@ -145,3 +145,14 @@ describe("migrateZemConfig to v5 Infra & bots", () => {
     expect(spaceOf("toki", "/Users/hazem/toggl/toki")).toBe("work");
   });
 });
+
+describe("migrateZemConfig to v6 without the Kanban", () => {
+  it("drops its switches and saved Board links, keeping the rest", () => {
+    const migrated = migrateZemConfig(
+      { flags: { kanban: true, kanbanPr: true, spaces: true }, boardLinks: { "e:t": "u" } },
+      5,
+    ) as unknown as Record<string, unknown>;
+    expect(migrated.flags).toEqual({ spaces: true });
+    expect(migrated).not.toHaveProperty("boardLinks");
+  });
+});

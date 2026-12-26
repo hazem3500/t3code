@@ -17,7 +17,6 @@ import { zemOmb } from "./omb";
 import * as omb from "./omb";
 import { useZemStore } from "./store";
 import { ZemCosPanel, ZemFleetStrip } from "./ZemCos";
-import { ZemKanban } from "./ZemKanban";
 import { ZemLabSettings } from "./ZemLabSettings";
 import { ZemJumpPalette } from "./ZemPalette";
 
@@ -49,7 +48,7 @@ const PROJECTS = [
   project("garden-planner", "/code/home/garden"),
 ];
 
-// A fixed "now"; only Date is faked so the Kanban's relative times stay put.
+// A fixed "now"; only Date is faked so relative times stay put.
 const NOW = Date.parse("2026-12-10T12:00:00.000Z");
 const hoursAgo = (hours: number) => new Date(NOW - hours * 3_600_000).toISOString();
 function pr(number: number, state: string, extra: Record<string, unknown> = {}) {
@@ -106,7 +105,7 @@ const THEMES = ["light", "dark"] as const;
 function seed() {
   const state = useZemStore.getState();
   useZemStore.setState({
-    flags: { ...state.flags, kanban: true, jumpPalette: true, spaces: true, chiefOfStaff: true },
+    flags: { ...state.flags, jumpPalette: true, spaces: true, chiefOfStaff: true },
     spaces: [
       { id: "work", name: "Work", icon: "briefcase", color: "blue", match: "acme" },
       { id: "personal", name: "Personal", icon: "leaf", color: "green", match: "" },
@@ -133,7 +132,7 @@ async function frame() {
   });
 }
 
-it("shoots Kanban, Lab settings, palette and Chief of Staff at phone and desktop sizes", async () => {
+it("shoots Lab settings, palette and Chief of Staff at phone and desktop sizes", async () => {
   using stack = new DisposableStack();
   const style = document.createElement("style");
   style.textContent = appCss;
@@ -151,31 +150,6 @@ it("shoots Kanban, Lab settings, palette and Chief of Staff at phone and desktop
     for (const theme of THEMES) {
       document.documentElement.classList.toggle("dark", theme === "dark");
       document.body.className = "bg-background text-foreground";
-
-      // Kanban with cards, then scoped to a space with nothing in it.
-      useZemStore.setState({ activeSpace: "all", kanbanOpen: true });
-      {
-        await using screen = await render(<ZemKanban />);
-        await expect.element(screen.getByText("Invoices: CSV export")).toBeVisible();
-        await frame();
-        await page.screenshot({ path: `__screenshots__/polish-kanban-${size}-${theme}.png` });
-      }
-      // Personal: its only Working thread waits on another thread, so nothing spins.
-      useZemStore.setState({ activeSpace: "personal", kanbanOpen: true });
-      {
-        await using screen = await render(<ZemKanban />);
-        await expect.element(screen.getByText("Compost timer")).toBeVisible();
-        await frame();
-        await page.screenshot({ path: `__screenshots__/polish-kanban-idle-${size}-${theme}.png` });
-      }
-      useZemStore.setState({ activeSpace: "lab", kanbanOpen: true });
-      {
-        await using screen = await render(<ZemKanban />);
-        await expect.element(screen.getByRole("region", { name: "Kanban" })).toBeVisible();
-        await frame();
-        await page.screenshot({ path: `__screenshots__/polish-kanban-empty-${size}-${theme}.png` });
-      }
-      useZemStore.setState({ activeSpace: "all", kanbanOpen: false });
 
       // Lab settings, as it sits in Settings; a tall viewport so the whole list fits.
       await page.viewport(width, 2600);

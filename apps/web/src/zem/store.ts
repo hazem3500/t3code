@@ -33,9 +33,6 @@ export const ZEM_FLAGS = [
   "threadTabs",
   "jumpPalette",
   "threadLabels",
-  "kanban",
-  "kanbanBacklog",
-  "kanbanPr",
   "chiefOfStaff",
   "spaces",
   "projectLogos",
@@ -77,8 +74,6 @@ export interface ZemConfig {
   readonly threadLabels: Readonly<Record<string, readonly string[]>>;
   /** Sidebar shows only threads with this label; null shows all. */
   readonly labelFilter: string | null;
-  /** Board card links seen on threads (`environmentId:threadId` → URL), newest last. */
-  readonly boardLinks: Readonly<Record<string, string>>;
   /** Oz Lab server that holds the OpenMausBot pairing; empty means find it automatically. */
   readonly ombBridgeUrl: string;
   /** Sidebar spaces, in switch order (Ctrl+1, Ctrl+2…). */
@@ -103,12 +98,9 @@ export interface ZemConfig {
 export interface ZemState extends ZemConfig {
   readonly flags: Readonly<Record<ZemFlag, boolean>>;
   readonly boardOpen: boolean;
-  readonly kanbanOpen: boolean;
   setFlag: (flag: ZemFlag, on: boolean) => void;
   update: (patch: Partial<ZemConfig>) => void;
   setBoardOpen: (open: boolean) => void;
-  setKanbanOpen: (open: boolean) => void;
-  rememberBoardLink: (threadKey: string, url: string) => void;
 }
 
 export const ZEM_DEFAULTS: ZemConfig = {
@@ -129,7 +121,6 @@ export const ZEM_DEFAULTS: ZemConfig = {
   tabs: [],
   threadLabels: {},
   labelFilter: null,
-  boardLinks: {},
   ombBridgeUrl: "",
   spaces: ZEM_DEFAULT_SPACES,
   activeSpace: "work",
@@ -140,9 +131,6 @@ export const ZEM_DEFAULTS: ZemConfig = {
   spacesIntroduced: false,
   pulseKeepPinned: [],
 };
-
-/** Kept small: the newest links win. */
-const BOARD_LINKS_MAX = 300;
 
 /** Beta flags start off; the status sidebar and its Stuck group start on. */
 const FLAG_DEFAULTS = Object.fromEntries(
@@ -158,7 +146,26 @@ export function migrateZemConfig(persisted: unknown, version: number): ZemState 
   if (version < 3) saved = migrateSpacesV3(saved);
   if (version < 4) saved = migrateSpaceColorsV4(saved);
   if (version < 5) saved = migrateInfraSpaceV5(saved);
+  // v6: the Kanban and its saved Board links are gone.
+  if (version < 6)
+    saved = dropRetired(saved, ["kanban", "kanbanBacklog", "kanbanPr"], ["boardLinks"]);
   return saved as ZemState;
+}
+
+/** Removes switches and settings of features that no longer exist from saved state. */
+function dropRetired(
+  saved: Partial<ZemState>,
+  flags: readonly string[],
+  keys: readonly string[],
+): Partial<ZemState> {
+  const next: Record<string, unknown> = { ...saved };
+  for (const key of keys) delete next[key];
+  if (saved.flags) {
+    next.flags = Object.fromEntries(
+      Object.entries(saved.flags).filter(([k]) => !flags.includes(k)),
+    );
+  }
+  return next as Partial<ZemState>;
 }
 
 /**
@@ -227,34 +234,16 @@ export const useZemStore = create<ZemState>()(
       ...ZEM_DEFAULTS,
       flags: FLAG_DEFAULTS,
       boardOpen: false,
-      kanbanOpen: false,
       setFlag: (flag, on) => set((state) => ({ flags: { ...state.flags, [flag]: on } })),
       update: (patch) => set(patch),
       setBoardOpen: (open) => set({ boardOpen: open }),
-      setKanbanOpen: (open) => set({ kanbanOpen: open }),
-      rememberBoardLink: (threadKey, url) =>
-        set((state) => {
-          if (state.boardLinks[threadKey] === url) return state;
-          const { [threadKey]: _old, ...rest } = state.boardLinks;
-          const entries = Object.entries({ ...rest, [threadKey]: url });
-          return { boardLinks: Object.fromEntries(entries.slice(-BOARD_LINKS_MAX)) };
-        }),
     }),
     {
       name: "zem-lab:v1",
-      version: 5,
+      version: 6,
       migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
-      partialize: ({
-        setFlag: _a,
-        update: _b,
-        setBoardOpen: _c,
-        boardOpen: _d,
-        setKanbanOpen: _e,
-        kanbanOpen: _f,
-        rememberBoardLink: _g,
-        ...rest
-      }) => rest,
+      partialize: ({ setFlag: _a, update: _b, setBoardOpen: _c, boardOpen: _d, ...rest }) => rest,
       merge: (persisted, current) => {
         const saved = (persisted ?? {}) as Partial<ZemState>;
         return {
