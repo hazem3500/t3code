@@ -20,84 +20,59 @@ interface FlagCopy {
   readonly keys?: readonly [readonly string[], readonly string[]];
 }
 
-interface FlagGroup {
-  readonly id: string;
-  readonly title: string;
-  readonly flags: readonly FlagCopy[];
-}
-
 // One line each. Credits for where ideas came from live in docs/zem/README.md, not here.
-const FLAG_GROUPS: readonly FlagGroup[] = [
+const FLAGS: readonly FlagCopy[] = [
   {
-    id: "zem-lab",
-    title: "Oz Lab",
-    flags: [
-      {
-        flag: "threadTabs",
-        title: "Thread tabs",
-        description: "Tabs above the chat. Cmd or Ctrl+click a thread to open one.",
-        keys: [
-          ["⌘", "⌥", "←→"],
-          ["Ctrl", "Alt", "←→"],
-        ],
-      },
+    flag: "threadPulse",
+    title: "Status sidebar",
+    description: "What needs you, what’s running, what’s done.",
+  },
+  {
+    flag: "stuckThreads",
+    title: "Stuck threads",
+    description: "A Stuck group with a Continue button.",
+  },
+  {
+    flag: "spaces",
+    title: "Spaces",
+    description: "Arc-style spaces for your projects.",
+    keys: [
+      ["⌃", "1–9"],
+      ["Alt", "Shift", "1–9"],
     ],
   },
   {
-    id: "zem-lab-sidebar",
-    title: "Sidebar and spaces",
-    flags: [
-      {
-        flag: "threadPulse",
-        title: "Status sidebar",
-        description: "One calm list: what needs you, what’s running and what’s done.",
-      },
-      {
-        flag: "stuckThreads",
-        title: "Show stuck threads",
-        description:
-          "Threads that stopped with work left (a failed run, an unkept promise, a dead wait) get a Stuck group with a Continue button.",
-      },
-      {
-        flag: "spaces",
-        title: "Spaces",
-        description: "Arc-style spaces, each with its own projects, colour and icon.",
-        keys: [
-          ["⌃", "1–9"],
-          ["Alt", "Shift", "1–9"],
-        ],
-      },
-      {
-        flag: "projectLogos",
-        title: "Project logos",
-        description: "Each project shows its own logo, the same one the Board uses.",
-      },
-      {
-        flag: "workdayGuard",
-        title: "Day-off guard",
-        description: "On your days off, threads in guarded spaces ask before sending.",
-      },
+    flag: "threadTabs",
+    title: "Thread tabs",
+    description: "Tabs above the chat.",
+    keys: [
+      ["⌘", "⌥", "←→"],
+      ["Ctrl", "Alt", "←→"],
     ],
   },
   {
-    id: "zem-lab-panels",
-    title: "Panels",
-    flags: [
-      {
-        flag: "boardPanel",
-        title: "Thread overview",
-        description: "Status, decisions, PRs and workers in a side tab.",
-        keys: [
-          ["⌘", "⇧", "B"],
-          ["Ctrl", "Shift", "B"],
-        ],
-      },
-      {
-        flag: "chiefOfStaff",
-        title: "Ask Chief of Staff",
-        description: "Ask Chief of Staff about the thread from a side tab. Pair it below.",
-      },
+    flag: "projectLogos",
+    title: "Project logos",
+    description: "Each project shows its own logo.",
+  },
+  {
+    flag: "boardPanel",
+    title: "Thread overview",
+    description: "Status, decisions and PRs in a side tab.",
+    keys: [
+      ["⌘", "⇧", "B"],
+      ["Ctrl", "Shift", "B"],
     ],
+  },
+  {
+    flag: "workdayGuard",
+    title: "Day-off guard",
+    description: "Guarded spaces ask before sending on days off.",
+  },
+  {
+    flag: "chiefOfStaff",
+    title: "Chief of Staff",
+    description: "Ask about the thread from a side tab.",
   },
 ];
 
@@ -113,30 +88,29 @@ function Keys({ keys }: { keys: FlagCopy["keys"] }) {
   );
 }
 
-function FlagRows({ flags: copy }: { flags: readonly FlagCopy[] }) {
+function FlagRows() {
   const flags = useZemStore((state) => state.flags);
   const setFlag = useZemStore((state) => state.setFlag);
   return (
     <>
-      {copy.map(({ flag, title, description, keys }) => (
-        <SettingsRow
+      {FLAGS.map(({ flag, title, description, keys }) => (
+        <div
           key={flag}
           id={`zem-${flag}`}
           data-zem-flag={flag}
-          title={title}
-          description={description}
-          devicePreference
-          control={
-            <div className="flex items-center gap-3">
-              <Keys keys={keys} />
-              <Switch
-                checked={flags[flag]}
-                onCheckedChange={(checked) => setFlag(flag, Boolean(checked))}
-                aria-label={title}
-              />
-            </div>
-          }
-        />
+          className="flex items-center gap-3 border-t border-border/60 px-4 py-2.5 first:border-t-0"
+        >
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-medium text-foreground">{title}</h3>
+            <p className="text-xs text-muted-foreground">{description}</p>
+          </div>
+          <Keys keys={keys} />
+          <Switch
+            checked={flags[flag]}
+            onCheckedChange={(checked) => setFlag(flag, Boolean(checked))}
+            aria-label={title}
+          />
+        </div>
       ))}
     </>
   );
@@ -341,27 +315,25 @@ function ChiefOfStaffRow() {
 }
 
 export function ZemLabSettings() {
-  const [threads, sidebar, panels] = FLAG_GROUPS;
   return (
     <div data-zem="lab-settings" className="contents">
       <SettingsSection
-        id={threads!.id}
-        title={threads!.title}
-        description="Personal add-ons. Each starts off and is saved on this device."
+        id="zem-lab"
+        title="Oz Lab"
+        description="Personal add-ons, saved on this device."
       >
-        <FlagRows flags={threads!.flags} />
+        <FlagRows />
       </SettingsSection>
-      <SettingsSection id={sidebar!.id} title={sidebar!.title}>
-        <FlagRows flags={sidebar!.flags} />
-      </SettingsSection>
-      <SettingsSection id={panels!.id} title={panels!.title}>
-        <FlagRows flags={panels!.flags} />
-        <ChiefOfStaffRow />
-      </SettingsSection>
-      <SettingsSection id="zem-lab-options" title="Options">
-        <MoreRow />
-      </SettingsSection>
-      <ZemSpacesSettings />
+      <details data-zem="lab-more" className="contents">
+        <summary className="cursor-pointer px-1 py-2 text-sm text-muted-foreground">
+          More: days off, Board, pairing, spaces
+        </summary>
+        <SettingsSection id="zem-lab-options" title="Options">
+          <MoreRow />
+          <ChiefOfStaffRow />
+        </SettingsSection>
+        <ZemSpacesSettings />
+      </details>
     </div>
   );
 }

@@ -3,7 +3,7 @@
 A personal build of the T3 Code web UI with extra beta features. Use it in T3 Code Desktop
 through the custom frontend hot-swap (see `docs/user/custom-frontends.md`), or in the browser
 next to a `t3 serve` server (below). Every feature sits behind its own switch in
-**Settings → Labs → Oz Lab** (grouped as Threads, Sidebar and spaces, Panels) and starts off. With everything off it behaves like the stock UI
+**Settings → Labs → Oz Lab** (one short list; days off, pairing and spaces sit under More) and starts on. With everything switched off it behaves like the stock UI
 of the nightly it is based on.
 
 ## Swap it in (T3 Code Desktop)
@@ -55,7 +55,7 @@ tailscale serve --bg --https=8448 http://127.0.0.1:3774   # optional: reach it f
 
 Settings: `ZEM_PORT`, `ZEM_DIST`, `T3_PORT`. Run it as a service (for example a systemd user
 unit with `Restart=on-failure`) to keep it up. The new address is a new browser origin, so pair
-it once like any new device, and Oz Lab switches start off there.
+it once like any new device, and Oz Lab switches start on there.
 
 Fallback: open the server's own address (stock UI). To remove it, stop the service and
 `tailscale serve --https=8448 off`.

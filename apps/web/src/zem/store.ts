@@ -2,7 +2,7 @@
 /**
  * Oz Lab: personal beta features for this fork. Everything here is saved on this device only
  * (localStorage), never in server settings, so the installed T3 Code server never sees a field it
- * does not know. Flags start off, except the ones noted below.
+ * does not know. Every flag starts on; a saved choice always wins.
  */
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
@@ -86,9 +86,9 @@ export const ZEM_DEFAULTS: ZemConfig = {
   pulseKeepPinned: [],
 };
 
-/** Beta flags start off; the status sidebar and its Stuck group start on. */
+/** Every flag starts on; saved choices are kept as they are. */
 const FLAG_DEFAULTS = Object.fromEntries(
-  ZEM_FLAGS.map((flag) => [flag, flag === "threadPulse" || flag === "stuckThreads"]),
+  ZEM_FLAGS.map((flag) => [flag, true]),
 ) as Record<ZemFlag, boolean>;
 
 /** Saved state from before the Work / Personal groups were replaced by spaces. */
