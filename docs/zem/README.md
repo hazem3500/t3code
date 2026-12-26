@@ -23,16 +23,14 @@ or newer). On older builds the menu item is missing; update the app first.
 Run `scripts/zem/update-frontend.sh` again, then **View → Reload**. The previous build stays in
 `~/oz-space/ops/oz-lab/dist.prev`; to roll back, `rm -rf ~/oz-space/ops/oz-lab/dist && mv ~/oz-space/ops/oz-lab/dist.prev ~/oz-space/ops/oz-lab/dist`.
 
-A job on the server box (`scripts/zem/daily-sync.sh`, every 30 minutes) builds `zem/frontend` for the T3 version the
-local server is running and publishes it as `zem-latest`. Any new commit on `zem/frontend` is rebuilt and published,
-not only a new upstream nightly. `zem/base` moves to a newer nightly only after the server has been updated to it;
-the rebase then happens on that run. A conflict leaves `zem-latest` on the last good build and fails the job.
+A job on the server box (`scripts/zem/daily-sync.sh`, every 30 minutes) publishes every new `zem/frontend` commit as
+`zem-latest`, which the Mac app installs from. It builds on the nightly the local server runs, or on `zem/base` when the
+server is older; `zem/base` only moves forward after the server does. A conflict leaves `zem-latest` on the last good
+build and fails the job.
 
-**Version match:** the UI expects the server it ships with, so each build records the nightly it was built on
-(`zem-built-on.txt`, also a standalone release asset). The browser install is refreshed only when that equals the
-version the server runs; it is then probed (`/` and the main script) and rolled back to `dist.prev` if the probe fails.
-If your app is on an older nightly than the release title and something misbehaves, update the app or restore the
-bundled frontend.
+**Fit check:** the browser install on the server box is refreshed when the build's orchestration protocol (the
+`ORCHESTRATION_PROTOCOL_VERSION` T3 itself checks) equals the server's, then probed (`/` and the main script) and rolled
+back to `dist.prev` if the probe fails. A protocol change waits for a server update.
 
 ## Fallback
 

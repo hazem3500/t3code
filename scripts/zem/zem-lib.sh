@@ -22,3 +22,21 @@ zem_published_built_on() {
   fi
   printf '%s\n' "$on"
 }
+
+# The local server's orchestration protocol version (T3 refuses a client whose protocol differs).
+zem_server_protocol() {
+  local v=${ZEM_SERVER_PROTOCOL:-$(curl -fsS -m 5 "http://127.0.0.1:${T3_PORT:-3773}/.well-known/t3/environment" 2>/dev/null |
+    sed -n 's/.*"orchestrationProtocolVersion":\([0-9]*\).*/\1/p')}
+  [ -n "$v" ] && printf '%s\n' "$v"
+}
+
+# A build's protocol: its recorded zem-protocol.txt ($2), else read from the contracts at its commit ($1).
+zem_build_protocol() {
+  local v=$2
+  if [ -z "$v" ] && [ -n "$1" ]; then
+    git -C "${REPO:-.}" cat-file -e "$1^{commit}" 2>/dev/null || git -C "${REPO:-.}" fetch -q fork "$1" 2>/dev/null
+    v=$(git -C "${REPO:-.}" show "$1:packages/contracts/src/environment.ts" 2>/dev/null |
+      sed -n 's/^export const ORCHESTRATION_PROTOCOL_VERSION = \([0-9]*\);.*/\1/p')
+  fi
+  [ -n "$v" ] && printf '%s\n' "$v"
+}
