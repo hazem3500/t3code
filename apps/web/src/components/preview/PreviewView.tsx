@@ -1169,6 +1169,8 @@ export function PreviewView({
           key={runtimeTabId}
           threadRef={threadRef}
           runtimeTabId={runtimeTabId}
+          tabId={tabId}
+          viewport={viewport}
           surface={isServerTab ? "stream" : "desktop"}
           pageUrl={url}
           pageTitle={

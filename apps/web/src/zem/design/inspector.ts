@@ -12,7 +12,7 @@ export type OzDesignTool = "select" | "area";
 export type OzDesignEvent =
   | { type: "selection"; count: number; label: string | null; single: boolean }
   | { type: "changes"; count: number }
-  | { type: "key"; key: "escape" | "toggle" | OzDesignTool }
+  | { type: "key"; key: "escape" | "toggle" | "canvas" | OzDesignTool }
   | { type: "scroll"; direction: "up" | "down" };
 
 export type OzDesignTokenGroup = "spacing" | "radius" | "size" | "color";
@@ -72,7 +72,7 @@ export interface OzDesignOptions {
   accent: string;
 }
 
-export const OZ_DESIGN_VERSION = 2;
+export const OZ_DESIGN_VERSION = 3;
 
 /**
  * Runs inside the previewed page. It is serialized with `toString()`, so it must not reach
@@ -992,6 +992,9 @@ export function installOzDesign(options: OzDesignOptions): boolean {
       hoverEl = null;
       schedule();
       emit({ type: "key", key: tool });
+    } else if (key === "c") {
+      block(event);
+      emit({ type: "key", key: "canvas" });
     }
   };
 
