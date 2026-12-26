@@ -30,6 +30,8 @@ import {
   zemComposeQuestion,
   zemIsChatNoise,
   zemOmb,
+  zemOmbDeviceToken,
+  zemOmbPictureBlob,
   zemOmbPictureUrl,
   zemParseAttachmentTags,
   zemStripContext,
@@ -395,7 +397,13 @@ function CosChatBody(props: {
   };
 
   const title = shell?.title ?? null;
-  const note = !ready ? noteFor(bridge.status, bridge.health?.paired, error) : null;
+  const note = !ready ? noteFor(bridge.status, bridge.health, error) : null;
+  // The desktop app is on another origin and has no cookie, so it pairs with a one-time code.
+  const needsDevice =
+    bridge.status === "ready" &&
+    bridge.health?.signedIn === false &&
+    base !== null &&
+    base !== window.location.origin;
 
   return (
     <>
@@ -443,7 +451,9 @@ function CosChatBody(props: {
         </div>
       </header>
 
-      {note ? (
+      {needsDevice ? (
+        <PairBox base={base} onPaired={bridge.refresh} />
+      ) : note ? (
         <div className="flex min-h-0 flex-1 flex-col items-start justify-center gap-3 px-5 pb-6 text-sm">
           <p className="font-medium text-foreground">{note.title}</p>
           <p className="max-w-[28ch] text-muted-foreground">{note.body}</p>
@@ -625,9 +635,56 @@ function CosChatBody(props: {
   );
 }
 
+function PairBox(props: { base: string | null; onPaired: () => void }) {
+  const [code, setCode] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState<string | null>(null);
+  const pair = async () => {
+    if (!props.base || code.trim() === "") return;
+    setBusy(true);
+    setMessage(null);
+    try {
+      await zemOmb.devicePair(props.base, code);
+      setCode("");
+      props.onPaired();
+    } catch (cause) {
+      setMessage((cause as { message?: string }).message ?? "Could not pair.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <form
+      data-zem="cos-chat-pair"
+      className="flex min-h-0 flex-1 flex-col items-start justify-center gap-3 px-5 pb-6 text-sm"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void pair();
+      }}
+    >
+      <p className="font-medium text-foreground">Enter the code from your Chief of Staff chat</p>
+      <input
+        value={code}
+        onChange={(event) => setCode(event.target.value.toUpperCase())}
+        aria-label="Pairing code"
+        autoCapitalize="characters"
+        autoComplete="off"
+        autoCorrect="off"
+        spellCheck={false}
+        maxLength={12}
+        className="h-11 w-full rounded-xl border border-border bg-transparent px-3 font-mono text-base tracking-widest outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+      />
+      {message ? <p className="text-destructive">{message}</p> : null}
+      <Button size="sm-touch" type="submit" disabled={busy || code.trim() === ""}>
+        Pair this app
+      </Button>
+    </form>
+  );
+}
+
 function noteFor(
   status: "looking" | "missing" | "ready",
-  paired: boolean | undefined,
+  health: { paired: boolean; signedIn?: boolean } | null | undefined,
   error: { message: string; code: string | null } | null,
 ): { title: string; body: string } {
   if (status === "looking")
@@ -638,7 +695,13 @@ function noteFor(
       body: "Open Oz Lab through your private address and sign in there first.",
     };
   }
-  if (paired !== true) {
+  if (health?.signedIn === false) {
+    return {
+      title: "Sign in first",
+      body: "Open Oz Lab through your private address and sign in there.",
+    };
+  }
+  if (health?.paired !== true) {
     return {
       title: "One-time pairing needed",
       body: "In OpenMausBot copy a code from Settings → Devices, then paste it in Settings → Labs → Oz Lab.",
@@ -696,6 +759,33 @@ function Line(props: {
   );
 }
 
+/** A picture fetched with the app's token, since an `<img>` cannot send the header. */
+function useZemPictureBlob(base: string | null, stored: string | null): string | null {
+  const [state, setState] = useState<{ key: string; url: string } | null>(null);
+  const key = base && stored ? `${base}\n${stored}` : "";
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- fetches the picture with the app's own header and frees the blob URL
+  useEffect(() => {
+    if (!base || !stored) return;
+    let cancelled = false;
+    let made: string | null = null;
+    void zemOmbPictureBlob(base, stored).then(
+      (url) => {
+        if (cancelled) URL.revokeObjectURL(url);
+        else {
+          made = url;
+          setState({ key, url });
+        }
+      },
+      () => {},
+    );
+    return () => {
+      cancelled = true;
+      if (made) URL.revokeObjectURL(made);
+    };
+  }, [base, stored, key]);
+  return state && state.key === key ? state.url : null;
+}
+
 function AttachmentView(props: {
   attachment: ZemOmbAttachment;
   base: string;
@@ -703,11 +793,18 @@ function AttachmentView(props: {
 }) {
   const { attachment } = props;
   const [broken, setBroken] = useState(false);
+  const viaToken = zemOmbDeviceToken(props.base) !== null;
+  const blob = useZemPictureBlob(
+    viaToken && attachment.kind === "image" ? props.base : null,
+    attachment.image,
+  );
   const src =
     props.preview ??
-    (attachment.kind === "image" && attachment.image && props.base
-      ? zemOmbPictureUrl(props.base, attachment.image)
-      : null);
+    (viaToken
+      ? blob
+      : attachment.kind === "image" && attachment.image && props.base
+        ? zemOmbPictureUrl(props.base, attachment.image)
+        : null);
   if (src && !broken) {
     return (
       <img

@@ -169,3 +169,30 @@ it("shoots the chat on a phone and a desktop with demo data", async () => {
     }
   }
 });
+
+it("asks the desktop app for the one-time code, then pairs with it", async () => {
+  using stack = new DisposableStack();
+  setup(stack);
+  // The bridge lookup is cached per saved address, so this test uses its own.
+  useZemStore.setState({ ombBridgeUrl: "http://pair.local" });
+  vi.mocked(omb.zemOmbFind).mockResolvedValue({
+    base: BASE,
+    health: { service: "zem-omb", paired: false, signedIn: false },
+  });
+  const pair = vi.spyOn(omb.zemOmb, "devicePair").mockResolvedValue(undefined);
+
+  await page.viewport(1280, 800);
+  const container = document.createElement("div");
+  container.className = "h-dvh bg-background text-foreground";
+  await using _screen = await render(<ZemCosChat />, { container });
+
+  await userEvent.click(
+    container.ownerDocument.querySelector<HTMLButtonElement>('[data-zem="cos-chat-trigger"]')!,
+  );
+  const panel = () => document.querySelector<HTMLElement>('[data-zem="cos-chat"]')!;
+  await vi.waitFor(() =>
+    expect(panel().textContent).toContain("Enter the code from your Chief of Staff chat"),
+  );
+  await userEvent.type(panel().querySelector("input")!, "abcd-2345{Enter}");
+  await vi.waitFor(() => expect(pair).toHaveBeenCalledWith(BASE, "ABCD-2345"));
+});

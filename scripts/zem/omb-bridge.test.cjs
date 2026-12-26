@@ -7,6 +7,8 @@ const os = require("os");
 const path = require("path");
 const { EventEmitter } = require("events");
 const bridge = require("./omb-bridge.cjs");
+const devices = require("./omb-devices.cjs");
+const cli = require("./zem-devices.cjs");
 
 function tmpEnv(extra = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "omb-bridge-"));
@@ -18,6 +20,7 @@ function tmpEnv(extra = {}) {
       ZEM_OMB_MAP_FILE: path.join(dir, "map.json"),
       ZEM_OMB_URL: "http://127.0.0.1:9",
       ZEM_OMB_WEB: "https://omb.example.ts.net:8444",
+      ZEM_OMB_DEVICES_FILE: path.join(dir, "devices.json"),
       ZEM_T3_URL: "http://t3.test",
       ...extra,
     },
@@ -243,7 +246,7 @@ test("CORS names only the exact desktop origins, never a wildcard", async () => 
   assert.equal(r.res.headers["access-control-allow-methods"], "GET, POST, DELETE");
   assert.equal(
     r.res.headers["access-control-allow-headers"],
-    "content-type, x-zem-omb, authorization, dpop",
+    "content-type, x-zem-omb, x-zem-omb-token",
   );
   assert.equal(r.res.headers["access-control-allow-credentials"], undefined);
   for (const origin of ["t3code://app", "t3code-dev://app"]) {
@@ -408,129 +411,188 @@ test("a bearer token is accepted when the T3 server accepts it", async () => {
   assert.equal(r.res.status, 401);
 });
 
-// ── T3 desktop app (no cookie: bearer or DPoP header) ────────────────────────
-
-/** A stand-in for T3's /api/auth/session that records DPoP proofs the way T3 does (single use). */
-function fakeT3Desktop() {
-  const usedProofs = new Set();
-  const seen = [];
-  const sessions = {
-    "Bearer good": { scopes: ["orchestration:operate"] },
-    "Bearer read": { scopes: ["orchestration:read"] },
-    "DPoP dtok": { scopes: ["orchestration:operate"], dpop: true },
-  };
-  return {
-    seen,
-    wrap(inner) {
-      return async (url, init = {}) => {
-        const u = new URL(url);
-        if (u.host !== "t3.test") return inner(url, init);
-        const h = init.headers || {};
-        seen.push({ path: u.pathname, host: h.host, proto: h["x-forwarded-proto"], dpop: h.dpop });
-        const session = sessions[h.authorization];
-        const proof = h.dpop;
-        const valid =
-          session &&
-          u.pathname === "/api/auth/session" &&
-          (!session.dpop ||
-            (proof && proof.startsWith("proof-") && h.host === "box.example.ts.net:8448" &&
-              !usedProofs.has(proof)));
-        if (session && session.dpop && proof) usedProofs.add(proof);
-        return {
-          ok: !!valid,
-          status: valid ? 200 : 401,
-          json: async () => (valid ? { authenticated: true, scopes: session.scopes } : {}),
-        };
-      };
-    },
-  };
-}
+// ── Paired devices (the T3 desktop app has no cookie) ─────────────────────────
 
 const DESKTOP = { cookie: undefined, origin: "t3code://app" };
 
-test("the desktop app gets in with its bearer token, and a revoked or read-only one does not", async () => {
-  const { env } = tmpEnv();
-  const t3 = fakeT3Desktop();
-  const f = t3.wrap(fakeOmb({ bots: [] }).fetchImpl);
-  let r = await run(env, f, "GET", "/zem/omb/health", {
-    headers: { ...DESKTOP, authorization: "Bearer good" },
+function pairDevice(env, f) {
+  const { code } = devices.mintCode(env.ZEM_OMB_DEVICES_FILE);
+  return run(env, f, "POST", "/zem/omb/device/pair", {
+    headers: DESKTOP,
+    body: { code, label: "Mac app" },
+  });
+}
+
+test("a one-time code pairs a device once, and the token reaches the chat routes", async () => {
+  const { env } = paired();
+  const f = fakeOmb({ bots: [{ ...COS }] }).fetchImpl;
+  const { code } = devices.mintCode(env.ZEM_OMB_DEVICES_FILE);
+  let r = await run(env, f, "POST", "/zem/omb/device/pair", {
+    headers: DESKTOP,
+    body: { code: code.toLowerCase().replace("-", " "), label: "Mac app" },
   });
   assert.equal(r.res.status, 200);
+  const token = r.res.json().token;
+  assert.match(token, /^zemd_[\w-]{40,}$/);
   assert.equal(r.res.headers["access-control-allow-origin"], "t3code://app");
-  for (const authorization of ["Bearer revoked", "Bearer read"]) {
-    r = await run(env, f, "GET", "/zem/omb/health", { headers: { ...DESKTOP, authorization } });
-    assert.equal(r.res.status, 401, authorization);
-    assert.equal(r.res.json().code, "no_session");
-  }
-});
-
-test("the desktop app is refused from any other origin even with a good token", async () => {
-  const { env } = tmpEnv();
-  const t3 = fakeT3Desktop();
-  const f = t3.wrap(fakeOmb({ bots: [] }).fetchImpl);
-  for (const origin of ["https://evil.example", "t3code://evil", "null"]) {
-    const r = await run(env, f, "GET", "/zem/omb/health", {
-      headers: { ...DESKTOP, origin, authorization: "Bearer good" },
-    });
-    assert.equal(r.res.status, 403, origin);
-  }
-  assert.equal(t3.seen.length, 0, "T3 is never asked for a refused origin");
-  const r = await run(env, f, "GET", "/zem/omb/health", {
-    headers: { ...DESKTOP, authorization: "Bearer good", "tailscale-user-login": "x@y.z" },
-  });
-  assert.equal(r.res.status, 403, "the tailnet login is still required");
-});
-
-test("a DPoP session is checked by T3 on every request, and a proof cannot be replayed", async () => {
-  const { env } = tmpEnv();
-  const t3 = fakeT3Desktop();
-  const f = t3.wrap(fakeOmb({ bots: [] }).fetchImpl);
-  const ask = (headers) =>
-    run(env, f, "GET", "/zem/omb/health", { headers: { ...DESKTOP, ...headers } });
-  let r = await ask({ authorization: "DPoP dtok", dpop: "proof-1" });
-  assert.equal(r.res.status, 200);
-  assert.deepEqual(t3.seen[0], {
-    path: "/api/auth/session",
-    host: "box.example.ts.net:8448",
-    proto: "https",
-    dpop: "proof-1",
-  });
-  r = await ask({ authorization: "DPoP dtok", dpop: "proof-1" });
-  assert.equal(r.res.status, 401, "the same proof twice");
-  r = await ask({ authorization: "DPoP dtok", dpop: "proof-2" });
-  assert.equal(r.res.status, 200, "a fresh proof works again");
-  const asked = t3.seen.length;
-  r = await ask({ authorization: "DPoP dtok", dpop: "proof-3" });
-  r = await ask({ authorization: "DPoP dtok", dpop: "proof-3" });
-  assert.equal(t3.seen.length, asked + 2, "a DPoP answer is never cached");
-  r = await ask({ authorization: "DPoP dtok", dpop: "forged" });
-  assert.equal(r.res.status, 401);
-});
-
-test("a DPoP token without its proof, or a proof beside a bearer token, never reaches T3", async () => {
-  const { env } = tmpEnv();
-  const t3 = fakeT3Desktop();
-  const f = t3.wrap(fakeOmb({ bots: [] }).fetchImpl);
-  for (const headers of [
-    { authorization: "DPoP dtok" },
-    { authorization: "Bearer good", dpop: "proof-9" },
-    { dpop: "proof-9" },
+  r = await run(env, f, "POST", "/zem/omb/device/pair", { headers: DESKTOP, body: { code } });
+  assert.equal(r.res.status, 400, "the same code twice");
+  for (const [method, url] of [
+    ["GET", "/zem/omb/health"],
+    ["GET", "/zem/omb/cos"],
   ]) {
-    const r = await run(env, f, "GET", "/zem/omb/health", { headers: { ...DESKTOP, ...headers } });
-    assert.equal(r.res.status, 401, JSON.stringify(headers));
+    r = await run(env, f, method, url, { headers: { ...DESKTOP, "x-zem-omb-token": token } });
+    assert.equal(r.res.status, 200, url);
   }
-  assert.equal(t3.seen.length, 0);
 });
 
-test("ZEM_OMB_PUBLIC_HOST decides the address T3 checks a proof against", async () => {
-  const { env } = tmpEnv({ ZEM_OMB_PUBLIC_HOST: "box.example.ts.net:8448" });
-  const t3 = fakeT3Desktop();
-  const f = t3.wrap(fakeOmb({ bots: [] }).fetchImpl);
-  const r = await run(env, f, "GET", "/zem/omb/health", {
-    headers: { ...DESKTOP, host: "127.0.0.1:3774", authorization: "DPoP dtok", dpop: "proof-7" },
+test("the file keeps only hashes, never a code or a token", async () => {
+  const { env } = paired();
+  const { code } = devices.mintCode(env.ZEM_OMB_DEVICES_FILE);
+  const r = await run(env, fakeOmb({ bots: [] }).fetchImpl, "POST", "/zem/omb/device/pair", {
+    headers: DESKTOP,
+    body: { code },
   });
-  assert.equal(r.res.status, 200);
-  assert.equal(t3.seen[0].host, "box.example.ts.net:8448");
+  const file = fs.readFileSync(env.ZEM_OMB_DEVICES_FILE, "utf8");
+  assert.ok(!file.includes(r.res.json().token));
+  assert.ok(!file.includes(code.replace("-", "")));
+  assert.equal(fs.statSync(env.ZEM_OMB_DEVICES_FILE).mode & 0o777, 0o600);
+});
+
+test("a code expires after ten minutes", () => {
+  const { env } = tmpEnv();
+  const file = env.ZEM_OMB_DEVICES_FILE;
+  const now = Date.now();
+  const { code } = devices.mintCode(file, now);
+  assert.equal(devices.redeem(file, code, "x", now + devices.CODE_TTL_MS + 1).ok, false);
+  const fresh = devices.mintCode(file, now);
+  assert.equal(devices.redeem(file, fresh.code, "x", now + 1000).ok, true);
+});
+
+test("wrong codes lock redeeming, even for the right code, until the window ends", () => {
+  const { env } = tmpEnv();
+  const file = env.ZEM_OMB_DEVICES_FILE;
+  const now = Date.now();
+  const { code } = devices.mintCode(file, now);
+  for (let i = 0; i < 5; i++) assert.equal(devices.redeem(file, "WRONG" + i, "x", now).reason, "bad");
+  assert.equal(devices.redeem(file, code, "x", now + 1000).reason, "locked");
+  assert.equal(devices.redeem(file, code, "x", now + 11 * 60_000).ok, false, "the code expired by then");
+  const later = devices.mintCode(file, now + 11 * 60_000);
+  assert.equal(devices.redeem(file, later.code, "x", now + 11 * 60_000 + 1).ok, true);
+});
+
+test("a locked pairing answers 429 over HTTP", async () => {
+  const { env } = paired();
+  const f = fakeOmb({ bots: [] }).fetchImpl;
+  let last;
+  for (let i = 0; i < 6; i++) {
+    last = await run(env, f, "POST", "/zem/omb/device/pair", {
+      headers: DESKTOP,
+      body: { code: "NOPE" + i },
+    });
+  }
+  assert.equal(last.res.status, 429);
+  assert.equal(last.res.json().code, "locked");
+});
+
+test("a revoked, unknown or idle token is refused", async () => {
+  const { env } = paired();
+  const f = fakeOmb({ bots: [] }).fetchImpl;
+  const token = (await pairDevice(env, f)).res.json().token;
+  const ask = (t) =>
+    run(env, f, "GET", "/zem/omb/health", { headers: { ...DESKTOP, "x-zem-omb-token": t } });
+  assert.equal((await ask(token)).res.status, 200);
+  assert.equal((await ask("zemd_nope")).res.status, 401);
+  assert.equal((await ask("")).res.status, 401);
+  const [{ id }] = devices.list(env.ZEM_OMB_DEVICES_FILE);
+  assert.equal(devices.revoke(env.ZEM_OMB_DEVICES_FILE, id), 1);
+  const r = await ask(token);
+  assert.equal(r.res.status, 401);
+  assert.equal(r.res.json().code, "bad_device");
+  const again = (await pairDevice(env, f)).res.json().token;
+  assert.equal(devices.verify(env.ZEM_OMB_DEVICES_FILE, again, Date.now() + devices.IDLE_MS + 1000), null);
+});
+
+test("a device token reaches only the chat routes", async () => {
+  const { env } = paired();
+  const { fetchImpl, calls } = fakeOmb({ bots: [COS] });
+  const token = (await pairDevice(env, fetchImpl)).res.json().token;
+  const headers = { ...DESKTOP, "x-zem-omb-token": token };
+  for (const [method, url] of [
+    ["POST", "/zem/omb/pair"],
+    ["DELETE", "/zem/omb/pair"],
+    ["GET", "/zem/omb/fleet"],
+    ["GET", "/zem/omb/chat?thread=a"],
+    ["POST", "/zem/omb/chat"],
+    ["GET", "/zem/omb/cos/extra"],
+    ["POST", "/zem/omb/device/other"],
+  ]) {
+    const { res } = await run(env, fetchImpl, method, url, { headers, body: {} });
+    assert.equal(res.status, 403, `${method} ${url}`);
+    assert.equal(res.json().code, "device_scope");
+  }
+  assert.equal(calls.length, 0);
+  assert.equal(fs.readFileSync(env.ZEM_OMB_TOKEN_FILE, "utf8").trim(), "omb_sess_abc");
+});
+
+test("a device token still needs the tailnet login and an exact origin", async () => {
+  const { env } = paired();
+  const f = fakeOmb({ bots: [] }).fetchImpl;
+  const token = (await pairDevice(env, f)).res.json().token;
+  for (const headers of [
+    { ...DESKTOP, "x-zem-omb-token": token, "tailscale-user-login": "x@y.z" },
+    { ...DESKTOP, "x-zem-omb-token": token, origin: "https://evil.example" },
+    { ...DESKTOP, "x-zem-omb-token": token, origin: "t3code://evil" },
+    { ...DESKTOP, "x-zem-omb-token": token, "x-zem-omb": undefined },
+  ]) {
+    const { res } = await run(env, f, "GET", "/zem/omb/health", { headers });
+    assert.ok([400, 403].includes(res.status), JSON.stringify(headers));
+  }
+  const r = await run(env, f, "POST", "/zem/omb/device/pair", {
+    headers: { ...DESKTOP, origin: "https://evil.example" },
+    body: { code: "ABCD-EFGH" },
+  });
+  assert.equal(r.res.status, 403);
+});
+
+test("a device token does not skip the T3 session check for the browser path", async () => {
+  const { env } = paired();
+  const { res } = await run(env, fakeOmb({ bots: [] }).fetchImpl, "GET", "/zem/omb/health", {
+    headers: { cookie: undefined },
+  });
+  assert.equal(res.status, 401);
+  assert.equal(res.json().code, "no_session");
+});
+
+test("the command line mints, lists and revokes, and can ask the bot to show the code", async () => {
+  const { env } = paired();
+  const out = [];
+  const log = console.log;
+  console.log = (line) => out.push(String(line));
+  try {
+    assert.equal(await cli.main(["code"], env), 0);
+    assert.match(out.join("\n"), /[A-Z2-9]{4}-[A-Z2-9]{4}/);
+    const token = (await pairDevice(env, fakeOmb({ bots: [] }).fetchImpl)).res.json().token;
+    assert.ok(token);
+    out.length = 0;
+    assert.equal(await cli.main(["list"], env), 0);
+    assert.match(out.join("\n"), /Mac app/);
+    const [{ id }] = devices.list(env.ZEM_OMB_DEVICES_FILE);
+    assert.equal(await cli.main(["revoke", id], env), 0);
+    assert.equal(await cli.main(["revoke", id], env), 1);
+    assert.equal(await cli.main(["nonsense"], env), 2);
+  } finally {
+    console.log = log;
+  }
+});
+
+test("asking the bot to show a code posts it to the Chief of Staff's own conversation", async () => {
+  const { env } = paired();
+  const omb = fakeOmb({ bots: [COS] });
+  await bridge.postToCos(bridge.config(env), "Reply with only this code: ABCD-2345", omb.fetchImpl);
+  const sent = omb.calls.find((c) => c.method === "POST" && c.path === "/api/bots/cos-1/messages");
+  assert.equal(sent.body.threadId, "main-1");
+  assert.match(sent.body.text, /ABCD-2345/);
 });
 
 // ── Chief of Staff conversation ───────────────────────────────────────────────

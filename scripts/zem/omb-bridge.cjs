@@ -12,15 +12,20 @@
 // page's own origin, the T3 Code desktop app, or an origin in ZEM_OMB_ORIGINS. With
 // ZEM_OMB_LOGINS unset the bridge answers 503: it is off until the host opts in.
 //
-// On top of that, every request must carry a live T3 session for this environment: its cookie, bearer token
-// or DPoP token and proof (the T3 Code desktop app has no cookie) is checked against the T3 server's own /api/auth/session over loopback, and the
+// On top of that, every request must carry a live T3 session for this environment: its cookie (or
+// bearer token) is checked against the T3 server's own /api/auth/session over loopback, and the
 // session must hold orchestration:operate. A tailnet login alone is not enough. Nothing here logs
 // a message body, a file name or a credential.
+//
+// The T3 Code desktop app has no cookie for this address. It pairs with a one-time code instead
+// (see omb-devices.cjs and zem-devices.cjs) and sends the token it gets as X-Zem-Omb-Token. That
+// token reaches the chat routes only, and only from the tailnet login and origins above.
 "use strict";
 const crypto = require("crypto");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const devices = require("./omb-devices.cjs");
 
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 20_000;
@@ -51,7 +56,7 @@ function config(env = process.env) {
     baseUrl: (env.ZEM_OMB_URL || "").replace(/\/+$/, ""),
     webUrl: (env.ZEM_OMB_WEB || "").replace(/\/+$/, ""),
     botId: env.ZEM_OMB_BOT || "",
-    publicHost: (env.ZEM_OMB_PUBLIC_HOST || "").trim(),
+    devicesFile: devices.devicesFile(env),
     t3Url: (
       env.ZEM_T3_URL || `http://${env.T3_HOST || "127.0.0.1"}:${env.T3_PORT || 3773}`
     ).replace(/\/+$/, ""),
@@ -124,7 +129,7 @@ function corsHeaders(cfg, req) {
   const origin = req.headers.origin;
   const headers = {
     "access-control-allow-methods": "GET, POST, DELETE",
-    "access-control-allow-headers": "content-type, x-zem-omb, authorization, dpop",
+    "access-control-allow-headers": "content-type, x-zem-omb, x-zem-omb-token",
     "access-control-max-age": "600",
     vary: "Origin",
   };
@@ -173,32 +178,19 @@ const sessionCache = new Map();
 async function t3SessionOk(cfg, req, fetchImpl) {
   const cookie = req.headers.cookie ? String(req.headers.cookie) : "";
   const authorization = req.headers["authorization"] ? String(req.headers["authorization"]) : "";
-  const proof = req.headers.dpop ? String(req.headers.dpop) : "";
-  const isDpop = /^dpop\s/i.test(authorization);
-  if (!cookie && !authorization) return false;
-  // A DPoP token needs its proof, and a proof means nothing next to any other kind of credential.
-  if (isDpop !== (proof !== "")) return false;
+  // A DPoP proof is bound to the URL it was made for, so it cannot be replayed from here.
+  if ((!cookie && !authorization) || req.headers.dpop || /^dpop\s/i.test(authorization))
+    return false;
   const key = crypto
     .createHash("sha256")
     .update(cookie + "\n" + authorization)
     .digest("hex");
-  // A proof is single use (T3 records it), so a DPoP session is asked about on every request and
-  // never cached: a stolen token alone does not get in.
-  if (!isDpop) {
-    const hit = sessionCache.get(key);
-    if (hit && hit > Date.now()) return true;
-    sessionCache.delete(key);
-  }
+  const hit = sessionCache.get(key);
+  if (hit && hit > Date.now()) return true;
+  sessionCache.delete(key);
   try {
-    // T3 checks the proof against the URL it believes was called, so present the public address.
-    const host = cfg.publicHost || String(req.headers["x-forwarded-host"] || req.headers.host || "");
     const res = await fetchImpl(cfg.t3Url + "/api/auth/session", {
-      headers: {
-        ...(cookie ? { cookie } : {}),
-        ...(authorization ? { authorization } : {}),
-        ...(proof ? { dpop: proof } : {}),
-        ...(isDpop && host ? { host, "x-forwarded-proto": "https" } : {}),
-      },
+      headers: { ...(cookie ? { cookie } : {}), ...(authorization ? { authorization } : {}) },
       signal: AbortSignal.timeout(5000),
       redirect: "error",
     });
@@ -209,7 +201,7 @@ async function t3SessionOk(cfg, req, fetchImpl) {
       state.authenticated === true &&
       Array.isArray(state.scopes) &&
       state.scopes.includes("orchestration:operate");
-    if (ok && !isDpop) {
+    if (ok) {
       if (sessionCache.size > 200) sessionCache.clear();
       sessionCache.set(key, Date.now() + SESSION_TTL_MS);
     }
@@ -383,6 +375,23 @@ function needToken(cfg) {
   return token;
 }
 
+/** Posts a line to the Chief of Staff's own conversation (the pairing code goes out this way). */
+async function postToCos(cfg, text, fetchImpl = fetch) {
+  const token = needToken(cfg);
+  const botId = await chiefOfStaffId(cfg, token, fetchImpl);
+  const fleet = await omb(cfg, "/api/bots?messages=0", { token, fetchImpl });
+  const bot = (fleet.bots || []).find((b) => String(b.id) === botId);
+  const threadId =
+    bot && typeof bot.threadId === "string" && ID.test(bot.threadId) ? bot.threadId : null;
+  if (!threadId) throw new Error("The Chief of Staff has no conversation yet.");
+  await omb(cfg, `/api/bots/${encodeURIComponent(botId)}/messages`, {
+    method: "POST",
+    body: { text, threadId },
+    token,
+    fetchImpl,
+  });
+}
+
 /** Handles /zem/omb/*; returns false for any other path. */
 async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
   const { pathname, searchParams } = new URL(req.url, "http://x");
@@ -399,11 +408,37 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
     res.end();
     return true;
   }
-  if (!(await t3SessionOk(cfg, req, fetchImpl))) {
+  const route = pathname.slice("/zem/omb".length) || "/";
+  if (route === "/device/pair" && req.method === "POST") {
+    // Open to anyone past the checks above, because the app has no session yet; the one-time
+    // code is the credential, and wrong tries lock redeeming for a while.
+    const body = await readBody(req).catch(() => ({}));
+    const result = devices.redeem(cfg.devicesFile, body.code, body.label);
+    if (result.ok) return (reply(res, req, 200, { token: result.token }), true);
+    return result.reason === "locked"
+      ? (reply(res, req, 429, { error: "Too many wrong codes. Try again later.", code: "locked" }),
+        true)
+      : (reply(res, req, 400, { error: "That code is wrong or has expired.", code: "bad_code" }),
+        true);
+  }
+  if (req.headers["x-zem-omb-token"] !== undefined) {
+    if (!devices.verify(cfg.devicesFile, String(req.headers["x-zem-omb-token"]))) {
+      reply(res, req, 401, { error: "This device is no longer paired.", code: "bad_device" });
+      return true;
+    }
+    const chatOnly =
+      (route === "/health" && req.method === "GET") ||
+      (route === "/cos" && (req.method === "GET" || req.method === "POST")) ||
+      (route === "/upload" && req.method === "POST") ||
+      (route.startsWith("/attachment/") && req.method === "GET");
+    if (!chatOnly) {
+      reply(res, req, 403, { error: "This device may only use the chat.", code: "device_scope" });
+      return true;
+    }
+  } else if (!(await t3SessionOk(cfg, req, fetchImpl))) {
     reply(res, req, 401, { error: "Sign in to this Oz Lab address first.", code: "no_session" });
     return true;
   }
-  const route = pathname.slice("/zem/omb".length) || "/";
   try {
     if (route === "/health" && req.method === "GET") {
       return (reply(res, req, 200, { service: "zem-omb", paired: readToken(cfg) !== null }), true);
@@ -703,6 +738,7 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
 
 module.exports = {
   handle,
+  postToCos,
   config,
   conversationKey,
   stateOf,

@@ -1,3 +1,4 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 /**
  * Oz Lab: talks to the OpenMausBot bridge that zem-web serves at /zem/omb. The pairing token stays
  * on that server; this side only ever sees chat lines, fleet states and links.
@@ -114,13 +115,52 @@ export function zemOmbCandidates(input: {
   return out;
 }
 
-async function call<T>(base: string, path: string, init?: RequestInit): Promise<T> {
-  const headers: Record<string, string> = { "X-Zem-Omb": "1" };
+const DEVICE_KEY = "zem-lab:omb-device";
+
+/**
+ * The desktop app's own bridge token, from pairing with a one-time code. It lives in this origin's
+ * storage only, apart from the Oz Lab settings, and is sent to the bridge it was issued for.
+ */
+export function zemOmbDeviceToken(base: string): string | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DEVICE_KEY) ?? "{}") as Record<string, unknown>;
+    const token = saved[base];
+    return typeof token === "string" && token.startsWith("zemd_") ? token : null;
+  } catch {
+    return null;
+  }
+}
+
+function setDeviceToken(base: string, token: string | null): void {
+  try {
+    const saved = JSON.parse(localStorage.getItem(DEVICE_KEY) ?? "{}") as Record<string, string>;
+    if (token) saved[base] = token;
+    else delete saved[base];
+    localStorage.setItem(DEVICE_KEY, JSON.stringify(saved));
+  } catch {
+    // storage is unavailable: the app asks to pair again next time
+  }
+}
+
+/** Every bridge call goes through here, so credentials are attached in one place. */
+export function zemOmbHeaders(base: string, withToken = true): Record<string, string> {
+  const token = withToken ? zemOmbDeviceToken(base) : null;
+  return { "X-Zem-Omb": "1", ...(token ? { "X-Zem-Omb-Token": token } : {}) };
+}
+
+async function call<T>(
+  base: string,
+  path: string,
+  init?: RequestInit,
+  withToken = true,
+): Promise<T> {
+  const headers = zemOmbHeaders(base, withToken);
   if (typeof init?.body === "string") headers["Content-Type"] = "application/json";
   else if (init?.body instanceof Blob && init.body.type) headers["Content-Type"] = init.body.type;
   const response = await fetch(`${base}${ZEM_OMB_PATH}${path}`, { ...init, headers });
   const body = (await response.json().catch(() => ({}))) as { error?: string; code?: string } & T;
   if (!response.ok) {
+    if (body.code === "bad_device") setDeviceToken(base, null);
     throw ombError(
       body.error ?? `The Oz Lab server answered ${response.status}.`,
       body.code ?? null,
@@ -133,6 +173,8 @@ async function call<T>(base: string, path: string, init?: RequestInit): Promise<
 export interface ZemOmbHealth {
   readonly service: "zem-omb";
   readonly paired: boolean;
+  /** False when the bridge answered but wants a sign-in or a paired device first. */
+  readonly signedIn?: boolean;
 }
 
 /** The first candidate whose /zem/omb/health answers; null when none does. */
@@ -145,8 +187,12 @@ export async function zemOmbFind(
         signal: AbortSignal.timeout(4000),
       });
       if (health.service === "zem-omb") return { base, health };
-    } catch {
-      // try the next one
+    } catch (cause) {
+      // A bridge that asks for a sign-in is still the bridge; the panel says what to do.
+      const code = (cause as { code?: string | null }).code;
+      if (code === "no_session" || code === "bad_device") {
+        return { base, health: { service: "zem-omb", paired: false, signedIn: false } };
+      }
     }
   }
   return null;
@@ -155,6 +201,16 @@ export async function zemOmbFind(
 export const zemOmb = {
   pair: (base: string, code: string) =>
     call<{ paired: boolean }>(base, "/pair", { method: "POST", body: JSON.stringify({ code }) }),
+  /** Trades a one-time code for this app's own bridge token and keeps it. */
+  devicePair: async (base: string, code: string) => {
+    const result = await call<{ token: string }>(
+      base,
+      "/device/pair",
+      { method: "POST", body: JSON.stringify({ code, label: "T3 Code desktop" }) },
+      false,
+    );
+    setDeviceToken(base, result.token);
+  },
   unpair: (base: string) => call<{ paired: boolean }>(base, "/pair", { method: "DELETE" }),
   fleet: (base: string) => call<{ bots: ZemFleetBot[] }>(base, "/fleet"),
   chat: (base: string, threadKey: string) =>
@@ -180,6 +236,15 @@ export const zemOmb = {
       body: JSON.stringify(input),
     }),
 };
+
+/** A picture fetched with this app's token, as a blob URL; an `<img>` cannot send the header. */
+export async function zemOmbPictureBlob(base: string, stored: string): Promise<string> {
+  const response = await fetch(zemOmbPictureUrl(base, stored), {
+    headers: zemOmbHeaders(base),
+  });
+  if (!response.ok) throw ombError("No such picture.", null, response.status);
+  return URL.createObjectURL(await response.blob());
+}
 
 /** Where a picture from the Chief of Staff's chat is served (same origin, behind the session). */
 export function zemOmbPictureUrl(base: string, stored: string): string {
