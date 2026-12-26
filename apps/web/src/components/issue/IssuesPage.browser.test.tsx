@@ -42,6 +42,7 @@ const state = vi.hoisted(() => ({
   search: null as Record<string, string> | null,
   listError: null as string | null,
   reload: vi.fn(),
+  projects: [] as ReadonlyArray<unknown>,
 }));
 const environmentId = EnvironmentId.make("env-1");
 const answers = Atom.make<ReadonlyArray<readonly [EnvironmentId, IssueListResult]>>([]);
@@ -86,7 +87,7 @@ vi.mock(import("~/state/presentation"), async (original) => {
 });
 vi.mock(import("~/state/entities"), async (original) => ({
   ...(await original()),
-  useProjects: () => [],
+  useProjects: () => state.projects as never,
 }));
 vi.mock(import("~/state/issues"), async (original) => {
   const actual = await original();
@@ -142,6 +143,7 @@ import {
   useRightPanelStore,
 } from "~/rightPanelStore";
 import { LIVE_REFRESH_MIN_INTERVAL_MS } from "~/hooks/useLiveRefresh";
+import { useZemStore } from "~/zem/store";
 import { IssuesPage } from "./IssuesPage";
 
 function setup() {
@@ -152,6 +154,8 @@ function setup() {
   state.detailAtomFactory = null;
   state.search = null;
   state.listError = null;
+  state.projects = [];
+  useZemStore.getState().update({ showUpstream: false });
   const registry = AtomRegistry.make();
   state.registry = registry;
   useRightPanelStore.setState({ byThreadKey: {}, userActionRevisionByThreadKey: {} });
@@ -388,5 +392,80 @@ describe("IssuesPage selection", () => {
         settled,
       ]);
     }
+  });
+
+  it("hides a fork's upstream issues until Show upstream is switched on, and says why a repository failed", async () => {
+    using setupState = setup();
+    state.search = { who: "all", status: "open" };
+    state.projects = [
+      {
+        environmentId,
+        id: ProjectId.make("project-1"),
+        title: "web",
+        repositoryIdentity: {
+          canonicalKey: "github.com/acme/web",
+          locator: {
+            source: "git-remote",
+            remoteName: "upstream",
+            remoteUrl: "https://github.com/acme/web.git",
+          },
+          provider: "github",
+          displayName: "acme/web",
+          origin: { canonicalKey: "github.com/me/web", remoteUrl: "https://github.com/me/web.git" },
+        },
+      },
+    ];
+    const page = issuePage("7", "Upstream issue", "next");
+    const own = {
+      ...page.entries[0]!,
+      scope: "me/web",
+      key: "9",
+      title: "My own issue",
+      url: "https://github.com/me/web/issues/9",
+    };
+    const upstream = { ...page.entries[0]!, scope: "acme/web" };
+    setupState.registry.set(answers, [
+      [
+        environmentId,
+        {
+          ...page,
+          entries: [own, upstream],
+          errors: [
+            {
+              projectId: ProjectId.make("project-1"),
+              projectTitle: "web",
+              message: "The GitHub issue request failed: GitHub returned HTTP 502.",
+            },
+          ],
+          scopes: [
+            {
+              projectId: ProjectId.make("project-1"),
+              tracker: own.tracker,
+              host: "github.com",
+              scope: "acme/web",
+            },
+            {
+              projectId: ProjectId.make("project-1"),
+              tracker: own.tracker,
+              host: "github.com",
+              scope: "me/web",
+            },
+          ],
+        },
+      ],
+    ]);
+    await using screen = await render(
+      <RegistryContext value={setupState.registry}>
+        <IssuesPage />
+      </RegistryContext>,
+    );
+    await expect.element(screen.getByText("My own issue")).toBeVisible();
+    expect(screen.container.textContent).not.toContain("Upstream issue");
+    await expect.element(screen.getByText(/GitHub returned HTTP 502/)).toBeVisible();
+    await expect.element(screen.getByRole("button", { name: "Retry" })).toBeVisible();
+
+    await expect.element(screen.getByRole("switch", { name: "Show upstream" })).toBeInTheDocument();
+    await act(() => useZemStore.getState().update({ showUpstream: true }));
+    await expect.element(screen.getByText("Upstream issue")).toBeVisible();
   });
 });

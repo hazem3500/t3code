@@ -84,6 +84,12 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
         title: "Token and cost hints",
         description: "Token totals per thread, and a cost when prices are set below.",
       },
+      {
+        flag: "hideUpstream",
+        title: "Hide fork upstreams",
+        description:
+          "Issues and Pull requests skip the parent repo of a fork, with a Show upstream switch on each page.",
+      },
     ],
   },
   {

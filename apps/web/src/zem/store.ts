@@ -41,6 +41,7 @@ export const ZEM_FLAGS = [
   "projectLogos",
   "threadPulse",
   "stuckThreads",
+  "hideUpstream",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -98,6 +99,8 @@ export interface ZemConfig {
   /** The calm sidebar setup (Done folded away) ran once, the first time Spaces was on. */
   readonly spacesIntroduced: boolean;
   readonly pulseKeepPinned: readonly string[];
+  /** The "Show upstream" switch on the Issues and Pull requests pages, kept across visits. */
+  readonly showUpstream: boolean;
 }
 
 export interface ZemState extends ZemConfig {
@@ -139,14 +142,18 @@ export const ZEM_DEFAULTS: ZemConfig = {
   pinsMigrated: false,
   spacesIntroduced: false,
   pulseKeepPinned: [],
+  showUpstream: false,
 };
 
 /** Kept small: the newest links win. */
 const BOARD_LINKS_MAX = 300;
 
-/** Beta flags start off; the status sidebar and its Stuck group start on. */
+/** Beta flags start off; the status sidebar, its Stuck group and hiding upstream repos start on. */
 const FLAG_DEFAULTS = Object.fromEntries(
-  ZEM_FLAGS.map((flag) => [flag, flag === "threadPulse" || flag === "stuckThreads"]),
+  ZEM_FLAGS.map((flag) => [
+    flag,
+    flag === "threadPulse" || flag === "stuckThreads" || flag === "hideUpstream",
+  ]),
 ) as Record<ZemFlag, boolean>;
 
 export function migrateZemConfig(persisted: unknown, version: number): ZemState {
