@@ -23,13 +23,16 @@ or newer). On older builds the menu item is missing; update the app first.
 Run `scripts/zem/update-frontend.sh` again, then **View → Reload**. The previous build stays in
 `~/oz-space/ops/oz-lab/dist.prev`; to roll back, `rm -rf ~/oz-space/ops/oz-lab/dist && mv ~/oz-space/ops/oz-lab/dist.prev ~/oz-space/ops/oz-lab/dist`.
 
-A daily job rebases `zem/frontend` onto the newest upstream nightly tag. A clean rebase is
-rebuilt and republished as `zem-latest`. If the rebase conflicts, `zem-latest` stays on the last
-good build and a draft PR named "Sync conflicts with …" appears in this fork. If there is no new
-nightly, nothing happens. The release title says which nightly it is built on.
+A job on the server box (`scripts/zem/daily-sync.sh`, every 30 minutes) builds `zem/frontend` for the T3 version the
+local server is running and publishes it as `zem-latest`. Any new commit on `zem/frontend` is rebuilt and published,
+not only a new upstream nightly. `zem/base` moves to a newer nightly only after the server has been updated to it;
+the rebase then happens on that run. A conflict leaves `zem-latest` on the last good build and fails the job.
 
-**Version match:** the UI expects the server it ships with. If your app is on an older nightly
-than the release title and something misbehaves, update the app or restore the bundled frontend.
+**Version match:** the UI expects the server it ships with, so each build records the nightly it was built on
+(`zem-built-on.txt`, also a standalone release asset). The browser install is refreshed only when that equals the
+version the server runs; it is then probed (`/` and the main script) and rolled back to `dist.prev` if the probe fails.
+If your app is on an older nightly than the release title and something misbehaves, update the app or restore the
+bundled frontend.
 
 ## Fallback
 
