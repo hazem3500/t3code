@@ -12,8 +12,8 @@
 // page's own origin, the T3 Code desktop app, or an origin in ZEM_OMB_ORIGINS. With
 // ZEM_OMB_LOGINS unset the bridge answers 503: it is off until the host opts in.
 //
-// On top of that, every request must carry a live T3 session for this environment: its cookie (or
-// bearer token) is checked against the T3 server's own /api/auth/session over loopback, and the
+// On top of that, every request must carry a live T3 session for this environment: its cookie, bearer token
+// or DPoP token and proof (the T3 Code desktop app has no cookie) is checked against the T3 server's own /api/auth/session over loopback, and the
 // session must hold orchestration:operate. A tailnet login alone is not enough. Nothing here logs
 // a message body, a file name or a credential.
 "use strict";
@@ -24,7 +24,8 @@ const path = require("path");
 
 const MAX_BODY = 64 * 1024;
 const MAX_TEXT = 20_000;
-const DESKTOP_ORIGIN = /^t3code(-dev)?:\/\//;
+// The exact origins the T3 Code desktop app serves its pages from (apps/desktop ElectronProtocol).
+const DESKTOP_ORIGINS = ["t3code://app", "t3code-dev://app"];
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const MAX_UPLOAD = 25 * 1024 * 1024;
 const MAX_ATTACHMENTS = 6;
@@ -50,6 +51,7 @@ function config(env = process.env) {
     baseUrl: (env.ZEM_OMB_URL || "").replace(/\/+$/, ""),
     webUrl: (env.ZEM_OMB_WEB || "").replace(/\/+$/, ""),
     botId: env.ZEM_OMB_BOT || "",
+    publicHost: (env.ZEM_OMB_PUBLIC_HOST || "").trim(),
     t3Url: (
       env.ZEM_T3_URL || `http://${env.T3_HOST || "127.0.0.1"}:${env.T3_PORT || 3773}`
     ).replace(/\/+$/, ""),
@@ -91,7 +93,7 @@ function selfOrigin(req) {
 
 function originAllowed(cfg, req, origin) {
   if (!origin) return true; // same-origin GET without Origin; X-Zem-Omb still required
-  if (DESKTOP_ORIGIN.test(origin)) return true;
+  if (DESKTOP_ORIGINS.includes(origin)) return true;
   if (origin === selfOrigin(req)) return true;
   return cfg.origins.includes(origin);
 }
@@ -118,24 +120,27 @@ function refuse(cfg, req) {
   return [403, "Open Oz Lab through the tailnet address to use the bridge."];
 }
 
-function corsHeaders(req) {
+function corsHeaders(cfg, req) {
   const origin = req.headers.origin;
-  // A browser page always sends Origin on a cross-site request, so a missing one is the T3 Code
-  // desktop app (it drops Origin on its preflight) or a non-browser client: allow any origin then.
-  return {
-    "access-control-allow-origin": origin || "*",
+  const headers = {
     "access-control-allow-methods": "GET, POST, DELETE",
-    "access-control-allow-headers": "content-type, x-zem-omb",
+    "access-control-allow-headers": "content-type, x-zem-omb, authorization, dpop",
     "access-control-max-age": "600",
     vary: "Origin",
   };
+  // Only an allowed origin is echoed, never "*", and credentials are not allowed. The desktop app
+  // can send its preflight without an Origin, so that one gets the production desktop origin.
+  if (origin && originAllowed(cfg, req, origin)) headers["access-control-allow-origin"] = origin;
+  else if (!origin && req.method === "OPTIONS")
+    headers["access-control-allow-origin"] = DESKTOP_ORIGINS[0];
+  return headers;
 }
 
 function reply(res, req, status, body) {
   res.writeHead(status, {
     "content-type": "application/json",
     "cache-control": "no-store",
-    ...corsHeaders(req),
+    ...corsHeaders(req.zemCfg || { logins: [], origins: [] }, req),
   });
   res.end(JSON.stringify(body));
 }
@@ -168,19 +173,32 @@ const sessionCache = new Map();
 async function t3SessionOk(cfg, req, fetchImpl) {
   const cookie = req.headers.cookie ? String(req.headers.cookie) : "";
   const authorization = req.headers["authorization"] ? String(req.headers["authorization"]) : "";
-  // A DPoP proof is bound to the URL it was made for, so it cannot be replayed from here.
-  if ((!cookie && !authorization) || req.headers.dpop || /^dpop\s/i.test(authorization))
-    return false;
+  const proof = req.headers.dpop ? String(req.headers.dpop) : "";
+  const isDpop = /^dpop\s/i.test(authorization);
+  if (!cookie && !authorization) return false;
+  // A DPoP token needs its proof, and a proof means nothing next to any other kind of credential.
+  if (isDpop !== (proof !== "")) return false;
   const key = crypto
     .createHash("sha256")
     .update(cookie + "\n" + authorization)
     .digest("hex");
-  const hit = sessionCache.get(key);
-  if (hit && hit > Date.now()) return true;
-  sessionCache.delete(key);
+  // A proof is single use (T3 records it), so a DPoP session is asked about on every request and
+  // never cached: a stolen token alone does not get in.
+  if (!isDpop) {
+    const hit = sessionCache.get(key);
+    if (hit && hit > Date.now()) return true;
+    sessionCache.delete(key);
+  }
   try {
+    // T3 checks the proof against the URL it believes was called, so present the public address.
+    const host = cfg.publicHost || String(req.headers["x-forwarded-host"] || req.headers.host || "");
     const res = await fetchImpl(cfg.t3Url + "/api/auth/session", {
-      headers: { ...(cookie ? { cookie } : {}), ...(authorization ? { authorization } : {}) },
+      headers: {
+        ...(cookie ? { cookie } : {}),
+        ...(authorization ? { authorization } : {}),
+        ...(proof ? { dpop: proof } : {}),
+        ...(isDpop && host ? { host, "x-forwarded-proto": "https" } : {}),
+      },
       signal: AbortSignal.timeout(5000),
       redirect: "error",
     });
@@ -191,7 +209,7 @@ async function t3SessionOk(cfg, req, fetchImpl) {
       state.authenticated === true &&
       Array.isArray(state.scopes) &&
       state.scopes.includes("orchestration:operate");
-    if (ok) {
+    if (ok && !isDpop) {
       if (sessionCache.size > 200) sessionCache.clear();
       sessionCache.set(key, Date.now() + SESSION_TTL_MS);
     }
@@ -370,13 +388,14 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
   const { pathname, searchParams } = new URL(req.url, "http://x");
   if (pathname !== "/zem/omb" && !pathname.startsWith("/zem/omb/")) return false;
   const cfg = config(env);
+  req.zemCfg = cfg;
   const refused = refuse(cfg, req);
   if (refused) {
     reply(res, req, refused[0], { error: refused[1] });
     return true;
   }
   if (req.method === "OPTIONS") {
-    res.writeHead(204, corsHeaders(req));
+    res.writeHead(204, corsHeaders(cfg, req));
     res.end();
     return true;
   }
@@ -660,6 +679,7 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
         "cache-control": "private, max-age=3600",
         "x-content-type-options": "nosniff",
         "content-security-policy": "sandbox",
+        ...corsHeaders(cfg, req),
       });
       res.end(bytes);
       return true;

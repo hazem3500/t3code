@@ -91,13 +91,14 @@ pairing token (a file only your user can read, outside any repo). The web build 
 
 1. The host opted in with `ZEM_OMB_LOGINS` (otherwise the bridge answers 503).
 2. It came through `tailscale serve` from a listed tailnet login.
-3. It carries the `X-Zem-Omb` header and a same-origin (or desktop-app) `Origin`.
-4. It carries a live T3 session for this environment with `orchestration:operate`: the bridge
-   forwards the cookie or bearer token to the T3 server's own `/api/auth/session` over loopback
-   (a positive answer is cached for 15 s, so a revoked session stops working within seconds).
-   DPoP sessions are refused because their proof cannot be replayed from here. The T3 Code
-   desktop frontend on another origin has no cookie for this address, so it needs the browser
-   address to use the chat.
+3. It carries the `X-Zem-Omb` header and a same-origin or exact desktop-app `Origin`
+   (`t3code://app`, `t3code-dev://app`; CORS answers name only those, never `*`, no credentials).
+4. It carries a live T3 session for this environment with `orchestration:operate`, checked
+   against the T3 server's own `/api/auth/session` over loopback. A cookie or bearer token is
+   cached for 15 s. A DPoP token (`Authorization: DPoP`, plus a `DPoP` proof signed for
+   `GET https://<public host>/api/auth/session`) is asked about on every request and never
+   cached, because T3 records each proof and refuses a replay. Set `ZEM_OMB_PUBLIC_HOST` to the
+   exact `host[:port]` people use if `tailscale serve` does not forward it.
 
 The bridge never logs message text, file names or credentials. Files go up through `/upload` and
 a send may only name files that route returned; pictures come back through `/attachment/<name>`

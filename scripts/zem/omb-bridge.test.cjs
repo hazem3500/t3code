@@ -234,18 +234,31 @@ test("allows same origin, desktop app origin and preflight", async () => {
   assert.equal(r.res.headers["access-control-allow-origin"], "t3code://app");
 });
 
-test("a request without Origin (the desktop app's preflight) gets a wildcard CORS answer", async () => {
+test("CORS names only the exact desktop origins, never a wildcard", async () => {
   const { env } = tmpEnv();
   const f = fakeOmb({ bots: [] }).fetchImpl;
   let r = await run(env, f, "OPTIONS", "/zem/omb/health");
   assert.equal(r.res.status, 204);
-  assert.equal(r.res.headers["access-control-allow-origin"], "*");
+  assert.equal(r.res.headers["access-control-allow-origin"], "t3code://app");
   assert.equal(r.res.headers["access-control-allow-methods"], "GET, POST, DELETE");
-  assert.equal(r.res.headers["access-control-allow-headers"], "content-type, x-zem-omb");
-  assert.equal(r.res.headers["access-control-max-age"], "600");
+  assert.equal(
+    r.res.headers["access-control-allow-headers"],
+    "content-type, x-zem-omb, authorization, dpop",
+  );
+  assert.equal(r.res.headers["access-control-allow-credentials"], undefined);
+  for (const origin of ["t3code://app", "t3code-dev://app"]) {
+    r = await run(env, f, "GET", "/zem/omb/health", { headers: { origin } });
+    assert.equal(r.res.status, 200);
+    assert.equal(r.res.headers["access-control-allow-origin"], origin);
+  }
   r = await run(env, f, "GET", "/zem/omb/health");
   assert.equal(r.res.status, 200);
-  assert.equal(r.res.headers["access-control-allow-origin"], "*");
+  assert.equal(r.res.headers["access-control-allow-origin"], undefined);
+  for (const origin of ["t3code://other", "t3code://app.evil", "t3code://evil", "null", "https://evil.example"]) {
+    r = await run(env, f, "GET", "/zem/omb/health", { headers: { origin } });
+    assert.equal(r.res.status, 403, origin);
+    assert.equal(r.res.headers["access-control-allow-origin"], undefined, origin);
+  }
   r = await run(env, f, "GET", "/zem/omb/health", { headers: { "tailscale-user-login": "x@y.z" } });
   assert.equal(r.res.status, 403);
 });
@@ -346,7 +359,7 @@ test("a revoked pairing tells the panel to pair again", async () => {
 
 // ── T3 session ────────────────────────────────────────────────────────────────
 
-test("every route needs a live T3 session with operate scope, never DPoP", async () => {
+test("every route needs a live T3 session with operate scope", async () => {
   const { env } = tmpEnv();
   const { fetchImpl, calls } = fakeOmb({ bots: [COS] });
   for (const [method, url] of [
@@ -393,6 +406,131 @@ test("a bearer token is accepted when the T3 server accepts it", async () => {
     headers: { cookie: undefined, authorization: "Bearer nope" },
   });
   assert.equal(r.res.status, 401);
+});
+
+// ── T3 desktop app (no cookie: bearer or DPoP header) ────────────────────────
+
+/** A stand-in for T3's /api/auth/session that records DPoP proofs the way T3 does (single use). */
+function fakeT3Desktop() {
+  const usedProofs = new Set();
+  const seen = [];
+  const sessions = {
+    "Bearer good": { scopes: ["orchestration:operate"] },
+    "Bearer read": { scopes: ["orchestration:read"] },
+    "DPoP dtok": { scopes: ["orchestration:operate"], dpop: true },
+  };
+  return {
+    seen,
+    wrap(inner) {
+      return async (url, init = {}) => {
+        const u = new URL(url);
+        if (u.host !== "t3.test") return inner(url, init);
+        const h = init.headers || {};
+        seen.push({ path: u.pathname, host: h.host, proto: h["x-forwarded-proto"], dpop: h.dpop });
+        const session = sessions[h.authorization];
+        const proof = h.dpop;
+        const valid =
+          session &&
+          u.pathname === "/api/auth/session" &&
+          (!session.dpop ||
+            (proof && proof.startsWith("proof-") && h.host === "box.example.ts.net:8448" &&
+              !usedProofs.has(proof)));
+        if (session && session.dpop && proof) usedProofs.add(proof);
+        return {
+          ok: !!valid,
+          status: valid ? 200 : 401,
+          json: async () => (valid ? { authenticated: true, scopes: session.scopes } : {}),
+        };
+      };
+    },
+  };
+}
+
+const DESKTOP = { cookie: undefined, origin: "t3code://app" };
+
+test("the desktop app gets in with its bearer token, and a revoked or read-only one does not", async () => {
+  const { env } = tmpEnv();
+  const t3 = fakeT3Desktop();
+  const f = t3.wrap(fakeOmb({ bots: [] }).fetchImpl);
+  let r = await run(env, f, "GET", "/zem/omb/health", {
+    headers: { ...DESKTOP, authorization: "Bearer good" },
+  });
+  assert.equal(r.res.status, 200);
+  assert.equal(r.res.headers["access-control-allow-origin"], "t3code://app");
+  for (const authorization of ["Bearer revoked", "Bearer read"]) {
+    r = await run(env, f, "GET", "/zem/omb/health", { headers: { ...DESKTOP, authorization } });
+    assert.equal(r.res.status, 401, authorization);
+    assert.equal(r.res.json().code, "no_session");
+  }
+});
+
+test("the desktop app is refused from any other origin even with a good token", async () => {
+  const { env } = tmpEnv();
+  const t3 = fakeT3Desktop();
+  const f = t3.wrap(fakeOmb({ bots: [] }).fetchImpl);
+  for (const origin of ["https://evil.example", "t3code://evil", "null"]) {
+    const r = await run(env, f, "GET", "/zem/omb/health", {
+      headers: { ...DESKTOP, origin, authorization: "Bearer good" },
+    });
+    assert.equal(r.res.status, 403, origin);
+  }
+  assert.equal(t3.seen.length, 0, "T3 is never asked for a refused origin");
+  const r = await run(env, f, "GET", "/zem/omb/health", {
+    headers: { ...DESKTOP, authorization: "Bearer good", "tailscale-user-login": "x@y.z" },
+  });
+  assert.equal(r.res.status, 403, "the tailnet login is still required");
+});
+
+test("a DPoP session is checked by T3 on every request, and a proof cannot be replayed", async () => {
+  const { env } = tmpEnv();
+  const t3 = fakeT3Desktop();
+  const f = t3.wrap(fakeOmb({ bots: [] }).fetchImpl);
+  const ask = (headers) =>
+    run(env, f, "GET", "/zem/omb/health", { headers: { ...DESKTOP, ...headers } });
+  let r = await ask({ authorization: "DPoP dtok", dpop: "proof-1" });
+  assert.equal(r.res.status, 200);
+  assert.deepEqual(t3.seen[0], {
+    path: "/api/auth/session",
+    host: "box.example.ts.net:8448",
+    proto: "https",
+    dpop: "proof-1",
+  });
+  r = await ask({ authorization: "DPoP dtok", dpop: "proof-1" });
+  assert.equal(r.res.status, 401, "the same proof twice");
+  r = await ask({ authorization: "DPoP dtok", dpop: "proof-2" });
+  assert.equal(r.res.status, 200, "a fresh proof works again");
+  const asked = t3.seen.length;
+  r = await ask({ authorization: "DPoP dtok", dpop: "proof-3" });
+  r = await ask({ authorization: "DPoP dtok", dpop: "proof-3" });
+  assert.equal(t3.seen.length, asked + 2, "a DPoP answer is never cached");
+  r = await ask({ authorization: "DPoP dtok", dpop: "forged" });
+  assert.equal(r.res.status, 401);
+});
+
+test("a DPoP token without its proof, or a proof beside a bearer token, never reaches T3", async () => {
+  const { env } = tmpEnv();
+  const t3 = fakeT3Desktop();
+  const f = t3.wrap(fakeOmb({ bots: [] }).fetchImpl);
+  for (const headers of [
+    { authorization: "DPoP dtok" },
+    { authorization: "Bearer good", dpop: "proof-9" },
+    { dpop: "proof-9" },
+  ]) {
+    const r = await run(env, f, "GET", "/zem/omb/health", { headers: { ...DESKTOP, ...headers } });
+    assert.equal(r.res.status, 401, JSON.stringify(headers));
+  }
+  assert.equal(t3.seen.length, 0);
+});
+
+test("ZEM_OMB_PUBLIC_HOST decides the address T3 checks a proof against", async () => {
+  const { env } = tmpEnv({ ZEM_OMB_PUBLIC_HOST: "box.example.ts.net:8448" });
+  const t3 = fakeT3Desktop();
+  const f = t3.wrap(fakeOmb({ bots: [] }).fetchImpl);
+  const r = await run(env, f, "GET", "/zem/omb/health", {
+    headers: { ...DESKTOP, host: "127.0.0.1:3774", authorization: "DPoP dtok", dpop: "proof-7" },
+  });
+  assert.equal(r.res.status, 200);
+  assert.equal(t3.seen[0].host, "box.example.ts.net:8448");
 });
 
 // ── Chief of Staff conversation ───────────────────────────────────────────────
