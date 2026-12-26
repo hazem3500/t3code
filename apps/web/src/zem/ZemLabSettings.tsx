@@ -73,6 +73,15 @@ const FLAGS: readonly FlagCopy[] = [
     ],
   },
   {
+    flag: "designMode",
+    title: "Design mode",
+    description: "Point at the live preview and tell the agent what to change.",
+    keys: [
+      ["⌘", "⇧", "D"],
+      ["Ctrl", "Shift", "D"],
+    ],
+  },
+  {
     flag: "workdayGuard",
     title: "Day-off guard",
     description: "Guarded spaces ask before sending on days off.",

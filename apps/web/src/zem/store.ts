@@ -32,6 +32,7 @@ export const ZEM_FLAGS = [
   "threadPulse",
   "stuckThreads",
   "hideUpstream",
+  "designMode",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -102,11 +103,10 @@ export const ZEM_DEFAULTS: ZemConfig = {
   githubAccounts: "",
 };
 
-/** Every flag starts on; saved choices are kept as they are. */
-const FLAG_DEFAULTS = Object.fromEntries(ZEM_FLAGS.map((flag) => [flag, true])) as Record<
-  ZemFlag,
-  boolean
->;
+/** Every flag starts on except Design mode, still being proven; saved choices are kept. */
+const FLAG_DEFAULTS = Object.fromEntries(
+  ZEM_FLAGS.map((flag) => [flag, flag !== "designMode"]),
+) as Record<ZemFlag, boolean>;
 
 /** Saved state from before the Work / Personal groups were replaced by spaces. */
 type SavedZem = Partial<ZemState> & {

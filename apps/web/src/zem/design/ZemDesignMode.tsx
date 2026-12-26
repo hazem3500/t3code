@@ -1,0 +1,862 @@
+/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
+/**
+ * Oz Lab design mode: the preview fills the window, the page becomes something to point at, and
+ * a small bar sends what was picked (element, source, styles and a cropped picture) to the agent.
+ * Desktop pages get an inspector injected into the webview; streamed pages are marked by tap/box.
+ */
+import { useAtomValue } from "@effect/atom-react";
+import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import type { ScopedThreadRef } from "@t3tools/contracts/environment";
+import type {
+  PreviewAnnotationElementTarget,
+  PreviewAnnotationPayload,
+  PreviewAnnotationRect,
+  PreviewAnnotationRegionTarget,
+} from "@t3tools/contracts/ipc";
+import {
+  ArrowUpIcon,
+  MousePointer2Icon,
+  SquareDashedIcon,
+  SquareDashedMousePointerIcon,
+  XIcon,
+} from "lucide-react";
+import {
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type RefObject,
+} from "react";
+import { createPortal } from "react-dom";
+
+import { browserSurfaceElementId } from "~/browser/browserSurfaceStore";
+import { ComposerSpeechControls } from "~/components/chat/ComposerSpeechButton";
+import { Button } from "~/components/ui/button";
+import { SharedTooltipTrigger } from "~/components/ui/shared-tooltip";
+import { stackedThreadToast, toastManager } from "~/components/ui/toast";
+import { useComposerDraftStore } from "~/composerDraftStore";
+import { useMediaQuery } from "~/hooks/useMediaQuery";
+import { cn, isMacPlatform, randomUUID } from "~/lib/utils";
+import { useEnvironmentSpeechInput } from "~/speech/useEnvironmentSpeechInput";
+import { useProject } from "~/state/entities";
+import { environmentThreadShells } from "~/state/threads";
+
+import {
+  OZ_DESIGN_VERSION,
+  ozDesignInstallScript,
+  type OzDesignDescription,
+  type OzDesignEvent,
+  type OzDesignTool,
+} from "./inspector";
+import { deliverDesignAnnotation, type SendAnnotation } from "./send";
+import { zemExitDesign, zemToggleDesign } from "./store";
+
+const ACCENT = "#2f7cf6";
+const STREAM_HINT =
+  "(Marked on the attached picture of the preview tab. Find the element on that tab with your browser tools before you change it.)";
+
+interface GuestImage {
+  isEmpty(): boolean;
+  toDataURL(): string;
+  getSize(): { width: number; height: number };
+}
+
+interface GuestWebview extends HTMLElement {
+  executeJavaScript(code: string, userGesture?: boolean): Promise<unknown>;
+  capturePage(rect?: PreviewAnnotationRect): Promise<GuestImage>;
+}
+
+interface Mark extends PreviewAnnotationRect {
+  readonly id: string;
+  readonly kind: "tap" | "box";
+}
+
+interface Selection {
+  readonly count: number;
+  readonly label: string | null;
+}
+
+type Surface = "desktop" | "stream";
+type Mode = "starting" | "inspect" | "fallback";
+
+function findWebview(runtimeTabId: string): GuestWebview | null {
+  return (
+    document
+      .getElementById(browserSurfaceElementId(runtimeTabId))
+      ?.querySelector<GuestWebview>("webview") ?? null
+  );
+}
+
+/** The z-index to paint above, so a phone sheet hosting the preview stays underneath. */
+function hostFor(anchor: Element | null): { container: Element; zIndex: number; nested: boolean } {
+  const sheet = anchor?.closest('[data-slot="sheet-viewport"]');
+  const sheetZ = sheet ? Number(getComputedStyle(sheet).zIndex) || 0 : 0;
+  if (sheet?.parentElement) {
+    return { container: sheet.parentElement, zIndex: Math.max(50, sheetZ + 2), nested: true };
+  }
+  return { container: document.body, zIndex: 50, nested: false };
+}
+
+/** The ancestor a `position: fixed` element is laid out in, when it is not the window. */
+function fixedContainingBlock(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const style = getComputedStyle(node);
+    if (
+      style.transform !== "none" ||
+      style.filter !== "none" ||
+      style.perspective !== "none" ||
+      style.containerType !== "normal" ||
+      /paint|layout|strict|content/.test(style.contain) ||
+      /transform|filter/.test(style.willChange)
+    ) {
+      return node;
+    }
+  }
+  return null;
+}
+
+function unionRect(rects: readonly PreviewAnnotationRect[], pad: number, bounds: DOMRect) {
+  const left = Math.max(0, Math.min(...rects.map((r) => r.x)) - pad);
+  const top = Math.max(0, Math.min(...rects.map((r) => r.y)) - pad);
+  const right = Math.min(bounds.width, Math.max(...rects.map((r) => r.x + r.width)) + pad);
+  const bottom = Math.min(bounds.height, Math.max(...rects.map((r) => r.y + r.height)) + pad);
+  return { x: left, y: top, width: Math.max(1, right - left), height: Math.max(1, bottom - top) };
+}
+
+/** Crops the streamed frame around the marks and draws them in, so the picture says what was meant. */
+function cropStream(canvas: HTMLCanvasElement, marks: readonly Mark[]) {
+  const bounds = canvas.getBoundingClientRect();
+  if (bounds.width === 0 || canvas.width === 0) return null;
+  const crop =
+    marks.length > 0
+      ? unionRect(marks, 32, bounds)
+      : { x: 0, y: 0, width: bounds.width, height: bounds.height };
+  const sx = canvas.width / bounds.width;
+  const sy = canvas.height / bounds.height;
+  const out = document.createElement("canvas");
+  out.width = Math.max(1, Math.round(crop.width * sx));
+  out.height = Math.max(1, Math.round(crop.height * sy));
+  const context = out.getContext("2d");
+  if (!context) return null;
+  context.drawImage(
+    canvas,
+    crop.x * sx,
+    crop.y * sy,
+    crop.width * sx,
+    crop.height * sy,
+    0,
+    0,
+    out.width,
+    out.height,
+  );
+  context.strokeStyle = ACCENT;
+  context.fillStyle = ACCENT;
+  context.lineWidth = 2 * sx;
+  context.font = `600 ${11 * sx}px ui-sans-serif, system-ui, sans-serif`;
+  context.textAlign = "center";
+  context.textBaseline = "middle";
+  marks.forEach((mark, index) => {
+    const x = (mark.x - crop.x) * sx;
+    const y = (mark.y - crop.y) * sy;
+    context.strokeRect(x, y, mark.width * sx, mark.height * sy);
+    if (marks.length < 2) return;
+    context.beginPath();
+    context.arc(x, y, 9 * sx, 0, Math.PI * 2);
+    context.fill();
+    context.fillStyle = "#fff";
+    context.fillText(String(index + 1), x, y);
+    context.fillStyle = ACCENT;
+  });
+  return {
+    dataUrl: out.toDataURL("image/png"),
+    width: out.width,
+    height: out.height,
+    cropRect: crop,
+  };
+}
+
+export function ZemDesignMode(props: {
+  threadRef: ScopedThreadRef;
+  runtimeTabId: string;
+  surface: Surface;
+  pageUrl: string;
+  pageTitle: string | null;
+  bodyRef: RefObject<HTMLDivElement | null>;
+  getStreamCanvas: () => HTMLCanvasElement | null;
+  onSendAnnotation?: SendAnnotation | undefined;
+  onFallbackPick?: (() => void) | undefined;
+}) {
+  const { threadRef, runtimeTabId, surface, bodyRef } = props;
+  const phone = useMediaQuery("max-sm");
+  const [mode, setMode] = useState<Mode>(surface === "stream" ? "inspect" : "starting");
+  const [tool, setTool] = useState<OzDesignTool>("select");
+  const [selection, setSelection] = useState<Selection>({ count: 0, label: null });
+  const [marks, setMarks] = useState<readonly Mark[]>([]);
+  const [draftMark, setDraftMark] = useState<PreviewAnnotationRect | null>(null);
+  const [text, setText] = useState("");
+  const [sending, setSending] = useState(false);
+  const [chromeHidden, setChromeHidden] = useState(false);
+  const [host, setHost] = useState<ReturnType<typeof hostFor> | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const webviewRef = useRef<GuestWebview | null>(null);
+  const fallbackStarted = useRef(false);
+
+  const streamSelection: Selection = {
+    count: marks.length,
+    label: null,
+  };
+  const current = surface === "stream" ? streamSelection : selection;
+  const hasTargets = current.count > 0;
+
+  const guest = (code: string) => webviewRef.current?.executeJavaScript(code);
+
+  const clearSelection = () => {
+    if (surface === "stream") setMarks([]);
+    else void guest("window.__ozDesign && window.__ozDesign.clear()")?.catch(() => undefined);
+    setSelection({ count: 0, label: null });
+  };
+
+  const onEscape = () => {
+    if (hasTargets) clearSelection();
+    else zemExitDesign();
+  };
+
+  const chooseTool = (next: OzDesignTool) => {
+    setTool(next);
+    if (surface === "desktop") {
+      void guest(`window.__ozDesign && window.__ozDesign.setTool(${JSON.stringify(next)})`)?.catch(
+        () => undefined,
+      );
+    }
+  };
+
+  const onGuestEvent = useEffectEvent((event: OzDesignEvent) => {
+    if (event.type === "selection") {
+      setSelection({ count: event.count, label: event.label });
+      if (event.count > 0) inputRef.current?.focus({ preventScroll: true });
+    } else if (event.type === "scroll") {
+      setChromeHidden(event.direction === "down");
+    } else if (event.key === "escape") {
+      onEscape();
+    } else if (event.key === "toggle") {
+      zemExitDesign();
+    } else {
+      setTool(event.key);
+    }
+  });
+
+  const startFallback = useEffectEvent(() => {
+    setMode("fallback");
+    if (fallbackStarted.current) return;
+    fallbackStarted.current = true;
+    props.onFallbackPick?.();
+  });
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- injects the inspector into the desktop webview and long-polls its events
+  useEffect(() => {
+    if (surface !== "desktop") return;
+    const webview = findWebview(runtimeTabId);
+    webviewRef.current = webview;
+    let disposed = false;
+    if (!webview) {
+      // The surface may still be attaching; the built-in picker is the fallback either way.
+      void Promise.resolve().then(() => {
+        if (!disposed) startFallback();
+      });
+      return () => {
+        disposed = true;
+      };
+    }
+    let generation = 0;
+    let installed = false;
+    let retries = 0;
+    const run = async () => {
+      const mine = ++generation;
+      try {
+        await webview.executeJavaScript(
+          ozDesignInstallScript({ version: OZ_DESIGN_VERSION, tool: "select", accent: ACCENT }),
+        );
+      } catch {
+        // Only the first install decides support; later failures are a page still loading.
+        if (!installed && !disposed) startFallback();
+        return;
+      }
+      if (disposed || mine !== generation) return;
+      installed = true;
+      setMode("inspect");
+      setTool("select");
+      setSelection({ count: 0, label: null });
+      while (!disposed && mine === generation) {
+        let events: OzDesignEvent[] | null;
+        try {
+          events = (await webview.executeJavaScript(
+            "window.__ozDesign ? window.__ozDesign.next() : null",
+          )) as OzDesignEvent[] | null;
+        } catch {
+          events = null;
+        }
+        if (disposed || mine !== generation) return;
+        if (events === null) {
+          if (retries++ < 3) void run();
+          return;
+        }
+        retries = 0;
+        for (const event of events) onGuestEvent(event);
+      }
+    };
+    const onDomReady = () => {
+      retries = 0;
+      void run();
+    };
+    webview.addEventListener("dom-ready", onDomReady);
+    void run();
+    return () => {
+      disposed = true;
+      webview.removeEventListener("dom-ready", onDomReady);
+      void webview
+        .executeJavaScript("window.__ozDesign && window.__ozDesign.stop()")
+        .catch(() => undefined);
+    };
+  }, [runtimeTabId, surface]);
+
+  const readCanvas = useEffectEvent(() => props.getStreamCanvas());
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- stretches the preview body over the window even inside a transformed sheet
+  useLayoutEffect(() => {
+    const body = bodyRef.current;
+    if (!body) return;
+    setHost(hostFor(body));
+    const fit = () => {
+      for (const prop of ["left", "top", "width", "height"]) body.style.removeProperty(prop);
+      const block = fixedContainingBlock(body);
+      if (!block) return;
+      const rect = block.getBoundingClientRect();
+      body.style.left = `${-rect.left}px`;
+      body.style.top = `${-rect.top}px`;
+      body.style.width = `${window.innerWidth}px`;
+      body.style.height = `${window.innerHeight}px`;
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => {
+      window.removeEventListener("resize", fit);
+      for (const prop of ["left", "top", "width", "height"]) body.style.removeProperty(prop);
+    };
+  }, [bodyRef]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- captures pointer input over the streamed page before the stream turns it into clicks
+  useEffect(() => {
+    const body = bodyRef.current;
+    if (surface !== "stream" || !body) return;
+    let gesture: {
+      id: number;
+      x: number;
+      y: number;
+      lastY: number;
+      passThrough: boolean;
+      moved: boolean;
+      additive: boolean;
+    } | null = null;
+    const local = (clientX: number, clientY: number) => {
+      const bounds = readCanvas()?.getBoundingClientRect() ?? body.getBoundingClientRect();
+      return { x: clientX - bounds.left, y: clientY - bounds.top };
+    };
+    const stop = (event: Event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const toggleTap = (point: { x: number; y: number }, additive: boolean) => {
+      setMarks((previous) => {
+        const hit = previous.find(
+          (mark) =>
+            point.x >= mark.x &&
+            point.x <= mark.x + mark.width &&
+            point.y >= mark.y &&
+            point.y <= mark.y + mark.height,
+        );
+        if (hit) return previous.filter((mark) => mark !== hit);
+        const mark: Mark = {
+          id: randomUUID(),
+          kind: "tap",
+          x: point.x - 28,
+          y: point.y - 28,
+          width: 56,
+          height: 56,
+        };
+        return additive ? [...previous, mark] : [mark];
+      });
+    };
+    const onDown = (event: PointerEvent) => {
+      if (event.button !== 0 || (event.target as Element).closest("[data-zem-design-chrome]")) {
+        return;
+      }
+      const touch = event.pointerType === "touch";
+      const passThrough = touch && tool === "select";
+      if (!passThrough) stop(event);
+      gesture = {
+        id: event.pointerId,
+        x: event.clientX,
+        y: event.clientY,
+        lastY: event.clientY,
+        passThrough,
+        moved: false,
+        additive: touch || event.shiftKey,
+      };
+    };
+    const onMove = (event: PointerEvent) => {
+      if (!gesture || gesture.id !== event.pointerId) return;
+      if (Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) >= 8)
+        gesture.moved = true;
+      if (gesture.passThrough) {
+        const delta = event.clientY - gesture.lastY;
+        gesture.lastY = event.clientY;
+        if (gesture.moved && delta !== 0) {
+          setChromeHidden(delta < 0);
+          setMarks((previous) =>
+            previous.length === 0
+              ? previous
+              : previous.map((mark) => ({ ...mark, y: mark.y + delta })),
+          );
+        }
+        return;
+      }
+      stop(event);
+      if (!gesture.moved) return;
+      const start = local(gesture.x, gesture.y);
+      const end = local(event.clientX, event.clientY);
+      setDraftMark({
+        x: Math.min(start.x, end.x),
+        y: Math.min(start.y, end.y),
+        width: Math.abs(end.x - start.x),
+        height: Math.abs(end.y - start.y),
+      });
+    };
+    const onUp = (event: PointerEvent) => {
+      const done = gesture;
+      if (!done || done.id !== event.pointerId) return;
+      gesture = null;
+      if (done.passThrough) {
+        // A pan scrolls the page; a tap marks instead of clicking it.
+        if (!done.moved && event.type === "pointerup") {
+          stop(event);
+          toggleTap(local(event.clientX, event.clientY), true);
+        }
+        return;
+      }
+      stop(event);
+      setDraftMark(null);
+      if (event.type !== "pointerup") return;
+      if (done.moved) {
+        const start = local(done.x, done.y);
+        const end = local(event.clientX, event.clientY);
+        const mark: Mark = {
+          id: randomUUID(),
+          kind: "box",
+          x: Math.min(start.x, end.x),
+          y: Math.min(start.y, end.y),
+          width: Math.abs(end.x - start.x),
+          height: Math.abs(end.y - start.y),
+        };
+        if (mark.width > 4 && mark.height > 4) {
+          setMarks((previous) => (done.additive ? [...previous, mark] : [mark]));
+        }
+      } else if (tool === "select") {
+        toggleTap(local(event.clientX, event.clientY), done.additive);
+      }
+    };
+    const onClick = (event: MouseEvent) => {
+      if (!(event.target as Element).closest("[data-zem-design-chrome]")) stop(event);
+    };
+    const onWheel = (event: WheelEvent) => {
+      if (event.deltaY === 0) return;
+      setChromeHidden(event.deltaY > 0);
+      const delta = -event.deltaY;
+      setMarks((previous) =>
+        previous.length === 0 ? previous : previous.map((mark) => ({ ...mark, y: mark.y + delta })),
+      );
+    };
+    body.addEventListener("pointerdown", onDown, true);
+    body.addEventListener("pointermove", onMove, true);
+    body.addEventListener("pointerup", onUp, true);
+    body.addEventListener("pointercancel", onUp, true);
+    body.addEventListener("click", onClick, true);
+    body.addEventListener("wheel", onWheel, { capture: true, passive: true });
+    return () => {
+      body.removeEventListener("pointerdown", onDown, true);
+      body.removeEventListener("pointermove", onMove, true);
+      body.removeEventListener("pointerup", onUp, true);
+      body.removeEventListener("pointercancel", onUp, true);
+      body.removeEventListener("click", onClick, true);
+      body.removeEventListener("wheel", onWheel, { capture: true });
+    };
+  }, [bodyRef, surface, tool]);
+
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window keys for the tools and Esc while focus is in the app, not the page
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const target = event.target as HTMLElement | null;
+      if (target?.closest("[role=dialog],[role=menu]")) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        onEscape();
+        return;
+      }
+      const typing =
+        target?.isContentEditable || target?.tagName === "TEXTAREA" || target?.tagName === "INPUT";
+      if (typing || event.metaKey || event.ctrlKey || event.altKey) return;
+      const key = event.key.toLowerCase();
+      if (key === "v" || key === "b") {
+        event.preventDefault();
+        chooseTool(key === "v" ? "select" : "area");
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  const describeDesktop = async () => {
+    const webview = webviewRef.current;
+    if (!webview) return null;
+    const description = (await webview.executeJavaScript(
+      "window.__ozDesign.describe()",
+    )) as OzDesignDescription;
+    const scale = webview.clientWidth / Math.max(1, description.viewport.width);
+    let screenshot: PreviewAnnotationPayload["screenshot"] = null;
+    try {
+      const image = await webview.capturePage({
+        x: Math.round(description.crop.x * scale),
+        y: Math.round(description.crop.y * scale),
+        width: Math.max(1, Math.round(description.crop.width * scale)),
+        height: Math.max(1, Math.round(description.crop.height * scale)),
+      });
+      if (!image.isEmpty()) {
+        const size = image.getSize();
+        screenshot = {
+          dataUrl: image.toDataURL(),
+          width: size.width,
+          height: size.height,
+          cropRect: description.crop,
+        };
+      }
+    } catch {}
+    void webview
+      .executeJavaScript("window.__ozDesign && window.__ozDesign.doneDescribing()")
+      .catch(() => undefined);
+    const elements: PreviewAnnotationElementTarget[] = [];
+    const regions: PreviewAnnotationRegionTarget[] = [];
+    for (const target of description.targets) {
+      if (target.element)
+        elements.push({ id: randomUUID(), element: target.element, rect: target.rect });
+      else regions.push({ id: randomUUID(), rect: target.rect });
+    }
+    return {
+      pageUrl: description.pageUrl,
+      pageTitle: description.pageTitle,
+      elements,
+      regions,
+      screenshot,
+      hint: null,
+    };
+  };
+
+  const describeStream = () => {
+    const canvas = props.getStreamCanvas();
+    return {
+      pageUrl: props.pageUrl,
+      pageTitle: props.pageTitle,
+      elements: [],
+      regions: marks.map((mark) => ({
+        id: mark.id,
+        rect: { x: mark.x, y: mark.y, width: mark.width, height: mark.height },
+      })),
+      screenshot: canvas ? cropStream(canvas, marks) : null,
+      hint: STREAM_HINT,
+    };
+  };
+
+  const send = async () => {
+    if (sending || mode !== "inspect" || (!hasTargets && text.trim() === "")) return;
+    setSending(true);
+    try {
+      const described = surface === "desktop" ? await describeDesktop() : describeStream();
+      if (!described) return;
+      const comment = [text.trim(), described.hint].filter(Boolean).join("\n\n");
+      const annotation: PreviewAnnotationPayload = {
+        id: randomUUID(),
+        pageUrl: described.pageUrl,
+        pageTitle: described.pageTitle,
+        comment,
+        elements: described.elements,
+        regions: described.regions,
+        strokes: [],
+        styleChanges: [],
+        screenshot: described.screenshot,
+        createdAt: new Date().toISOString(),
+      };
+      const result = await deliverDesignAnnotation(threadRef, annotation, props.onSendAnnotation);
+      setText("");
+      clearSelection();
+      toastManager.add(
+        stackedThreadToast({
+          type: "success",
+          title: result === "sent" ? "Sent to the agent" : "Added to your message",
+        }),
+      );
+    } catch {
+      toastManager.add(
+        stackedThreadToast({
+          type: "error",
+          title: "Could not send what you picked",
+          description: "Try picking it again.",
+        }),
+      );
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const workspace = useAtomValue(environmentThreadShells.threadWorkspaceAtom(threadRef));
+  const draftThread = useComposerDraftStore((store) => store.getDraftThreadByRef(threadRef));
+  const projectId = workspace?.projectId ?? draftThread?.projectId ?? null;
+  const project = useProject(
+    projectId ? scopeProjectRef(threadRef.environmentId, projectId) : null,
+  );
+  const speech = useEnvironmentSpeechInput({
+    environmentId: threadRef.environmentId,
+    projectId,
+    projectName: project?.title,
+    ownerKey: JSON.stringify(["zem-design", threadRef, runtimeTabId]),
+    offerSetup: false,
+    readsLevel: false,
+    readDraft: () => {
+      const input = inputRef.current;
+      const value = input?.value ?? "";
+      return {
+        text: value,
+        selection: {
+          start: input?.selectionStart ?? value.length,
+          end: input?.selectionEnd ?? value.length,
+        },
+      };
+    },
+    commitDraft: (next) => setText(next),
+  });
+
+  const showDone = !(phone && chromeHidden);
+  const placeholder =
+    mode === "fallback"
+      ? "Pick an element in the page"
+      : hasTargets
+        ? "What should change?"
+        : phone
+          ? "Tap something, then say what to change"
+          : "Point at something, then say what to change";
+  const targetLabel =
+    current.count === 0
+      ? null
+      : current.count === 1
+        ? (current.label ?? "1 mark")
+        : `${current.count} picked`;
+
+  const chrome = (
+    <div
+      data-zem-design-chrome=""
+      data-zem="design-mode"
+      {...(host?.nested ? { "data-base-ui-portal": "" } : {})}
+      className="pointer-events-none fixed inset-0"
+      style={{ zIndex: host?.zIndex }}
+    >
+      <button
+        type="button"
+        data-zem="design-done"
+        onClick={() => zemExitDesign()}
+        aria-hidden={!showDone}
+        tabIndex={showDone ? 0 : -1}
+        className={cn(
+          "pointer-events-auto absolute flex h-9 items-center gap-2 rounded-full border border-border/70 bg-popover/95 ps-3.5 pe-3 text-sm font-medium text-popover-foreground shadow-lg backdrop-blur-md transition-[opacity,transform] duration-200 ease-out active:scale-[0.97]",
+          !showDone && "pointer-events-none -translate-y-1 opacity-0",
+        )}
+        style={{
+          top: "max(12px, env(safe-area-inset-top))",
+          left: "max(12px, env(safe-area-inset-left))",
+        }}
+      >
+        Done
+        <kbd className="hidden font-sans text-xs text-muted-foreground sm:inline">Esc</kbd>
+      </button>
+
+      {mode === "fallback" ? null : (
+        <div
+          role="toolbar"
+          aria-label="Design tools"
+          className="pointer-events-auto absolute left-1/2 flex h-9 -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/70 bg-popover/95 p-1 shadow-lg backdrop-blur-md"
+          style={{ top: "max(12px, env(safe-area-inset-top))" }}
+        >
+          {(
+            [
+              { id: "select", label: "Select", key: "V", Icon: MousePointer2Icon },
+              { id: "area", label: "Area", key: "B", Icon: SquareDashedIcon },
+            ] as const
+          ).map(({ id, label, key, Icon }) => (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tool === id}
+              onClick={() => chooseTool(id)}
+              className={cn(
+                "flex h-7 items-center gap-1.5 rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors duration-150 active:scale-[0.97]",
+                tool === id && "bg-accent text-accent-foreground",
+              )}
+            >
+              <Icon className="size-3.5" aria-hidden />
+              <span className={cn(phone && "sr-only")}>{label}</span>
+              <kbd className="hidden font-sans text-3xs text-muted-foreground/70 sm:inline">
+                {key}
+              </kbd>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {surface === "stream" ? (
+        <div className="absolute inset-0">
+          {[
+            ...marks,
+            ...(draftMark ? [{ id: "draft", kind: "box" as const, ...draftMark }] : []),
+          ].map((mark, index) => {
+            const bounds = props.getStreamCanvas()?.getBoundingClientRect();
+            return (
+              <div
+                key={mark.id}
+                className={cn(
+                  "absolute rounded-sm border-2 border-primary",
+                  mark.kind === "box" ? "border-dashed bg-primary/10" : "rounded-full",
+                )}
+                style={{
+                  left: (bounds?.left ?? 0) + mark.x,
+                  top: (bounds?.top ?? 0) + mark.y,
+                  width: mark.width,
+                  height: mark.height,
+                }}
+              >
+                {marks.length > 1 && mark.id !== "draft" ? (
+                  <span className="absolute -top-2.5 -left-2.5 flex size-5 items-center justify-center rounded-full bg-primary text-2xs font-semibold text-primary-foreground">
+                    {index + 1}
+                  </span>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      <form
+        data-zem="design-bar"
+        onSubmit={(event) => {
+          event.preventDefault();
+          void send();
+        }}
+        className="pointer-events-auto absolute inset-x-3 mx-auto flex max-w-xl items-end gap-1.5 rounded-3xl border border-border/70 bg-popover/95 p-1.5 text-popover-foreground shadow-xl backdrop-blur-md"
+        style={{ bottom: "max(12px, env(safe-area-inset-bottom))" }}
+      >
+        {targetLabel ? (
+          <span className="mb-0.5 flex h-8 max-w-40 shrink-0 items-center gap-1 rounded-full bg-primary/12 ps-2.5 pe-1 text-xs font-medium text-primary">
+            <span className="truncate">{targetLabel}</span>
+            <button
+              type="button"
+              aria-label="Clear what you picked"
+              onClick={clearSelection}
+              className="flex size-6 items-center justify-center rounded-full active:scale-[0.97]"
+            >
+              <XIcon className="size-3.5" aria-hidden />
+            </button>
+          </span>
+        ) : null}
+        <textarea
+          ref={inputRef}
+          rows={1}
+          value={text}
+          disabled={mode === "fallback" || speech.freezesEditor}
+          onChange={(event) => setText(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+              event.preventDefault();
+              void send();
+            }
+          }}
+          placeholder={placeholder}
+          aria-label="What should change"
+          className="field-sizing-content max-h-32 min-h-9 min-w-0 flex-1 resize-none bg-transparent px-2 py-2 text-base outline-none placeholder:text-muted-foreground sm:text-sm"
+        />
+        {speech.available ? (
+          <ComposerSpeechControls
+            state={speech.state}
+            size="compact"
+            disabled={mode === "fallback"}
+            onStart={() => void speech.start()}
+            onStop={() => void speech.stop()}
+            onCancel={() => speech.cancel()}
+            onSkipPostProcessing={() => speech.skipPostProcessing()}
+            onPrewarm={speech.prewarm}
+          />
+        ) : null}
+        <button
+          type="submit"
+          aria-label="Send"
+          disabled={
+            sending ||
+            mode !== "inspect" ||
+            speech.blocksSubmission ||
+            (!hasTargets && text.trim() === "")
+          }
+          className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-primary-foreground transition-opacity duration-150 active:scale-[0.97] disabled:opacity-40"
+        >
+          <ArrowUpIcon className="size-4" aria-hidden />
+        </button>
+      </form>
+    </div>
+  );
+
+  return host ? createPortal(chrome, host.container) : null;
+}
+
+/** Mod+Shift+D toggles design mode for the visible preview tab. */
+export function useZemDesignShortcut(tabId: string | null) {
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- window keydown listener for the design mode shortcut
+  useEffect(() => {
+    if (!tabId) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      const mod = isMacPlatform(navigator.platform) ? event.metaKey : event.ctrlKey;
+      if (mod && event.shiftKey && !event.altKey && event.code === "KeyD") {
+        event.preventDefault();
+        zemToggleDesign(tabId);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [tabId]);
+}
+
+export function ZemDesignButton({ tabId, active }: { tabId: string; active: boolean }) {
+  const shortcut = isMacPlatform(navigator.platform) ? "⌘⇧D" : "Ctrl+Shift+D";
+  return (
+    <SharedTooltipTrigger
+      render={
+        <Button
+          variant={active ? "secondary" : "ghost"}
+          size="icon-xs"
+          type="button"
+          data-zem="design-button"
+          aria-label="Design mode"
+          aria-pressed={active ? "true" : "false"}
+          onClick={() => zemToggleDesign(tabId)}
+        />
+      }
+      label={`Design mode (${shortcut})`}
+    >
+      <SquareDashedMousePointerIcon />
+    </SharedTooltipTrigger>
+  );
+}
