@@ -204,7 +204,6 @@ function useSideViewHandlers(
       switch (action.kind) {
         case "answer":
         case "approve":
-        case "continue":
           onFocusComposer();
           break;
         case "merge":

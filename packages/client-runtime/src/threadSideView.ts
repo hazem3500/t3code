@@ -291,13 +291,7 @@ export function pullRequestWords(pr: SideViewPullRequest): string {
   return SHORT_WORDS[pullRequestStanding(pr)];
 }
 
-export type SideViewActionKind =
-  | "answer"
-  | "approve"
-  | "merge"
-  | "openPullRequest"
-  | "open"
-  | "continue";
+export type SideViewActionKind = "answer" | "approve" | "merge" | "openPullRequest" | "open";
 
 export interface SideViewAction {
   readonly kind: SideViewActionKind;
@@ -369,7 +363,7 @@ function sentenceFor(input: SideViewInput, open: ReadonlyArray<SideViewPullReque
   if (input.status === "approval" || input.status === "input")
     return "It is waiting for your answer.";
   if (input.status === "request") return "A guest message is waiting for you.";
-  if (input.status === "limited") return "It stopped at a usage limit. Continue once it resets.";
+  if (input.status === "limited") return "It stopped at a usage limit.";
   if (input.status === "failed") {
     const reason = firstSentence(input.error);
     return reason === null ? "It stopped with an error." : `It stopped: ${lower(withStop(reason))}`;
@@ -415,9 +409,6 @@ function actionFor(
   if (input.status === "approval" || input.status === "input" || input.status === "request") {
     return { kind: "answer", label: "Answer" };
   }
-  if (input.status === "failed" || input.status === "limited") {
-    return { kind: "continue", label: "Continue" };
-  }
   if (input.status === "working" || input.status === "preparing") {
     return input.hero === null ? null : { kind: "open", label: "Open" };
   }
@@ -427,8 +418,6 @@ function actionFor(
       ? { kind: "merge", label: "Merge" }
       : { kind: "openPullRequest", label: "Open pull request" };
   }
-  if (input.hero !== null || input.changes.files > 0)
-    return { kind: "continue", label: "Continue" };
   return null;
 }
 

@@ -206,12 +206,12 @@ describe("deriveSideView", () => {
     expect(model?.sentence).toBe("CSV export. Checks pass. Next: merge it.");
   });
 
-  it("offers to continue after an error", () => {
+  it("names the error without a button", () => {
     const model = deriveSideView(
       input({ status: "failed", error: "The build broke. Details follow." }),
     );
     expect(model?.sentence).toBe("It stopped: the build broke.");
-    expect(model?.action?.kind).toBe("continue");
+    expect(model?.action).toBeNull();
   });
 
   it("shows what changed when there is nothing to see", () => {

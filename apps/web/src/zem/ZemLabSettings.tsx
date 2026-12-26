@@ -32,7 +32,7 @@ const FLAGS: readonly FlagCopy[] = [
   {
     flag: "stuckThreads",
     title: "Stuck threads",
-    description: "A Stuck line with a Continue button.",
+    description: "A Stuck line for failed or abandoned threads.",
   },
   {
     flag: "spaces",
