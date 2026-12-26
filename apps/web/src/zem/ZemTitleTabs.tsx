@@ -57,7 +57,9 @@ if (
   sessionStorage.getItem("zem-tabs:v1") === null &&
   useZemStore.getState().tabs.length > 0
 ) {
-  useZemTabs.setState({ legacy: { tabs: [...useZemStore.getState().tabs], preview: null, at: {} } });
+  useZemTabs.setState({
+    legacy: { tabs: [...useZemStore.getState().tabs], preview: null, at: {} },
+  });
 }
 
 /** Puts a change on the space that holds `key`; a key no space holds goes to the default space. */
@@ -72,7 +74,8 @@ function applyTabKey(key: string, change: (state: ZemTabsState) => ZemTabsState)
 
 function shellsByKey(shells: readonly EnvironmentThreadShell[]) {
   const map = new Map<string, EnvironmentThreadShell>();
-  for (const shell of shells) map.set(scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)), shell);
+  for (const shell of shells)
+    map.set(scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)), shell);
   return map;
 }
 
@@ -470,7 +473,10 @@ function ZemTitleTabStrip(props: {
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dwell timer for the preview tab
   useEffect(() => {
     if (rootPreview !== root) return;
-    const timer = window.setTimeout(() => applyTabKey(root, (state) => zemTabsPin(state, root)), ZEM_PREVIEW_PIN_MS);
+    const timer = window.setTimeout(
+      () => applyTabKey(root, (state) => zemTabsPin(state, root)),
+      ZEM_PREVIEW_PIN_MS,
+    );
     return () => window.clearTimeout(timer);
   }, [rootPreview, root]);
 

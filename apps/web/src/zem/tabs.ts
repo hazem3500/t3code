@@ -125,7 +125,8 @@ export interface ZemTabsBucket extends ZemTabsState {
 export const ZEM_BUCKET_EMPTY: ZemTabsBucket = { ...ZEM_TABS_EMPTY, last: null };
 
 function sanitize(bucket: ZemTabsBucket): ZemTabsBucket {
-  const last = bucket.last !== null && zemTabsOrder(bucket).includes(bucket.last) ? bucket.last : null;
+  const last =
+    bucket.last !== null && zemTabsOrder(bucket).includes(bucket.last) ? bucket.last : null;
   return last === bucket.last ? bucket : { ...bucket, last };
 }
 
@@ -255,7 +256,11 @@ interface ZemTabsStore {
   readonly legacy: ZemTabsState | null;
   /** A thread Cmd/Ctrl+clicked in the sidebar; it opens pinned once its route is shown. */
   readonly pinNext: string | null;
-  apply: (space: string, change: (state: ZemTabsState) => ZemTabsState, last?: string | null) => void;
+  apply: (
+    space: string,
+    change: (state: ZemTabsState) => ZemTabsState,
+    last?: string | null,
+  ) => void;
 }
 
 function isLegacyState(value: unknown): value is ZemTabsState {
@@ -277,7 +282,11 @@ export const useZemTabs = create<ZemTabsStore>()(
       storage: createJSONStorage(() => sessionStorage),
       partialize: (state) => ({ buckets: state.buckets, legacy: state.legacy }),
       migrate: (persisted, version) => {
-        if (version >= 2) return persisted as { buckets: Record<string, ZemTabsBucket>; legacy: ZemTabsState | null };
+        if (version >= 2)
+          return persisted as {
+            buckets: Record<string, ZemTabsBucket>;
+            legacy: ZemTabsState | null;
+          };
         // Version 1 kept one flat list for the whole window.
         const flat = isLegacyState(persisted) ? persisted : null;
         const hasTabs = flat !== null && (flat.tabs.length > 0 || flat.preview !== null);

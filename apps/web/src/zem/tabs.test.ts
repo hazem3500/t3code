@@ -92,12 +92,25 @@ describe("zem thread tabs", () => {
 });
 
 describe("zem tabs per space", () => {
-  const settledSet = (...keys: string[]) => (key: string) => keys.includes(key);
+  const settledSet =
+    (...keys: string[]) =>
+    (key: string) =>
+      keys.includes(key);
 
   it("a settled tab closes wherever it is, unless it is the one on screen", () => {
     let buckets: Record<string, ZemTabsBucket> = {};
-    buckets = zemBucketsWith(buckets, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"), "e:a");
-    buckets = zemBucketsWith(buckets, "home", (state) => zemTabsPin(zemTabsVisit(state, "e:b", "e:b"), "e:b"), "e:b");
+    buckets = zemBucketsWith(
+      buckets,
+      "work",
+      (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"),
+      "e:a",
+    );
+    buckets = zemBucketsWith(
+      buckets,
+      "home",
+      (state) => zemTabsPin(zemTabsVisit(state, "e:b", "e:b"), "e:b"),
+      "e:b",
+    );
     const settled = settledSet("e:a", "e:b");
 
     const shownA = zemBucketsSettled(buckets, "e:a", settled);
@@ -115,13 +128,28 @@ describe("zem tabs per space", () => {
   });
 
   it("nothing to close returns the same buckets, so the store is not written", () => {
-    const buckets = zemBucketsWith({}, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"), "e:a");
+    const buckets = zemBucketsWith(
+      {},
+      "work",
+      (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"),
+      "e:a",
+    );
     expect(zemBucketsSettled(buckets, "e:a", settledSet())).toBe(buckets);
   });
 
   it("a settled tab that is not last shown leaves the last-shown tab in place", () => {
-    let buckets = zemBucketsWith({}, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"), "e:a");
-    buckets = zemBucketsWith(buckets, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:b", "e:b"), "e:b"), "e:b");
+    let buckets = zemBucketsWith(
+      {},
+      "work",
+      (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"),
+      "e:a",
+    );
+    buckets = zemBucketsWith(
+      buckets,
+      "work",
+      (state) => zemTabsPin(zemTabsVisit(state, "e:b", "e:b"), "e:b"),
+      "e:b",
+    );
     const after = zemBucketsSettled(buckets, "e:b", settledSet("e:a"));
     expect(zemTabsOrder(after.work!)).toEqual(["e:b"]);
     expect(after.work!.last).toBe("e:b");
@@ -144,7 +172,12 @@ describe("zem tabs per space", () => {
   });
 
   it("migration keeps tabs already opened in a space ahead of the saved ones", () => {
-    const opened = zemBucketsWith({}, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:new", "e:new"), "e:new"), "e:new");
+    const opened = zemBucketsWith(
+      {},
+      "work",
+      (state) => zemTabsPin(zemTabsVisit(state, "e:new", "e:new"), "e:new"),
+      "e:new",
+    );
     const buckets = zemTabsAdopt({ tabs: ["e:old"], preview: null, at: {} }, () => "work", opened);
     expect(zemTabsOrder(buckets.work!)).toEqual(["e:new", "e:old"]);
     expect(buckets.work!.last).toBe("e:new");
@@ -166,7 +199,12 @@ describe("zem tabs per space", () => {
 
   it("closing and moving inside one space leave the other spaces alone", () => {
     const buckets = zemBucketsWith(
-      zemBucketsWith({}, "work", (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"), "e:a"),
+      zemBucketsWith(
+        {},
+        "work",
+        (state) => zemTabsPin(zemTabsVisit(state, "e:a", "e:a"), "e:a"),
+        "e:a",
+      ),
       "home",
       (state) => zemTabsPin(zemTabsVisit(state, "e:b", "e:b"), "e:b"),
       "e:b",
@@ -176,4 +214,3 @@ describe("zem tabs per space", () => {
     expect(zemTabsOrder(buckets.home!)).toEqual(["e:b"]);
   });
 });
-
