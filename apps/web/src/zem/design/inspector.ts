@@ -10,11 +10,48 @@ export interface OzDesignRect {
 export type OzDesignTool = "select" | "area";
 
 export type OzDesignEvent =
-  | { type: "selection"; count: number; label: string | null }
+  | { type: "selection"; count: number; label: string | null; single: boolean }
+  | { type: "changes"; count: number }
   | { type: "key"; key: "escape" | "toggle" | OzDesignTool }
   | { type: "scroll"; direction: "up" | "down" };
 
+export type OzDesignTokenGroup = "spacing" | "radius" | "size" | "color";
+
+export interface OzDesignToken {
+  name: string;
+  label: string;
+  /** What gets written into the page, e.g. `var(--space-4)`. */
+  value: string;
+  /** The browser's computed form, comparable with an element's computed value. */
+  computed: string;
+}
+
+export type OzDesignProperty =
+  | "padding"
+  | "gap"
+  | "border-radius"
+  | "font-size"
+  | "color"
+  | "background-color";
+
+export interface OzDesignEditInfo {
+  tokens: Record<OzDesignTokenGroup, OzDesignToken[]>;
+  current: Record<OzDesignProperty, string>;
+  canGap: boolean;
+  hasText: boolean;
+  canEditText: boolean;
+}
+
+export interface OzDesignChange {
+  targetId: string;
+  selector: string;
+  property: string;
+  previousValue: string;
+  value: string;
+}
+
 export interface OzDesignTarget {
+  id: string;
   kind: "element" | "region";
   rect: OzDesignRect;
   element: PickedElementPayload | null;
@@ -25,6 +62,7 @@ export interface OzDesignDescription {
   pageTitle: string | null;
   viewport: { width: number; height: number };
   targets: OzDesignTarget[];
+  changes: OzDesignChange[];
   crop: OzDesignRect;
 }
 
@@ -34,7 +72,7 @@ export interface OzDesignOptions {
   accent: string;
 }
 
-export const OZ_DESIGN_VERSION = 1;
+export const OZ_DESIGN_VERSION = 2;
 
 /**
  * Runs inside the previewed page. It is serialized with `toString()`, so it must not reach
@@ -77,6 +115,24 @@ export function installOzDesign(options: OzDesignOptions): boolean {
   let lastScrollY = window.scrollY;
   let lastDirection: "up" | "down" | null = null;
   const selected: Selected[] = [];
+  type Edit = {
+    el: Element;
+    prop: string;
+    inline: string;
+    priority: string;
+    before: string;
+    value: string;
+  };
+  const edits: Edit[] = [];
+  let editing: { el: HTMLElement; node: Text; before: string; attr: string | null } | null = null;
+  const ids = new WeakMap<Element, string>();
+  let nextId = 0;
+  const idOf = (el: Element) => {
+    let id = ids.get(el);
+    if (!id) ids.set(el, (id = `e${++nextId}`));
+    return id;
+  };
+  let tokenCache: Record<OzDesignTokenGroup, OzDesignToken[]> | null = null;
   const queue: OzDesignEvent[] = [];
   let waiter: ((events: OzDesignEvent[]) => void) | null = null;
 
@@ -543,12 +599,293 @@ export function installOzDesign(options: OzDesignOptions): boolean {
   };
 
   const emitSelection = () =>
-    emit({ type: "selection", count: selected.length, label: selectionLabel() });
+    emit({
+      type: "selection",
+      count: selected.length,
+      label: selectionLabel(),
+      single: selected.length === 1 && selected[0]!.kind === "element",
+    });
+
+  const single = (): Element | null => {
+    const only = selected.length === 1 ? selected[0]! : null;
+    return only?.kind === "element" && only.el.isConnected ? only.el : null;
+  };
+
+  const ROOTISH =
+    /^(:root|html|:host|body|\.dark|\.light|\[data-[\w-]+(=[^\]]*)?\]|(:root|html)([.[][^\s]*))$/;
+  const tokenNames = () => {
+    const names = new Set<string>();
+    const scan = (rules: CSSRuleList) => {
+      for (const rule of Array.from(rules)) {
+        if (
+          rule instanceof CSSStyleRule &&
+          rule.selectorText.split(",").some((part) => ROOTISH.test(part.trim()))
+        ) {
+          for (const prop of Array.from(rule.style)) if (prop.startsWith("--")) names.add(prop);
+        }
+        const nested = (rule as Partial<CSSGroupingRule>).cssRules;
+        if (nested) scan(nested);
+      }
+    };
+    for (const sheet of Array.from(document.styleSheets)) {
+      try {
+        scan(sheet.cssRules);
+      } catch {
+        // Cross-origin sheets cannot be read.
+      }
+    }
+    for (const prop of Array.from(document.documentElement.style)) {
+      if (prop.startsWith("--")) names.add(prop);
+    }
+    return names;
+  };
+
+  const PROBE_PROP: Record<OzDesignTokenGroup, string> = {
+    spacing: "padding-top",
+    radius: "border-top-left-radius",
+    size: "font-size",
+    color: "color",
+  };
+  const computeTokens = (): Record<OzDesignTokenGroup, OzDesignToken[]> => {
+    const groups: Record<OzDesignTokenGroup, OzDesignToken[]> = {
+      spacing: [],
+      radius: [],
+      size: [],
+      color: [],
+    };
+    if (!layer) return groups;
+    const probe = document.createElement("div");
+    probe.style.display = "none";
+    layer.append(probe);
+    const resolve = (group: OzDesignTokenGroup, value: string) => {
+      const prop = PROBE_PROP[group];
+      probe.style.removeProperty(prop);
+      probe.style.setProperty(prop, value);
+      return getComputedStyle(probe).getPropertyValue(prop).trim();
+    };
+    const root = getComputedStyle(document.documentElement);
+    const label = (name: string) =>
+      name
+        .replace(/^--/, "")
+        .replace(/^(colors?|spacing|space|radius|rounded|text|font-size|fs)-/, "") || name;
+    const add = (group: OzDesignTokenGroup, name: string, value: string, text = label(name)) => {
+      const computed = resolve(group, value);
+      if (
+        !computed ||
+        groups[group].some((token) => token.computed === computed && token.name === name)
+      ) {
+        return;
+      }
+      groups[group].push({ name, label: text, value, computed });
+    };
+    for (const name of tokenNames()) {
+      if (/^--(tw-|oz-)/.test(name)) continue;
+      const raw = root.getPropertyValue(name).trim();
+      if (!raw || /url\(|^[\d.]+$/.test(raw)) continue;
+      if (CSS.supports("color", raw)) {
+        add("color", name, `var(${name})`);
+        continue;
+      }
+      if (!/^(-?[\d.]+(px|rem|em)|calc\(.*\)|clamp\(.*\))$/.test(raw)) continue;
+      const lower = name.toLowerCase();
+      if (lower === "--spacing") {
+        for (const step of [0.5, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 12, 16]) {
+          add("spacing", `${name}*${step}`, `calc(var(${name}) * ${step})`, String(step));
+        }
+      } else if (/radius|rounded/.test(lower)) add("radius", name, `var(${name})`);
+      else if (
+        /(^--(text|fs)-)|font-size/.test(lower) &&
+        !/line-height|leading|tracking|weight/.test(lower)
+      ) {
+        add("size", name, `var(${name})`);
+      } else if (
+        /space|spacing|gap|gutter|padding|inset/.test(lower) &&
+        !/letter|line|word/.test(lower)
+      ) {
+        add("spacing", name, `var(${name})`);
+      }
+    }
+    const fallback: Record<Exclude<OzDesignTokenGroup, "color">, number[]> = {
+      spacing: [0, 4, 8, 12, 16, 20, 24, 32, 40, 48],
+      radius: [0, 4, 6, 8, 12, 16, 24, 9999],
+      size: [12, 13, 14, 16, 18, 20, 24, 30, 36],
+    };
+    for (const group of ["spacing", "radius", "size"] as const) {
+      if (groups[group].length === 0) {
+        for (const px of fallback[group]) {
+          add(group, `${px}px`, `${px}px`, px === 9999 ? "full" : String(px));
+        }
+      }
+      groups[group].sort((a, b) => Number.parseFloat(a.computed) - Number.parseFloat(b.computed));
+      groups[group] = groups[group].slice(0, 24);
+    }
+    const shade = /-(50|[1-9]00|950)$/;
+    groups.color = [
+      ...groups.color.filter((token) => !shade.test(token.name)),
+      ...groups.color.filter((token) => shade.test(token.name)),
+    ].slice(0, 48);
+    probe.remove();
+    return groups;
+  };
+
+  const editableText = (el: Element) =>
+    el instanceof HTMLElement &&
+    el.childNodes.length === 1 &&
+    el.firstChild instanceof Text &&
+    (el.textContent ?? "").trim() !== "";
+
+  const editInfo = (): OzDesignEditInfo | null => {
+    const el = single();
+    if (!el) return null;
+    tokenCache ??= computeTokens();
+    const style = getComputedStyle(el);
+    const read = (prop: OzDesignProperty) => style.getPropertyValue(prop).trim();
+    return {
+      tokens: tokenCache,
+      current: {
+        padding: read("padding"),
+        gap: read("gap"),
+        "border-radius": read("border-radius"),
+        "font-size": read("font-size"),
+        color: read("color"),
+        "background-color": read("background-color"),
+      },
+      canGap: /flex|grid/.test(style.display),
+      hasText: (el.textContent ?? "").trim() !== "",
+      canEditText: editableText(el),
+    };
+  };
+
+  const changes = (): OzDesignChange[] => {
+    const out: OzDesignChange[] = [];
+    const seen = new Map<string, OzDesignChange>();
+    for (const edit of edits) {
+      const key = `${idOf(edit.el)} ${edit.prop}`;
+      const existing = seen.get(key);
+      if (existing) {
+        existing.value = edit.value;
+        continue;
+      }
+      const change: OzDesignChange = {
+        targetId: idOf(edit.el),
+        selector: selectorOf(edit.el),
+        property: edit.prop,
+        previousValue: edit.before,
+        value: edit.value,
+      };
+      seen.set(key, change);
+      out.push(change);
+    }
+    return out.filter((change) => change.previousValue !== change.value);
+  };
+
+  const emitChanges = () => emit({ type: "changes", count: changes().length });
+
+  const apply = (prop: OzDesignProperty, value: string) => {
+    const el = single();
+    const style = (el as HTMLElement | null)?.style;
+    if (!el || !style) return false;
+    edits.push({
+      el,
+      prop,
+      inline: style.getPropertyValue(prop),
+      priority: style.getPropertyPriority(prop),
+      before: getComputedStyle(el).getPropertyValue(prop).trim(),
+      value,
+    });
+    style.setProperty(prop, value, "important");
+    emitChanges();
+    schedule();
+    return true;
+  };
+
+  const restore = (edit: Edit) => {
+    if (edit.prop === "text") {
+      const node = edit.el.firstChild;
+      if (node instanceof Text) node.data = edit.before;
+      return;
+    }
+    const style = (edit.el as HTMLElement).style;
+    if (edit.inline) style.setProperty(edit.prop, edit.inline, edit.priority);
+    else style.removeProperty(edit.prop);
+  };
+
+  const undo = () => {
+    finishText(true);
+    const edit = edits.pop();
+    if (!edit) return false;
+    restore(edit);
+    emitChanges();
+    schedule();
+    return true;
+  };
+
+  const revertAll = () => {
+    finishText(false);
+    while (edits.length > 0) restore(edits.pop()!);
+  };
+
+  const commit = () => {
+    edits.length = 0;
+    emitChanges();
+  };
+
+  const editText = () => {
+    const el = single();
+    if (!el || !editableText(el)) return false;
+    finishText(true);
+    const target = el as HTMLElement;
+    editing = {
+      el: target,
+      node: target.firstChild as Text,
+      before: target.textContent ?? "",
+      attr: target.getAttribute("contenteditable"),
+    };
+    target.setAttribute("contenteditable", "plaintext-only");
+    target.focus();
+    const range = document.createRange();
+    range.selectNodeContents(target);
+    getSelection()?.removeAllRanges();
+    getSelection()?.addRange(range);
+    hoverEl = null;
+    schedule();
+    return true;
+  };
+
+  function finishText(keep: boolean) {
+    const current = editing;
+    if (!current) return;
+    editing = null;
+    if (current.attr === null) current.el.removeAttribute("contenteditable");
+    else current.el.setAttribute("contenteditable", current.attr);
+    const after = current.el.textContent ?? "";
+    // Typing can replace the text node; put the original back so the page's framework keeps it.
+    current.node.data = keep ? after : current.before;
+    if (current.el.firstChild !== current.node || current.el.childNodes.length !== 1) {
+      current.el.replaceChildren(current.node);
+    }
+    getSelection()?.removeAllRanges();
+    if (keep && after !== current.before) {
+      edits.push({
+        el: current.el,
+        prop: "text",
+        inline: "",
+        priority: "",
+        before: current.before,
+        value: after,
+      });
+      emitChanges();
+    }
+    schedule();
+  }
 
   const isOurs = (el: Element | null) => !el || el === host || el === document.documentElement;
 
+  const insideEditing = (event: Event) =>
+    editing !== null && event.target instanceof Node && editing.el.contains(event.target);
+
   const block = (event: Event) => {
-    if (!running) return;
+    if (!running || insideEditing(event)) return;
     event.preventDefault();
     event.stopImmediatePropagation();
   };
@@ -577,12 +914,15 @@ export function installOzDesign(options: OzDesignOptions): boolean {
   };
 
   const onPointerDown = (event: PointerEvent) => {
+    if (insideEditing(event)) return;
     block(event);
     if (!running || event.button !== 0) return;
+    finishText(true);
     drag = { x: event.clientX, y: event.clientY, moved: false, additive: event.shiftKey };
   };
 
   const onPointerUp = (event: PointerEvent) => {
+    if (insideEditing(event)) return;
     block(event);
     if (!running || !drag) return;
     const { additive, moved } = drag;
@@ -620,7 +960,20 @@ export function installOzDesign(options: OzDesignOptions): boolean {
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (!running) return;
+    if (insideEditing(event)) {
+      if (event.key === "Escape" || (event.key === "Enter" && !event.shiftKey)) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        finishText(event.key === "Enter");
+      }
+      return;
+    }
     const mod = event.metaKey || event.ctrlKey;
+    if (mod && !event.shiftKey && event.key.toLowerCase() === "z" && edits.length > 0) {
+      block(event);
+      undo();
+      return;
+    }
     if (mod && event.shiftKey && event.key.toLowerCase() === "d") {
       block(event);
       emit({ type: "key", key: "toggle" });
@@ -679,6 +1032,7 @@ export function installOzDesign(options: OzDesignOptions): boolean {
       return;
     }
     running = true;
+    tokenCache = null;
     host = document.createElement("oz-design-layer");
     Object.assign(host.style, {
       position: "fixed",
@@ -704,6 +1058,7 @@ export function installOzDesign(options: OzDesignOptions): boolean {
 
   const stop = () => {
     if (!running) return;
+    revertAll();
     running = false;
     window.removeEventListener("pointermove", onPointerMove, true);
     window.removeEventListener("pointerdown", onPointerDown, true);
@@ -726,10 +1081,18 @@ export function installOzDesign(options: OzDesignOptions): boolean {
   const describe = async (): Promise<OzDesignDescription> => {
     hoverHidden = true;
     render();
+    finishText(true);
     const targets: OzDesignTarget[] = [];
-    for (const item of selected) {
+    const items: Selected[] = [...selected];
+    for (const edit of edits) {
+      if (!items.some((item) => item.kind === "element" && item.el === edit.el)) {
+        items.push({ kind: "element", el: edit.el });
+      }
+    }
+    for (const [index, item] of items.entries()) {
       const rect = viewportRect(item);
       targets.push({
+        id: item.kind === "element" ? idOf(item.el) : `r${index + 1}`,
         kind: item.kind,
         rect,
         element: item.kind === "element" ? await describeElement(item.el) : null,
@@ -754,6 +1117,7 @@ export function installOzDesign(options: OzDesignOptions): boolean {
       pageTitle: document.title || null,
       viewport: { width: vw, height: vh },
       targets,
+      changes: changes(),
       crop,
     };
   };
@@ -784,6 +1148,11 @@ export function installOzDesign(options: OzDesignOptions): boolean {
     doneDescribing,
     clear,
     setTool,
+    editInfo,
+    apply,
+    undo,
+    commit,
+    editText,
   };
   start(options);
   return true;
