@@ -42,29 +42,9 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
         ],
       },
       {
-        flag: "threadLabels",
-        title: "Labels",
-        description: "Tag threads, then show one tag at a time in the sidebar.",
-      },
-      {
-        flag: "originChip",
-        title: "Who started it",
-        description: "Shows the bot or thread that started a thread, with its Board card.",
-      },
-      {
-        flag: "pingButtons",
-        title: "Ping and Board buttons",
-        description: "One tap asks the agent to ping you when done, or to use the Board.",
-      },
-      {
         flag: "imagePreviews",
         title: "Image previews",
         description: "Thumbnails under image links in messages.",
-      },
-      {
-        flag: "costHints",
-        title: "Token and cost hints",
-        description: "Token totals per thread, and a cost when prices are set below.",
       },
     ],
   },
@@ -184,9 +164,8 @@ const DAY_NAMES = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
 function MoreRow() {
   const state = useZemStore();
-  const parsePrice = (value: string) => (value.trim() === "" ? null : Number(value));
   return (
-    <SettingsRow id="zem-more" title="Days off, Board and prices" devicePreference>
+    <SettingsRow id="zem-more" title="Days off and Board" devicePreference>
       <div className="mt-3 grid gap-3 sm:grid-cols-2">
         <Field label="Days off (day-off guard)">
           <div className="flex flex-wrap gap-1">
@@ -230,60 +209,16 @@ function MoreRow() {
             onChange={(event) => state.update({ boardUrl: event.target.value })}
           />
         </Field>
-        <Field label="Heavy thread warning (tokens)">
-          <input
-            className={inputClass}
-            type="number"
-            min={0}
-            value={state.heavyTokens}
-            onChange={(event) => state.update({ heavyTokens: Number(event.target.value) || 0 })}
-          />
-        </Field>
-        <Field label="Input price, $ per 1M tokens" hint="Leave empty for tokens only.">
-          <input
-            className={inputClass}
-            type="number"
-            min={0}
-            step="0.01"
-            value={state.priceInputPerM ?? ""}
-            onChange={(event) => state.update({ priceInputPerM: parsePrice(event.target.value) })}
-          />
-        </Field>
-        <Field label="Output price, $ per 1M tokens">
-          <input
-            className={inputClass}
-            type="number"
-            min={0}
-            step="0.01"
-            value={state.priceOutputPerM ?? ""}
-            onChange={(event) => state.update({ priceOutputPerM: parsePrice(event.target.value) })}
-          />
-        </Field>
-        <Field label="Ping me text">
-          <textarea
-            className={`${inputClass} h-16 py-1`}
-            value={state.pingText}
-            onChange={(event) => state.update({ pingText: event.target.value })}
-          />
-        </Field>
-        <Field label="Ask via Board text">
-          <textarea
-            className={`${inputClass} h-16 py-1`}
-            value={state.boardText}
-            onChange={(event) => state.update({ boardText: event.target.value })}
-          />
-        </Field>
       </div>
       <Button
         variant="outline"
         size="sm"
         className="mt-3"
-        title="Tabs, labels, spaces and pins stay as they are."
+        title="Tabs, spaces and pins stay as they are."
         onClick={() => {
           const {
             tabs,
             hiddenProjects,
-            threadLabels,
             spaces,
             activeSpace,
             spacePins,
@@ -296,7 +231,6 @@ function MoreRow() {
             ...ZEM_DEFAULTS,
             tabs,
             hiddenProjects,
-            threadLabels,
             spaces,
             activeSpace,
             spacePins,
