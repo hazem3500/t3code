@@ -128,20 +128,20 @@ import { useZemStore, useZemFlag } from "~/zem/store";
 import {
   isEmptyPulseDraft,
   orderPulseThreads,
-  pulseGroup,
   pulseOrderKey,
-  isPulseNeedsYou,
-  threadPulseStatus,
-  PULSE_GROUP_LABEL,
+  pulseState,
+  QUIET_LINE_LABEL,
   THREAD_PULSE_GROUPS,
   type PulseGroup,
+  type PulseHold,
   type ThreadPulseStatus,
 } from "~/zem/threadPulse";
+import { zemHandleNowMenu, zemNowMenuItems } from "~/zem/nowMenu";
+import { nowRecentKeys, nowRecentSlots, reorderNow, seedNow, touchNow } from "~/zem/now";
 import { threadStuck } from "~/zem/threadStuck";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { useNowMinute } from "~/hooks/useNowMinute";
 import { useThreadPulsePullRequestsByThread } from "~/state/pullRequests";
-import { ThreadPulsePin } from "~/zem/ThreadPulsePin";
 import { readLocalApi } from "../localApi";
 import { configuredHostedAppUrl } from "../hostedPairing";
 import { useSidebarPendingFileDropStore } from "../sidebarPendingFileDropStore";
@@ -443,6 +443,7 @@ function SidebarSortableContext({
 }
 
 const EMPTY_PROVIDER_ENTRIES: ReadonlyMap<string, SidebarProviderEntry> = new Map();
+const EMPTY_PULSE_PRS: readonly never[] = [];
 const EMPTY_THREADS: readonly EnvironmentThreadShell[] = [];
 const EMPTY_DRAFT_IDS: readonly DraftId[] = [];
 
@@ -543,6 +544,14 @@ function threadShellKey(thread: Pick<SidebarThreadSummary, "environmentId" | "id
   return scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id));
 }
 
+/** A row of the status sidebar: what it is doing, its quiet line, any hold, and whether Now shows it. */
+interface PulseEntry {
+  readonly status: ThreadPulseStatus;
+  readonly group: PulseGroup;
+  readonly hold: PulseHold | null;
+  inNow: boolean;
+}
+
 const NO_DRAGGED_ORDER: readonly string[] = [];
 function resolveDraggedSettledOrder(
   drag: { readonly activeKey: string; readonly occurredAt: string },
@@ -597,6 +606,7 @@ function useSidebarThreads(input: {
   } = input;
   const pulseEnabled = useZemFlag("threadPulse");
   const stuckEnabled = useZemFlag("stuckThreads");
+  const nowState = useZemStore((state) => state.now);
   const nowMinute = useNowMinute();
   const hostPressures = useAtomValue(environmentHostPressureAtom, (value) =>
     pulseEnabled ? value : null,
@@ -717,6 +727,8 @@ function useSidebarThreads(input: {
           };
         });
   const pulseNowMs = Date.parse(`${nowMinute}:00.000Z`);
+  // oxlint-disable-next-line react/purity -- the hold check needs the exact time, not the minute
+  const preciseNowMs = Date.now();
   const pulseCandidates = pulseEnabled
     ? [
         ...pinnedThreads,
@@ -731,36 +743,47 @@ function useSidebarThreads(input: {
       ]
     : EMPTY_THREADS;
   const pulsePullRequests = useThreadPulsePullRequestsByThread(pulseCandidates);
-  const settledKeys = new Set(settledThreads.map(threadShellKey));
-  const pulseByKey = new Map<string, { status: ThreadPulseStatus; group: PulseGroup }>(
+  const pulseByKey = new Map<string, PulseEntry>(
     pulseCandidates.map((thread) => {
       const key = threadShellKey(thread);
-      const status: ThreadPulseStatus = isPulseNeedsYou(
-        thread,
-        connectedEnvironmentIds.includes(thread.environmentId) &&
+      const state = pulseState(thread, {
+        prs: pulsePullRequests.get(key) ?? EMPTY_PULSE_PRS,
+        stuck: stuckEnabled ? threadStuck(thread, pulseNowMs) : null,
+        nowMs: preciseNowMs,
+        hostStruggling:
+          connectedEnvironmentIds.includes(thread.environmentId) &&
           hostPressureCulprit(hostPressures?.get(thread.environmentId), thread.id) !== null,
-      )
-        ? "needs-you"
-        : threadPulseStatus(
-            thread,
-            pulsePullRequests.get(key),
-            stuckEnabled ? threadStuck(thread, pulseNowMs) : null,
-            pulseNowMs,
-          );
-      // A thread settled by hand is done, however recent.
-      const activityAt = settledKeys.has(key) ? null : resolveThreadActivityTimestamp(thread);
-      return [key, { status, group: pulseGroup(status, activityAt, pulseNowMs) }] as const;
+        activityAt: resolveThreadActivityTimestamp(thread),
+      });
+      return [key, { ...state, inNow: false }] as const;
     }),
   );
-  const pulseThreads = pulseCandidates;
+  // Now: pinned threads, then the few the user touched most recently, in the order they left them.
+  const nowEligible = (key: string) => {
+    const entry = pulseByKey.get(key);
+    return entry !== undefined && entry.hold === null;
+  };
+  const nowPinnedThreads = pulseCandidates.filter(
+    (thread) => thread.pinnedAt != null && nowEligible(threadShellKey(thread)),
+  );
+  const nowSlots = nowRecentSlots(nowPinnedThreads.length);
+  const nowRecentThreadKeys = nowRecentKeys(nowState, {
+    pinned: new Set(nowPinnedThreads.map(threadShellKey)),
+    slots: nowSlots,
+    eligible: nowEligible,
+  });
+  for (const thread of nowPinnedThreads) pulseByKey.get(threadShellKey(thread))!.inNow = true;
+  for (const key of nowRecentThreadKeys) pulseByKey.get(key)!.inNow = true;
+  const pulseCandidateByKey = new Map(
+    pulseCandidates.map((thread) => [threadShellKey(thread), thread]),
+  );
+  const nowRecentThreads = nowRecentThreadKeys.map((key) => pulseCandidateByKey.get(key)!);
+  const quietThreads = orderPulseThreads(
+    pulseCandidates.filter((thread) => !pulseByKey.get(threadShellKey(thread))!.inNow),
+    (thread) => pulseByKey.get(threadShellKey(thread))!.group,
+  );
   const orderedThreads = pulseEnabled
-    ? [
-        ...pinnedThreads,
-        ...orderPulseThreads(
-          pulseThreads.slice(pinnedThreads.length),
-          (thread) => pulseByKey.get(threadShellKey(thread))!.group,
-        ),
-      ]
+    ? [...nowPinnedThreads, ...nowRecentThreads, ...quietThreads]
     : [
         ...pinnedThreads,
         ...(projectFolders === null
@@ -835,11 +858,11 @@ function useSidebarThreads(input: {
     snoozedThreadKeys: new Set(snoozedThreads.map(threadShellKey)),
     sectionByThreadKey,
     pulseByKey,
-    pinnedKeys: pinnedThreads.map(threadShellKey),
-    activeKeys: (pulseEnabled
-      ? orderedThreads.filter((thread) => thread.pinnedAt === null)
-      : activeThreads
-    ).map(threadShellKey),
+    pinnedKeys: (pulseEnabled ? nowPinnedThreads : pinnedThreads).map(threadShellKey),
+    activeKeys: (pulseEnabled ? [...nowRecentThreads, ...quietThreads] : activeThreads).map(
+      threadShellKey,
+    ),
+    nowRecentKeys: nowRecentThreadKeys,
   };
 }
 
@@ -1441,7 +1464,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const showProjectEnvironments = projectGroupsSpanEnvironments(projectGroups);
   // Oz Lab spaces: calm single-line rows (title and one status glyph).
   const pulseEnabled = useZemFlag("threadPulse");
-  const [pulseOlderOpen, setPulseOlderOpen] = useState(false);
+  const quietOpen = useZemStore((state) => state.quietOpen);
   const zemCalm = useZemCalmRows();
   const rowLayout = resolveSidebarRowLayout(zemCalm ? ZEM_CALM_ROW_LAYOUT : storedRowLayout);
   const scopedProjectGroups = revealWidensScope ? [] : chosenProjectGroups;
@@ -1599,6 +1622,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     pulseByKey,
     pinnedKeys,
     activeKeys,
+    nowRecentKeys: nowRowKeys,
   } = useSidebarThreads({
     projectScopeKey,
     scopedProjectKeys,
@@ -1640,7 +1664,31 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     settledThreads,
     loadedThreads: threads,
   });
-  const orderedThreadKeys = pulseEnabled ? allOrderedThreadKeys : outlineThreadKeys;
+  const quietKeys = activeKeys.filter((key) => pulseByKey.get(key)?.inNow !== true);
+  const pulseKeysByGroup = Object.fromEntries(
+    THREAD_PULSE_GROUPS.map((group) => [
+      group,
+      quietKeys.filter((key) => pulseByKey.get(key)?.group === group),
+    ]),
+  ) as Record<PulseGroup, string[]>;
+  // A quiet line stays as the user left it; the open thread's line opens so it stays in view.
+  const quietShown = (group: PulseGroup) =>
+    quietOpen[group] === true ||
+    (routeRowThreadKey !== null && pulseKeysByGroup[group].includes(routeRowThreadKey));
+  const toggleQuiet = (group: PulseGroup) =>
+    useZemStore.getState().update({
+      quietOpen: { ...useZemStore.getState().quietOpen, [group]: !quietShown(group) },
+    });
+  // Jump numbers and keyboard traversal follow what the list shows, not rows folded away.
+  const orderedThreadKeys = pulseEnabled
+    ? [
+        ...pinnedKeys,
+        ...nowRowKeys,
+        ...THREAD_PULSE_GROUPS.flatMap((group) =>
+          quietShown(group) ? pulseKeysByGroup[group] : [],
+        ),
+      ]
+    : outlineThreadKeys;
   const pinnedByGroup = pinnedThreadsByGroup(threads);
   const groupPinTargets = (outline: Parameters<typeof SidebarThreadGroup>[0]["outline"]) =>
     threadGroupPinTargets(
@@ -1773,6 +1821,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const orderedThreadKeysRef = useRef(orderedThreadKeys);
   // Read changing maps/sets through refs so streamed events preserve row callbacks.
   const threadByKeyRef = useRef(threadByKey);
+  const pulseByKeyRef = useRef(pulseByKey);
   const settledThreadKeysRef = useRef(settledThreadKeys);
   const snoozedThreadKeysRef = useRef(snoozedThreadKeys);
 
@@ -2357,6 +2406,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
   const sectionByThreadKeyRef = useRef(sectionByThreadKey);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- publishes committed list data to refs read by stable drag and sweep callbacks
   useLayoutEffect(() => {
+    pulseByKeyRef.current = pulseByKey;
     projectGroupsRef.current = projectGroups;
     orderedThreadKeysRef.current = orderedThreadKeys;
     threadByKeyRef.current = threadByKey;
@@ -2364,6 +2414,49 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     snoozedThreadKeysRef.current = snoozedThreadKeys;
     sectionByThreadKeyRef.current = sectionByThreadKey;
   });
+  // Status sidebar: opening or writing in a thread is the user's own action, and Now remembers it.
+  const touchNowThread = useStableCallback((threadKey: string) => {
+    const entry = pulseByKeyRef.current.get(threadKey);
+    if (!pulseEnabled || entry === undefined || entry.hold !== null) return;
+    if (threadByKeyRef.current.get(threadKey)?.pinnedAt != null) return;
+    const store = useZemStore.getState();
+    store.update({
+      now: touchNow(store.now, threadKey, {
+        nowMs: Date.now(),
+        slots: nowRecentSlots(pinnedKeys.length),
+        eligible: (key) => pulseByKeyRef.current.get(key)?.hold === null,
+      }),
+    });
+  });
+  const pulseLoaded = pulseByKey.size > 0;
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the first Now starts from recent writing, once, in the persisted store
+  useEffect(() => {
+    const store = useZemStore.getState();
+    if (!pulseEnabled || !pulseLoaded || store.nowSeeded) return;
+    const pinned = new Set(pinnedKeys);
+    store.update({
+      nowSeeded: true,
+      now: seedNow(
+        [...pulseByKeyRef.current]
+          .filter(([key, entry]) => entry.hold === null && !pinned.has(key))
+          .map(([key]) => ({
+            key,
+            wroteAt: threadByKeyRef.current.get(key)?.latestUserMessageAt ?? null,
+          })),
+        nowRecentSlots(pinnedKeys.length),
+      ),
+    });
+  }, [pinnedKeys, pulseEnabled, pulseLoaded]);
+  const routeNowKnown = routeRowThreadKey !== null && pulseByKey.has(routeRowThreadKey);
+  const routeWroteAt =
+    routeRowThreadKey === null
+      ? null
+      : (threadByKey.get(routeRowThreadKey)?.latestUserMessageAt ?? null);
+  // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- records the user's open or send in the persisted Now
+  useEffect(() => {
+    if (routeRowThreadKey !== null && routeNowKnown) touchNowThread(routeRowThreadKey);
+    // oxlint-disable-next-line react/exhaustive-effect-dependencies -- a new message from the user re-touches Now
+  }, [routeNowKnown, routeRowThreadKey, routeWroteAt, touchNowThread]);
   const startActionSweep = useStableCallback(
     (threadRef: ScopedThreadRef, action: SidebarSweepAction, event: PointerEvent) => {
       const originKey = scopedThreadKey(threadRef);
@@ -2487,7 +2580,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     }
   });
 
-  const pinnedLabelAtRest = pulseEnabled && pinnedThreads.length > 0;
+  const pinnedLabelAtRest = pulseEnabled && pinnedKeys.length + nowRowKeys.length > 0;
   const handleThreadDragStart = (event: DragStartEvent) => {
     const activeKey = String(event.active.id);
     contextDragKeyRef.current = activeKey;
@@ -2619,16 +2712,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
             composerDraftHasUserContent(store.draftsByThreadKey[draftKey])),
       ),
   );
-  const pulseKeysByGroup = Object.fromEntries(
-    THREAD_PULSE_GROUPS.map((group) => [
-      group,
-      activeKeys.filter((key) => pulseByKey.get(key)?.group === group),
-    ]),
-  ) as Record<PulseGroup, string[]>;
-  // The open thread stays in view when it is older.
-  const pulseOlderShown =
-    pulseOlderOpen ||
-    (routeRowThreadKey !== null && pulseKeysByGroup.older.includes(routeRowThreadKey));
   const sidebarListItemsFresh = ((): readonly SidebarListItem[] => {
     if (pulseEnabled) {
       if (orderedThreadKeys.length === 0) return [];
@@ -2636,14 +2719,16 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         { kind: "marker", marker: "pinned-header" },
         ...pinnedKeys.map((key) => ({ kind: "thread", key, section: "pinned" }) as const),
         { kind: "marker", marker: "pinned-divider" },
+        { kind: "marker", marker: "status-now" },
+        ...nowRowKeys.map((key) => ({ kind: "thread", key, section: "active" }) as const),
         ...THREAD_PULSE_GROUPS.flatMap((group): SidebarListItem[] => {
           const keys = pulseKeysByGroup[group];
           if (keys.length === 0 && (group !== "older" || hiddenSettledCount === 0)) return [];
           return [
             { kind: "marker", marker: `status-${group}` },
-            ...(group === "older" && !pulseOlderShown
-              ? []
-              : keys.map((key) => ({ kind: "thread", key, section: "active" }) as const)),
+            ...(quietShown(group)
+              ? keys.map((key) => ({ kind: "thread", key, section: "active" }) as const)
+              : []),
           ];
         }),
       ];
@@ -2915,6 +3000,15 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
     if (projectFolders !== null) return;
     // dnd-kit publishes `over` in an effect, one commit behind the measured collisions.
     const overId = event.collisions?.[0]?.id ?? event.over?.id;
+    // Now's rows below the pins are ordered by the user alone, on this device.
+    if (pulseEnabled && overId !== undefined) {
+      const activeId = String(event.active.id);
+      if (nowRowKeys.includes(activeId) && nowRowKeys.includes(String(overId))) {
+        const store = useZemStore.getState();
+        store.update({ now: reorderNow(store.now, activeId, String(overId)) });
+        return;
+      }
+    }
     const planned = overId === undefined ? null : planDrop(String(event.active.id), String(overId));
     if (planned === null) return;
     const { plan, target, thread: activeThread, group } = planned;
@@ -3548,8 +3642,13 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
           null;
         const configLoaded = serverConfigs.has(thread.environmentId);
         const isRegeneratingTitle = thread.titleRegeneration != null;
-        const isSettled = settledThreadKeysRef.current.has(threadKey);
-        const isSnoozed = snoozedThreadKeysRef.current.has(threadKey);
+        const pulseEntry = pulseEnabled ? pulseByKeyRef.current.get(threadKey) : undefined;
+        const isSettled = pulseEntry
+          ? pulseEntry.hold === "settled"
+          : settledThreadKeysRef.current.has(threadKey);
+        const isSnoozed = pulseEntry
+          ? pulseEntry.hold === "later"
+          : snoozedThreadKeysRef.current.has(threadKey);
         const isPinned = thread.pinnedAt != null;
         const snoozePresets = resolveSnoozePresets(
           new Date(),
@@ -3603,9 +3702,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                   },
                   snoozePresets,
                   confirmsDelete: confirmThreadDelete,
+                  statusSidebar: pulseEnabled,
                 },
                 messages,
               ),
+              ...(pulseEnabled && !isPinned ? zemNowMenuItems(pulseEntry?.inNow === true) : []),
               ...zemSpaceMenuItems(scopedThreadKey(threadRef)),
             ],
             position,
@@ -3615,6 +3716,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
         );
         if (clicked._tag === "Failure" || clicked.value === null) return;
         if (zemHandleSpaceMenu(clicked.value, scopedThreadKey(threadRef))) return;
+        if (zemHandleNowMenu(clicked.value, threadKey, touchNowThread)) return;
         if (
           threadActionRequiresOperate(clicked.value) &&
           !checkThreadOperations([thread], isThreadTriageAction(clicked.value), messages)
@@ -4155,21 +4257,6 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
               )}
             </div>
           ) : null}
-          {pulseEnabled
-            ? pinnedThreads
-                .filter(
-                  (thread) =>
-                    serverConfigs.has(thread.environmentId) &&
-                    readEnvironmentScope(thread.environmentId, AuthOrchestrationOperateScope),
-                )
-                .map((thread) => (
-                  <ThreadPulsePin
-                    key={threadShellKey(thread)}
-                    thread={thread}
-                    unpin={unpinThread}
-                  />
-                ))
-            : null}
           {showThreadList ? (
             <DndContext
               sensors={dndSensors}
@@ -4275,9 +4362,10 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                               : undefined)
                           }
                           variantAction={
-                            section === "snoozed"
+                            section === "snoozed" || pulseByKey.get(threadKey)?.hold === "later"
                               ? "unsnooze"
-                              : section === "settled"
+                              : section === "settled" ||
+                                  pulseByKey.get(threadKey)?.hold === "settled"
                                 ? "unsettle"
                                 : "settle"
                           }
@@ -4296,7 +4384,9 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                           }
                           sweepAction={actionSweep?.keys.has(threadKey) ? actionSweep.action : null}
                           snoozedUntil={
-                            section === "snoozed" && !outline?.sharedWakeAt
+                            (section === "snoozed" ||
+                              pulseByKey.get(threadKey)?.hold === "later") &&
+                            !outline?.sharedWakeAt
                               ? (thread.snoozedUntil ?? null)
                               : null
                           }
@@ -4459,24 +4549,26 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                         continue;
                       }
                       if (isSidebarStatusMarker(item.marker)) {
-                        const group = item.marker.slice("status-".length) as PulseGroup;
+                        const group = item.marker.slice("status-".length) as PulseGroup | "now";
                         items.push(
                           <SidebarStatusHeader
                             key={item.marker}
                             marker={item.marker}
-                            label={messages(PULSE_GROUP_LABEL[group])}
+                            label={group === "now" ? "" : messages(QUIET_LINE_LABEL[group])}
                             count={
-                              pulseKeysByGroup[group].length +
-                              (group === "older" ? hiddenSettledCount : 0)
+                              group === "now"
+                                ? 0
+                                : pulseKeysByGroup[group].length +
+                                  (group === "older" ? hiddenSettledCount : 0)
                             }
-                            {...(group === "older"
-                              ? {
+                            {...(group === "now"
+                              ? {}
+                              : {
                                   toggle: {
-                                    expanded: pulseOlderShown,
-                                    onToggle: () => setPulseOlderOpen((open) => !open),
+                                    expanded: quietShown(group),
+                                    onToggle: () => toggleQuiet(group),
                                   },
-                                }
-                              : {})}
+                                })}
                           />,
                         );
                         continue;
@@ -4543,7 +4635,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarDragBoundary
                               key="pinned-header"
                               marker="pinned-header"
-                              label={gt({ context: "sidebar section" })`Pinned`}
+                              label={
+                                pulseEnabled
+                                  ? gt({ context: "sidebar section" })`Now`
+                                  : gt({ context: "sidebar section" })`Pinned`
+                              }
                               visible={from !== null || pinnedLabelAtRest}
                               atRest={pinnedLabelAtRest}
                               isDropTarget={dragTargetSection === "pinned"}
@@ -4555,7 +4651,11 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                             <SidebarDragBoundary
                               key="pinned-divider"
                               marker="pinned-divider"
-                              label={gt({ context: "sidebar section" })`Active`}
+                              label={
+                                pulseEnabled
+                                  ? gt({ context: "sidebar section" })`Quiet`
+                                  : gt({ context: "sidebar section" })`Active`
+                              }
                               visible={from !== null}
                               isDropTarget={dragTargetSection === "active"}
                             />,
@@ -4650,7 +4750,7 @@ export default function Sidebar({ routeReveal }: { routeReveal: SidebarRouteReve
                     }
                     return items;
                   })()}
-                  {(pulseEnabled ? pulseOlderShown : settledShelfExpanded) &&
+                  {(pulseEnabled ? quietShown("older") : settledShelfExpanded) &&
                   hiddenSettledCount > 0 ? (
                     <li className="list-none">
                       <button

@@ -360,12 +360,12 @@ describe("status sidebar", () => {
       );
       expect(
         [...document.querySelectorAll(".sidebar-drag-boundary-label")].map((el) => el.textContent),
-      ).toEqual(enabled ? ["Pinned"] : []);
+      ).toEqual(enabled ? ["Now"] : []);
       expect(
-        [...document.querySelectorAll('[data-testid^="sidebar-status-"]')].map(
+        [...document.querySelectorAll('[data-testid^="sidebar-quiet-"]')].map(
           (el) => el.textContent,
         ),
-      ).toEqual(enabled ? ["Needs you1"] : []);
+      ).toEqual(enabled ? ["1waiting"] : []);
       const title = screen.getByText(enabled ? "Review the changes" : thread.title, {
         exact: true,
       });
@@ -374,7 +374,7 @@ describe("status sidebar", () => {
         [...document.querySelectorAll('[data-zem="thread-pulse-subtitle"]')].map(
           (el) => el.textContent,
         ),
-      ).toEqual(enabled ? ["Asked you a question"] : []);
+      ).toEqual([]);
       const button = screen.getByRole("button", { name: "Unpin thread", exact: true });
       const pin = button.element();
       expect(getComputedStyle(pin).opacity).toBe("1");
@@ -384,7 +384,7 @@ describe("status sidebar", () => {
       }
       await userEvent.hover(title);
       await userEvent.unhover(title);
-      expect(document.querySelectorAll("[data-zem-status]").length).toBe(enabled ? 2 : 0);
+      expect(document.querySelectorAll("[data-zem-status]").length).toBe(enabled ? 1 : 0);
       expect(document.querySelectorAll('[data-zem="sidebar-footer-rule"]').length).toBe(
         enabled ? 1 : 0,
       );

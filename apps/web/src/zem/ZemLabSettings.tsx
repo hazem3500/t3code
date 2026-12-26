@@ -93,13 +93,14 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
       {
         flag: "threadPulse",
         title: "Status sidebar",
-        description: "One calm list: what needs you, what’s running and what’s done.",
+        description:
+          "Now on top: what you pinned or just worked in. Everything else is folded into quiet lines (running, finished, waiting) and Later.",
       },
       {
         flag: "stuckThreads",
         title: "Show stuck threads",
         description:
-          "Threads that stopped with work left (a failed run, an unkept promise, a dead wait) get a Stuck group with a Continue button.",
+          "Threads that stopped with work left (a failed run, an unkept promise, a dead wait) get a Stuck line with a Continue button.",
       },
       {
         flag: "spaces",

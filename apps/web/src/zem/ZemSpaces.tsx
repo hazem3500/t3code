@@ -26,7 +26,7 @@ import { useUiStateStore } from "../uiStateStore";
 import { useConnectedEnvironmentIds } from "../state/environments";
 import { environmentHostPressureAtom } from "../state/presentation";
 import { isWaitingOnYou } from "./overview";
-import { pulseNeedsYouBySpace } from "./threadPulse";
+import { pulseWaitingBySpace } from "./threadPulse";
 import {
   ZEM_ALL_SPACE,
   zemDefaultSpace,
@@ -437,7 +437,7 @@ export function ZemSpaceEditorPopover(props: {
   );
 }
 
-/** Without the status sidebar there is no Needs you list; count what is waiting on a person. */
+/** Without the status sidebar there is no waiting line; count what is waiting on a person. */
 function legacyWaiting<T extends Parameters<typeof isWaitingOnYou>[0]>(
   shells: readonly T[],
   spaceOf: (shell: T) => string | null,
@@ -477,9 +477,9 @@ function ZemSpaceBarLive(props: { active: string }) {
     pulseOn ? value : null,
   );
   const sidebarShells = shells.filter((shell) => !excludedIds.includes(shell.environmentId));
-  // The status sidebar's Needs you list is the one that counts, so both ask the same question.
+  // The status sidebar's waiting line is the one that counts, so both ask the same question.
   const waiting = pulseOn
-    ? pulseNeedsYouBySpace(sidebarShells, {
+    ? pulseWaitingBySpace(sidebarShells, {
         delegatedUnderParent,
         spaceOf,
         hostStruggling: (shell) =>

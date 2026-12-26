@@ -463,7 +463,7 @@ describe("sidebar drag projection", () => {
     const items: SidebarListItem[] = [
       pinnedHeader,
       divider,
-      marker("status-needs-you"),
+      marker("status-waiting"),
       thread("n", "active"),
       marker("status-done"),
       thread("d1", "active"),
@@ -472,7 +472,7 @@ describe("sidebar drag projection", () => {
     const offsets = preview({ items, settledOrder: [], settledExpanded: true }, "d2", "d1");
     const y = (id: string) => offsets.get(id)?.y;
     expect(["n", "d1"].map(y)).toEqual([0, 83]);
-    expect([sidebarMarkerId("status-needs-you"), sidebarMarkerId("status-done")].map(y)).toEqual([
+    expect([sidebarMarkerId("status-waiting"), sidebarMarkerId("status-done")].map(y)).toEqual([
       0, 0,
     ]);
   });
