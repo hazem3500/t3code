@@ -28,7 +28,6 @@ export const ZEM_FLAGS = [
   "imagePreviews",
   "costHints",
   "threadTabs",
-  "jumpPalette",
   "threadLabels",
   "chiefOfStaff",
   "spaces",
@@ -141,6 +140,8 @@ export function migrateZemConfig(persisted: unknown, version: number): ZemState 
       ["workPatterns", "projectGroups", "filterMode", "presets"],
     );
   }
+  // v8: the Jump palette is gone; T3's own command palette does its job.
+  if (version < 8) saved = dropRetired(saved, ["jumpPalette"], []);
   return saved as ZemState;
 }
 
@@ -228,7 +229,7 @@ export const useZemStore = create<ZemState>()(
     }),
     {
       name: "zem-lab:v1",
-      version: 7,
+      version: 8,
       migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
       partialize: ({ setFlag: _a, update: _b, setBoardOpen: _c, boardOpen: _d, ...rest }) => rest,
