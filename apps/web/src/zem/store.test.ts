@@ -197,3 +197,10 @@ describe("migrateZemConfig to v9 without labels, origin chip, ping buttons and c
     }
   });
 });
+
+describe("migrateZemConfig to v10 without image previews", () => {
+  it("drops the switch, keeping the rest", () => {
+    const migrated = migrateZemConfig({ flags: { imagePreviews: true, spaces: true } }, 9);
+    expect(migrated.flags).toEqual({ spaces: true });
+  });
+});
