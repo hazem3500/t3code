@@ -9,7 +9,6 @@ import {
   SelectValue,
 } from "../components/ui/select";
 import { useProjects, useQuietThreadShells } from "../state/entities";
-import { ZemJumpPalette } from "./ZemPalette";
 import { ZemSpaceEffects, ZemSpaceHeader, useZemSpaceOf } from "./ZemSpaces";
 import { ZEM_ALL_SPACE, zemProjectSpace, zemResolveSpace } from "./spaces";
 import { openUrl } from "./ZemThreadChrome";
@@ -21,7 +20,6 @@ import "./zem.css";
 export function ZemGlobal() {
   return (
     <>
-      <ZemJumpPalette />
       <ZemSpaceEffects />
     </>
   );
