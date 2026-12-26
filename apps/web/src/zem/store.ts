@@ -23,7 +23,6 @@ export { zemProjectKey, type ZemProjectLike };
 export const ZEM_FLAGS = [
   "workdayGuard",
   "boardPanel",
-  "imagePreviews",
   "threadTabs",
   "chiefOfStaff",
   "spaces",
@@ -136,6 +135,8 @@ export function migrateZemConfig(persisted: unknown, version: number): ZemState 
       ],
     );
   }
+  // v10: the image link previews are gone; messages show images the way stock T3 does.
+  if (version < 10) saved = dropRetired(saved, ["imagePreviews"], []);
   return saved as ZemState;
 }
 
@@ -223,7 +224,7 @@ export const useZemStore = create<ZemState>()(
     }),
     {
       name: "zem-lab:v1",
-      version: 9,
+      version: 10,
       migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
       partialize: ({ setFlag: _a, update: _b, setBoardOpen: _c, boardOpen: _d, ...rest }) => rest,
@@ -286,18 +287,4 @@ export function zemConfirmSend(project: ZemProjectLike | null | undefined): bool
   const { guarded, dayName } = zemIsGuardedDay(new Date(), state);
   if (!guarded) return true;
   return window.confirm(`It's ${dayName}, a day off from work projects. Send this anyway?`);
-}
-
-// ── Images ────────────────────────────────────────────────────────────────────
-
-export function zemIsImageUrl(href: string | undefined | null): href is string {
-  if (!href || !/^https?:\/\//i.test(href)) return false;
-  try {
-    const { pathname, hostname } = new URL(href);
-    if (/\.(png|jpe?g|gif|webp|avif|svg)$/i.test(pathname)) return true;
-    // GitHub attachment links carry no extension.
-    return hostname === "github.com" && pathname.includes("/user-attachments/assets/");
-  } catch {
-    return false;
-  }
 }

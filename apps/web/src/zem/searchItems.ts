@@ -30,12 +30,6 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta overview board side panel status decisions"],
   },
   {
-    id: "zem-imagePreviews",
-    title: "Image link previews",
-    to: LABS,
-    searchTerms: ["oz lab beta images inline preview"],
-  },
-  {
     id: "zem-threadTabs",
     title: "Thread tabs",
     to: LABS,

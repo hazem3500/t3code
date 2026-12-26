@@ -1,10 +1,7 @@
-import { useState } from "react";
-
 import { useProjects, useQuietThreadShells } from "../state/entities";
 import { ZemSpaceEffects, useZemSpaceOf } from "./ZemSpaces";
 import { ZEM_ALL_SPACE, zemProjectSpace, zemResolveSpace } from "./spaces";
-import { openUrl } from "./ZemThreadChrome";
-import { useZemFlag, useZemStore, zemIsImageUrl, zemProjectKey } from "./store";
+import { useZemFlag, useZemStore, zemProjectKey } from "./store";
 
 import "./zem.css";
 
@@ -85,28 +82,4 @@ export function useZemProjectFilter():
   return hiddenProjects.length === 0
     ? null
     : (environmentId, projectId) => !hiddenProjects.includes(`${environmentId}:${projectId}`);
-}
-
-// ── Image thumbnails in messages ──────────────────────────────────────────────
-
-export function ZemImageThumb({ href }: { href: string | undefined }) {
-  const enabled = useZemFlag("imagePreviews");
-  const [failed, setFailed] = useState(false);
-  if (!enabled || failed || !zemIsImageUrl(href)) return null;
-  return (
-    <span data-zem="image-thumb" className="mt-1.5 mb-1 block">
-      <img
-        src={href}
-        alt=""
-        className="block max-h-56 max-w-full sm:max-w-sm cursor-zoom-in rounded-lg border border-border object-cover"
-        loading="lazy"
-        referrerPolicy="no-referrer"
-        onError={() => setFailed(true)}
-        onClick={(event) => {
-          event.preventDefault();
-          openUrl(href);
-        }}
-      />
-    </span>
-  );
 }
