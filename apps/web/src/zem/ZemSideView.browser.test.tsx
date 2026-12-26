@@ -87,7 +87,9 @@ it("shows the picture, one sentence and one button, and folds the rest", async (
       />
     </div>,
   );
-  await expect.element(screen.getByText("Pull request #412 is ready to merge.")).toBeVisible();
+  await expect
+    .element(screen.getByText(/ready to look at\. Checks pass\. Next: merge it\./))
+    .toBeVisible();
   await screen.getByRole("button", { name: "Merge" }).click();
   expect(onAction).toHaveBeenCalledWith({ kind: "merge", label: "Merge" });
   await screen.getByRole("button", { name: "Open this picture in Design mode" }).click();

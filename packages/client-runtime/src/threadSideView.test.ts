@@ -191,9 +191,19 @@ describe("deriveSideView", () => {
         workers: 2,
       }),
     );
-    expect(model?.sentence).toBe("Pull request #7 is ready to merge.");
+    expect(model?.sentence).toBe("Checks pass. Next: merge it.");
     expect(model?.action).toEqual({ kind: "merge", label: "Merge" });
     expect(model?.folded).toBe("2 pull requests · 2 helpers");
+  });
+
+  it("says what is done from the title when the thread has said nothing", () => {
+    const model = deriveSideView(
+      input({
+        title: "CSV export",
+        pullRequests: [pr({ number: 7, review: "approved", mergeability: "mergeable" })],
+      }),
+    );
+    expect(model?.sentence).toBe("CSV export. Checks pass. Next: merge it.");
   });
 
   it("offers to continue after an error", () => {
@@ -213,6 +223,6 @@ describe("deriveSideView", () => {
     );
     expect(model?.hero).toBeNull();
     expect(model?.changeWords).toBe("Changed tabs.ts");
-    expect(model?.sentence).toBe("Updated the tab strip.");
+    expect(model?.sentence).toBe("Updated the tab strip. Next: look over the changes.");
   });
 });

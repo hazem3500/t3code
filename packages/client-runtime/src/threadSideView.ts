@@ -249,15 +249,15 @@ const STANDING_RANK: Record<PullRequestStanding, number> = {
   draft: 6,
 };
 
-const STANDING_WORDS: Record<PullRequestStanding, string> = {
-  ready: "is ready to merge",
-  failing: "has failing checks",
-  conflicts: "has merge conflicts",
-  changes: "has changes requested",
-  review: "is waiting for a review",
-  draft: "is still a draft",
-  running: "is open and its checks are running",
-  open: "is open",
+const STANDING_PLAIN: Record<PullRequestStanding, { now: string; next: string }> = {
+  ready: { now: "Checks pass.", next: "merge it." },
+  failing: { now: "Some checks are failing.", next: "fix the checks." },
+  conflicts: { now: "It clashes with newer changes.", next: "sort out the clash." },
+  changes: { now: "Reviewers asked for changes.", next: "make those changes." },
+  review: { now: "It is waiting for a review.", next: "get it reviewed." },
+  draft: { now: "It is still a draft.", next: "finish it and mark it ready." },
+  running: { now: "Checks are running.", next: "wait for them." },
+  open: { now: "", next: "take a look." },
 };
 
 /** Open pull requests, the one that needs him most first. */
@@ -310,6 +310,7 @@ export interface SideViewInput {
   readonly decisions: ReadonlyArray<SideViewDecision>;
   readonly progress: SideViewProgress | null;
   readonly goal: string | null;
+  readonly title?: string | null;
   readonly error: string | null;
   readonly latestAssistantText: string | null;
   readonly pullRequests: ReadonlyArray<SideViewPullRequest>;
@@ -327,12 +328,12 @@ export interface SideViewModel {
   readonly folded: string;
 }
 
-const MAX_SENTENCE = 150;
+const MAX_SENTENCE = 170;
 
-function clip(text: string): string {
+function clip(text: string, max = MAX_SENTENCE): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  if (flat.length <= MAX_SENTENCE) return flat;
-  const cut = flat.slice(0, MAX_SENTENCE - 1);
+  if (flat.length <= max) return flat;
+  const cut = flat.slice(0, max - 1);
   return `${cut.slice(0, cut.lastIndexOf(" ") > 60 ? cut.lastIndexOf(" ") : cut.length)}…`;
 }
 
@@ -379,19 +380,26 @@ function sentenceFor(input: SideViewInput, open: ReadonlyArray<SideViewPullReque
     const next = input.progress?.next;
     return next ? clip(`${lead} Next: ${lower(withStop(next))}`) : lead;
   }
+  const what = whatIsDone(input);
   const top = open[0];
   if (top !== undefined) {
-    const standing = pullRequestStanding(top);
-    const more = open.length > 1 ? ` (and ${open.length - 1} more open)` : "";
-    return `Pull request #${top.number} ${STANDING_WORDS[standing]}${more}.`;
+    const plain = STANDING_PLAIN[pullRequestStanding(top)];
+    return [what, plain.now, `Next: ${plain.next}`].filter((part) => part !== "").join(" ");
   }
   if (input.pullRequests.length > 0 && input.pullRequests.every((pr) => pr.state === "merged")) {
-    return input.pullRequests.length === 1
-      ? "Merged. Nothing is left to do here."
-      : `All ${input.pullRequests.length} pull requests are merged.`;
+    return [what, "It is merged. Nothing is left to do."].filter((part) => part !== "").join(" ");
   }
   if (input.blockedOnThread) return "Waiting on another thread to finish.";
-  return firstSentence(input.latestAssistantText) ?? "";
+  if (input.changes.files > 0 && what !== "") return `${what} Next: look over the changes.`;
+  return what;
+}
+
+/** What the thread did, from its own last message, else its goal or title. */
+function whatIsDone(input: SideViewInput): string {
+  const said = firstSentence(input.latestAssistantText);
+  if (said !== null) return withStop(clip(said, 100));
+  const topic = input.title?.trim() || input.goal?.trim();
+  return topic ? withStop(clip(topic, 100)) : "";
 }
 
 function actionFor(

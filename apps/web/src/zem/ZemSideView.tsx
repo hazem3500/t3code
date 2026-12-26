@@ -128,6 +128,7 @@ function useSideView(threadRef: ScopedThreadRef) {
     decisions: pendingDecisions(requests, items),
     progress: todoProgress(items),
     goal: shell.goal?.objective ?? null,
+    title: shell.title,
     error: shell.runtime?.lastError ?? null,
     latestAssistantText: latest?.role === "assistant" ? latest.text : null,
     pullRequests,

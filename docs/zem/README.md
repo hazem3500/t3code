@@ -3,7 +3,7 @@
 A personal build of the T3 Code web UI with extra beta features. Use it in T3 Code Desktop
 through the custom frontend hot-swap (see `docs/user/custom-frontends.md`), or in the browser
 next to a `t3 serve` server (below). Every feature sits behind its own switch in
-**Settings → Labs → Oz Lab** (grouped as Threads, Sidebar and spaces, Panels) and starts off. With everything off it behaves like the stock UI
+**Settings → Labs → Oz Lab** (grouped as Threads, Sidebar and spaces, Panels) and starts off (the side view starts on, as the Overview it replaced did). With everything off it behaves like the stock UI
 of the nightly it is based on.
 
 ## Swap it in (T3 Code Desktop)

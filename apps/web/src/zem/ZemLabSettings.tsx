@@ -600,7 +600,7 @@ export function ZemLabSettings() {
       <SettingsSection
         id={threads!.id}
         title={threads!.title}
-        description="Personal add-ons. Each starts off and is saved on this device."
+        description="Personal add-ons. Each is saved on this device. Most start off."
       >
         <FlagRows flags={threads!.flags} />
       </SettingsSection>
