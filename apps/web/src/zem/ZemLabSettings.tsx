@@ -56,9 +56,10 @@ const FLAGS: readonly FlagCopy[] = [
     description: "Each project shows its own logo.",
   },
   {
-    flag: "boardPanel",
-    title: "Thread overview",
-    description: "Status, decisions and PRs in a side tab.",
+    flag: "sideView",
+    title: "Side view",
+    description:
+      "The latest picture or preview beside a thread, one sentence on what is happening, and the one thing to do next.",
     keys: [
       ["⌘", "⇧", "B"],
       ["Ctrl", "Shift", "B"],
@@ -169,7 +170,7 @@ function MoreRow() {
         </Field>
         <Field
           label="Board URL"
-          hint="Card links to this address show in a thread's Overview and open in the Board. Leave empty to hide them."
+          hint="Card links to this address show in a thread's side view and open in the Board. Leave empty to hide them."
         >
           <input
             className={inputClass}

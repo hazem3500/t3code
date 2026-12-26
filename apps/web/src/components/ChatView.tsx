@@ -542,7 +542,8 @@ import {
   codexArtifactTemplatePromptToAppend,
   type CodexArtifactTemplate,
 } from "@t3tools/shared/codexArtifactTemplates";
-import { useZemBoardOpener, useZemBoardShortcut } from "~/zem/ZemBoard";
+import { useZemSideViewShortcut } from "~/zem/sideViewState";
+import { ZemSideView } from "~/zem/ZemSideView";
 import { useZemCosOpener } from "~/zem/ZemCos";
 import { ZemThreadChrome } from "~/zem/ZemThreadChrome";
 import { ZemTitleTabs } from "~/zem/ZemTitleTabs";
@@ -1299,8 +1300,7 @@ export default function ChatView(props: ChatViewProps) {
     return labels;
   })();
   const activeThreadRef = useActiveThreadRef(activeThread);
-  const zemBoardOpener = useZemBoardOpener(activeThreadRef);
-  useZemBoardShortcut(activeThreadRef);
+  useZemSideViewShortcut(activeThreadRef);
   const zemCosOpener = useZemCosOpener(activeThreadRef);
   const activeThreadKey = activeThreadRef ? scopedThreadKey(activeThreadRef) : null;
   const activeEnvironmentServerBrowser = useEnvironmentSupportsServerBrowser(
@@ -4458,6 +4458,15 @@ export default function ChatView(props: ChatViewProps) {
           />
         )}
 
+        {embedded ? null : (
+          <ZemSideView
+            threadRef={isServerThread ? activeThreadRef : null}
+            placement="strip"
+            rightPanelOpen={rightPanelOpen}
+            onFocusComposer={focusComposerStable}
+          />
+        )}
+
         <div className="relative flex min-h-0 min-w-0 flex-1">
           <ThreadFindCanvas
             findOptions={{
@@ -5155,6 +5164,14 @@ export default function ChatView(props: ChatViewProps) {
               </>
             )}
           </ThreadFindCanvas>
+          {embedded ? null : (
+            <ZemSideView
+              threadRef={isServerThread ? activeThreadRef : null}
+              placement="column"
+              rightPanelOpen={rightPanelOpen}
+              onFocusComposer={focusComposerStable}
+            />
+          )}
         </div>
 
         {embedded ? null : (
@@ -5244,7 +5261,6 @@ export default function ChatView(props: ChatViewProps) {
           onAddDevice={addDeviceSurfaceStable}
           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
-          onAddZemBoard={zemBoardOpener}
           onAddZemCos={zemCosOpener}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}

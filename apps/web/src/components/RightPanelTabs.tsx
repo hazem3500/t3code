@@ -1,6 +1,5 @@
 import { useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
-import { ZEM_BOARD_DESCRIPTION, ZEM_BOARD_LABEL, ZemBoardIcon } from "~/zem/ZemBoard";
 import { ZEM_COS_DESCRIPTION, ZEM_COS_LABEL, ZemCosIcon } from "~/zem/ZemCos";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import {
@@ -180,7 +179,6 @@ export interface RightPanelTabsProps {
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   /** Oz Lab: absent while the Board panel flag is off. */
-  onAddZemBoard?: (() => void) | undefined;
   /** Oz Lab: absent while the Chief of Staff flag is off. */
   onAddZemCos?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -382,7 +380,6 @@ function RightPanelEmptyState(props: {
   /** Absent where side chats are not offered. */
   onAddSideChat?: (() => void) | undefined;
   /** Oz Lab: absent while the Board panel flag is off. */
-  onAddZemBoard?: (() => void) | undefined;
   /** Oz Lab: absent while the Chief of Staff flag is off. */
   onAddZemCos?: (() => void) | undefined;
   browserAvailable: boolean;
@@ -485,19 +482,6 @@ function RightPanelEmptyState(props: {
             disabledReason:
               props.sideChatDisabledReason ?? messages(SURFACE_UNAVAILABLE_HINTS.sideChat),
             onClick: props.onAddSideChat,
-          },
-        ]
-      : []),
-    ...(props.onAddZemBoard
-      ? [
-          {
-            label: ZEM_BOARD_LABEL,
-            description: ZEM_BOARD_DESCRIPTION,
-            icon: ZemBoardIcon,
-            shortcut: "O",
-            available: true,
-            disabledReason: "",
-            onClick: props.onAddZemBoard,
           },
         ]
       : []),
@@ -723,8 +707,6 @@ function surfaceTitle(
       return resolve(msg("Linked items"));
     case "subagents":
       return resolve(msg("Subagents"));
-    case "zem-board":
-      return ZEM_BOARD_LABEL;
     case "zem-cos":
       return ZEM_COS_LABEL;
     case "issue":
@@ -850,8 +832,6 @@ function SurfaceIcon({
       return <SideChatTabIcon environmentId={environmentId} threadId={surface.threadId} />;
     case "linked-thread":
       return <MessagesSquare className="size-3 shrink-0" />;
-    case "zem-board":
-      return <ZemBoardIcon className="size-3 shrink-0" />;
     case "zem-cos":
       return <ZemCosIcon className="size-3 shrink-0" />;
     case "workflow-run":
@@ -1512,19 +1492,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
           },
         ]
       : []),
-    ...(props.onAddZemBoard
-      ? [
-          {
-            label: ZEM_BOARD_LABEL,
-            description: ZEM_BOARD_DESCRIPTION,
-            icon: ZemBoardIcon,
-            shortcut: "O",
-            available: true,
-            disabledReason: "",
-            onClick: props.onAddZemBoard,
-          },
-        ]
-      : []),
     ...(props.onAddZemCos
       ? [
           {
@@ -2094,7 +2061,6 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddDevice={props.onAddDevice}
             onAddSubagents={props.onAddSubagents}
             onAddSideChat={props.onAddSideChat}
-            onAddZemBoard={props.onAddZemBoard}
             onAddZemCos={props.onAddZemCos}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
