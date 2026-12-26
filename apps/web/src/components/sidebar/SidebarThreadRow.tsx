@@ -10,6 +10,8 @@ import {
   type ThreadPulseStatus,
 } from "~/zem/threadPulse";
 import { ThreadPulseGlyph } from "~/zem/ThreadPulseGlyph";
+import { ThreadStuckContinue } from "~/zem/ThreadStuckContinue";
+import { threadStuck } from "~/zem/threadStuck";
 import { useAssistantMessageText, useQuietThreadProjection } from "~/state/entities";
 import { useThreadHostPressureNote } from "./SidebarThreadHostPressure";
 import { useAtomMount, useAtomValue } from "@effect/atom-react";
@@ -102,7 +104,7 @@ import {
   useEnvironmentScopeDenied,
 } from "../../state/session";
 import { formatCompactRelativeTime } from "@t3tools/client-runtime/relative-time";
-import { parseTimestampDate } from "../../timestampFormat";
+import { formatUpcomingTimestamp, parseTimestampDate } from "../../timestampFormat";
 import type { SidebarThreadSummary } from "../../types";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
 import { cn } from "~/lib/utils";
@@ -1306,6 +1308,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const groupTint =
     variant === "outline" && props.dragInGroup == null ? props.groupTint : undefined;
   const pulseEnabled = useZemFlag("threadPulse");
+  const stuckEnabled = useZemFlag("stuckThreads");
   const rowSurfaceClassName = cn(
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
     variantAction === "unsettle" &&
@@ -1390,12 +1393,25 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     lastAssistant?.id,
   );
   const pulseNowMinute = useNowMinute();
+  const pulseNowMs = Date.parse(`${pulseNowMinute}:00.000Z`);
+  const limitResetAt = thread.source.usageLimitResetAt ?? thread.runtime?.usageLimitResetAt ?? null;
   const pulseModel = pulseRow(thread, {
     prs: pulsePrs,
     activityAt: resolveThreadActivityTimestamp(thread),
-    nowMs: Date.parse(`${pulseNowMinute}:00.000Z`),
+    nowMs: pulseNowMs,
     assistantText,
     pressureNote,
+    stuck: stuckEnabled ? threadStuck(thread, pulseNowMs) : null,
+    limitResetLabel:
+      limitResetAt !== null && Date.parse(limitResetAt) > pulseNowMs
+        ? formatUpcomingTimestamp(
+            limitResetAt,
+            props.timestampFormat,
+            pulseNowMs,
+            undefined,
+            messages,
+          )
+        : null,
   });
   const pulseStatus = props.pulse?.status ?? pulseModel.status;
   const pulseGroup = props.pulse?.group ?? pulseModel.group;
@@ -1407,7 +1423,7 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
   const pulseLineContent = pulseReasonText ? (
     <span
       className={cn(
-        "min-w-0 truncate",
+        "min-w-0 line-clamp-2 break-words",
         pulseModel.reason?.failing && "text-destructive-foreground",
         pulseStatus === "needs-you" && !pulseModel.reason?.failing && "text-foreground/80",
       )}
@@ -2301,12 +2317,14 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
               <div
                 data-zem="thread-pulse-subtitle"
                 className={cn(
-                  "flex w-full min-w-0 text-xs leading-4 text-muted-foreground tabular-nums",
+                  // inline-size containment: a long reason must not widen the list's shrink-to-fit scroll content.
+                  "flex w-full min-w-0 items-start gap-2 text-xs leading-4 text-muted-foreground tabular-nums [contain:inline-size]",
                   props.project ? "ps-11.5" : "ps-5.5",
                   pulseStatus === "stuck" && "text-destructive-foreground",
                 )}
               >
                 {pulseLineContent}
+                {pulseStatus === "stuck" ? <ThreadStuckContinue thread={thread} /> : null}
               </div>
             ) : null
           ) : multiline ? (

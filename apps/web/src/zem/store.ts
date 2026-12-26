@@ -40,6 +40,7 @@ export const ZEM_FLAGS = [
   "spaces",
   "projectLogos",
   "threadPulse",
+  "stuckThreads",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -143,9 +144,9 @@ export const ZEM_DEFAULTS: ZemConfig = {
 /** Kept small: the newest links win. */
 const BOARD_LINKS_MAX = 300;
 
-/** Beta flags start off; the status sidebar is the one that starts on. */
+/** Beta flags start off; the status sidebar and its Stuck group start on. */
 const FLAG_DEFAULTS = Object.fromEntries(
-  ZEM_FLAGS.map((flag) => [flag, flag === "threadPulse"]),
+  ZEM_FLAGS.map((flag) => [flag, flag === "threadPulse" || flag === "stuckThreads"]),
 ) as Record<ZemFlag, boolean>;
 
 export function migrateZemConfig(persisted: unknown, version: number): ZemState {
