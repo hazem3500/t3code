@@ -77,7 +77,7 @@ rollback() {
   die 8 "new build ${want:0:8} failed ($why); rolled back to ${have:0:8}"
 }
 [ "$(cat "$ZHOME/dist/zem-commit.txt" 2>/dev/null)" = "$want" ] || { why="installed tarball is not ${want:0:8}"; rollback; }
-for f in zem-web.js omb-bridge.cjs; do
+for f in zem-web.js omb-bridge.cjs omb-devices.cjs zem-devices.cjs; do
   [ -f "$REPO/scripts/zem/$f" ] && cp "$REPO/scripts/zem/$f" "$ZHOME/$f"
 done
 restart
