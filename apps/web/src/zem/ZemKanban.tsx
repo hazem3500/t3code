@@ -80,7 +80,8 @@ import {
 export function zemToggleKanban(open?: boolean): void {
   const state = useZemStore.getState();
   if (!state.flags.kanban) return;
-  state.setKanbanOpen(open ?? !state.kanbanOpen);
+  const next = open ?? !state.kanbanOpen;
+  useZemStore.setState(next ? { kanbanOpen: true, boardAppOpen: false } : { kanbanOpen: false });
 }
 
 /** Mod+Alt+K toggles the Kanban; Esc closes it. */

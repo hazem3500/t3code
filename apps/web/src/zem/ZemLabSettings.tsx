@@ -140,6 +140,12 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
         ],
       },
       {
+        flag: "boardApp",
+        title: "Board in the sidebar",
+        description:
+          "The sidebar row opens the Board in the main area; Esc closes it. Turn off to get the Kanban row back.",
+      },
+      {
         flag: "kanban",
         title: "Kanban",
         description:

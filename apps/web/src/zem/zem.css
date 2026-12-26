@@ -206,10 +206,12 @@ html[data-zem-space-color]
   background-color: color-mix(in srgb, currentColor 24%, transparent) !important;
 }
 
-/* Kanban: the thread's panel toggles sit fixed in the top-right corner, above the Kanban header,
+/* Kanban and Board: the thread's panel toggles sit fixed in the top-right corner, above the Kanban header,
    and mean nothing while it covers the thread. */
 html[data-zem-kanban-open] [data-workspace-titlebar-controls],
-html[data-zem-kanban-open] [data-panel-layout-controls] {
+html[data-zem-kanban-open] [data-panel-layout-controls],
+html[data-zem-board-app-open] [data-workspace-titlebar-controls],
+html[data-zem-board-app-open] [data-panel-layout-controls] {
   visibility: hidden;
 }
 

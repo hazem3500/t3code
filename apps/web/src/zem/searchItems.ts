@@ -96,6 +96,12 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab board url prices work hours"],
   },
   {
+    id: "zem-board-app",
+    title: "Board in the sidebar",
+    to: LABS,
+    searchTerms: ["oz lab beta board sidebar needs me decisions deck cards"],
+  },
+  {
     id: "zem-kanban",
     title: "Kanban",
     to: LABS,
