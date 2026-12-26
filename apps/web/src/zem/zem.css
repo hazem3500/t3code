@@ -206,10 +206,16 @@ html[data-zem-space-color]
   background-color: color-mix(in srgb, currentColor 24%, transparent) !important;
 }
 
-/* Kanban: the thread's panel toggles sit fixed in the top-right corner, above the Kanban header,
-   and mean nothing while it covers the thread. */
+/* Kanban and Fleet: the thread's panel toggles sit fixed in the top-right corner, above the
+   overlay's header, and mean nothing while it covers the thread. */
 html[data-zem-kanban-open] [data-workspace-titlebar-controls],
-html[data-zem-kanban-open] [data-panel-layout-controls] {
+html[data-zem-kanban-open] [data-panel-layout-controls],
+html[data-zem-fleet-open] [data-workspace-titlebar-controls],
+html[data-zem-fleet-open] [data-panel-layout-controls] {
+  visibility: hidden;
+}
+/* The floating sidebar toggle would sit on the Fleet canvas title once the sidebar is closed. */
+html[data-zem-fleet-open] [data-sidebar-control] {
   visibility: hidden;
 }
 

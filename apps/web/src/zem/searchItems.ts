@@ -102,6 +102,12 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta kanban board columns threads working review done"],
   },
   {
+    id: "zem-fleetCanvas",
+    title: "Fleet canvas",
+    to: LABS,
+    searchTerms: ["oz lab beta fleet canvas machines threads needs input quota cpu"],
+  },
+  {
     id: "zem-spaces",
     title: "Spaces",
     to: LABS,
