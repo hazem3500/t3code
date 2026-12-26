@@ -4455,8 +4455,6 @@ export default function ChatView(props: ChatViewProps) {
             environmentId={isServerThread ? activeThread.environmentId : null}
             threadId={isServerThread ? activeThread.id : null}
             project={activeProject ?? null}
-            projection={serverProjection}
-            composerTarget={composerDraftTarget}
           />
         )}
 

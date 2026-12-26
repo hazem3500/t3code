@@ -23,12 +23,8 @@ export { zemProjectKey, type ZemProjectLike };
 export const ZEM_FLAGS = [
   "workdayGuard",
   "boardPanel",
-  "originChip",
-  "pingButtons",
   "imagePreviews",
-  "costHints",
   "threadTabs",
-  "threadLabels",
   "chiefOfStaff",
   "spaces",
   "projectLogos",
@@ -43,18 +39,8 @@ export interface ZemConfig {
   readonly guardDays: readonly number[];
   readonly guardTimeZone: string;
   readonly boardUrl: string;
-  readonly pingText: string;
-  readonly boardText: string;
-  /** Optional prices in USD per million tokens; empty means tokens only. */
-  readonly priceInputPerM: number | null;
-  readonly priceOutputPerM: number | null;
-  readonly heavyTokens: number;
   /** Open thread tabs as `environmentId:threadId`. */
   readonly tabs: readonly string[];
-  /** Free-form labels per thread key (`environmentId:threadId`). */
-  readonly threadLabels: Readonly<Record<string, readonly string[]>>;
-  /** Sidebar shows only threads with this label; null shows all. */
-  readonly labelFilter: string | null;
   /** Oz Lab server that holds the OpenMausBot pairing; empty means find it automatically. */
   readonly ombBridgeUrl: string;
   /** Sidebar spaces, in switch order (Ctrl+1, Ctrl+2…). */
@@ -89,15 +75,7 @@ export const ZEM_DEFAULTS: ZemConfig = {
   guardDays: [5, 6],
   guardTimeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
   boardUrl: "",
-  pingText: "When you finish, ping me with a one-line summary and the PR link.",
-  boardText:
-    "If you need a decision from me, put it on my board instead of waiting here for an answer.",
-  priceInputPerM: null,
-  priceOutputPerM: null,
-  heavyTokens: 5_000_000,
   tabs: [],
-  threadLabels: {},
-  labelFilter: null,
   ombBridgeUrl: "",
   spaces: ZEM_DEFAULT_SPACES,
   activeSpace: "work",
@@ -142,6 +120,22 @@ export function migrateZemConfig(persisted: unknown, version: number): ZemState 
   }
   // v8: the Jump palette is gone; T3's own command palette does its job.
   if (version < 8) saved = dropRetired(saved, ["jumpPalette"], []);
+  // v9: Labels, "Who started it", the Ping and Board buttons and the token and cost hints are gone.
+  if (version < 9) {
+    saved = dropRetired(
+      saved,
+      ["threadLabels", "originChip", "pingButtons", "costHints"],
+      [
+        "threadLabels",
+        "labelFilter",
+        "pingText",
+        "boardText",
+        "priceInputPerM",
+        "priceOutputPerM",
+        "heavyTokens",
+      ],
+    );
+  }
   return saved as ZemState;
 }
 
@@ -229,7 +223,7 @@ export const useZemStore = create<ZemState>()(
     }),
     {
       name: "zem-lab:v1",
-      version: 8,
+      version: 9,
       migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
       partialize: ({ setFlag: _a, update: _b, setBoardOpen: _c, boardOpen: _d, ...rest }) => rest,
@@ -250,12 +244,6 @@ export const useZemStore = create<ZemState>()(
 
 export function useZemFlag(flag: ZemFlag): boolean {
   return useZemStore((state) => state.flags[flag]);
-}
-
-// ── Labels ────────────────────────────────────────────────────────────────────
-
-export function zemAllLabels(labels: Readonly<Record<string, readonly string[]>>): string[] {
-  return [...new Set(Object.values(labels).flat())].sort((a, b) => a.localeCompare(b));
 }
 
 // ── Workday guard ─────────────────────────────────────────────────────────────
@@ -298,117 +286,6 @@ export function zemConfirmSend(project: ZemProjectLike | null | undefined): bool
   const { guarded, dayName } = zemIsGuardedDay(new Date(), state);
   if (!guarded) return true;
   return window.confirm(`It's ${dayName}, a day off from work projects. Send this anyway?`);
-}
-
-// ── Tokens and cost ───────────────────────────────────────────────────────────
-
-export interface ZemTokenTotals {
-  readonly input: number;
-  readonly output: number;
-  readonly cached: number;
-  readonly turns: number;
-}
-
-interface TurnLike {
-  readonly turnTokenUsage?:
-    | {
-        readonly inputTokens?: number | undefined;
-        readonly outputTokens?: number | undefined;
-        readonly cachedInputTokens?: number | undefined;
-      }
-    | null
-    | undefined;
-  readonly tokenUsage?:
-    | {
-        readonly inputTokens?: number | undefined;
-        readonly outputTokens?: number | undefined;
-        readonly cachedInputTokens?: number | undefined;
-      }
-    | null
-    | undefined;
-}
-
-export function zemSumTokens(turns: readonly TurnLike[]): ZemTokenTotals {
-  let input = 0;
-  let output = 0;
-  let cached = 0;
-  let counted = 0;
-  for (const turn of turns) {
-    const usage = turn.turnTokenUsage ?? turn.tokenUsage;
-    if (!usage) continue;
-    counted += 1;
-    input += usage.inputTokens ?? 0;
-    output += usage.outputTokens ?? 0;
-    cached += usage.cachedInputTokens ?? 0;
-  }
-  return { input, output, cached, turns: counted };
-}
-
-export function zemCostUsd(
-  totals: ZemTokenTotals,
-  config: Pick<ZemConfig, "priceInputPerM" | "priceOutputPerM">,
-): number | null {
-  if (config.priceInputPerM === null || config.priceOutputPerM === null) return null;
-  return (
-    (totals.input / 1_000_000) * config.priceInputPerM +
-    (totals.output / 1_000_000) * config.priceOutputPerM
-  );
-}
-
-export function zemCompact(value: number): string {
-  return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(
-    value,
-  );
-}
-
-// ── Origin of a thread ────────────────────────────────────────────────────────
-
-export interface ZemOrigin {
-  readonly label: string;
-  readonly boardLink: string | null;
-  readonly senderThreadId: string | null;
-}
-
-interface FirstMessageLike {
-  readonly text: string;
-  readonly createdBy?: string;
-  readonly creationSource?: string;
-  readonly senderThreadId?: string | undefined;
-  readonly linkedSender?: { readonly title: string } | undefined;
-}
-
-export function zemDetectOrigin(
-  message: FirstMessageLike | null | undefined,
-  boardUrl: string,
-): ZemOrigin | null {
-  if (!message) return null;
-  const text = message.text.slice(0, 4000);
-  let boardLink: string | null = null;
-  try {
-    const host = new URL(boardUrl).host.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-    const match = text.match(new RegExp(`https?://${host}/[^\\s)\\]>"']*`, "i"));
-    boardLink = match ? match[0] : null;
-  } catch {
-    boardLink = null;
-  }
-  const from = text.match(/\[from ([^\]\n]{1,40})\]/i)?.[1];
-  const via = text.match(/\(via ([^)\n]{1,40})\)/i)?.[1];
-  const handedBy = text.match(
-    /^(?:from|handed off by|assigned by|sent by)\s+@?([\w .-]{2,40})[:\n]/im,
-  )?.[1];
-  let label: string | null = null;
-  if (message.linkedSender) label = message.linkedSender.title;
-  else if (from) label = from.trim();
-  else if (via) label = via.trim();
-  else if (handedBy) label = handedBy.trim();
-  else if (message.senderThreadId) label = "another thread";
-  else if (message.createdBy === "agent" || message.creationSource === "mcp") label = "an agent";
-  if (label === null && boardLink === null) return null;
-  return {
-    label: label ?? "the Board",
-    boardLink,
-    senderThreadId: message.senderThreadId ?? null,
-  };
 }
 
 // ── Images ────────────────────────────────────────────────────────────────────

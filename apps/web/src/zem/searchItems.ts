@@ -30,28 +30,10 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta overview board side panel status decisions"],
   },
   {
-    id: "zem-originChip",
-    title: "Thread origin",
-    to: LABS,
-    searchTerms: ["oz lab beta started by source chip"],
-  },
-  {
-    id: "zem-pingButtons",
-    title: "Ping and Board buttons",
-    to: LABS,
-    searchTerms: ["oz lab beta notify ping done"],
-  },
-  {
     id: "zem-imagePreviews",
     title: "Image link previews",
     to: LABS,
     searchTerms: ["oz lab beta images inline preview"],
-  },
-  {
-    id: "zem-costHints",
-    title: "Token and cost hints",
-    to: LABS,
-    searchTerms: ["oz lab beta tokens price usage"],
   },
   {
     id: "zem-threadTabs",
@@ -60,16 +42,10 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta tabs open threads"],
   },
   {
-    id: "zem-threadLabels",
-    title: "Thread labels",
-    to: LABS,
-    searchTerms: ["oz lab beta tags labels colors"],
-  },
-  {
     id: "zem-more",
     title: "Oz Lab options",
     to: LABS,
-    searchTerms: ["oz lab board url prices work hours"],
+    searchTerms: ["oz lab board url days off work hours"],
   },
   {
     id: "zem-spaces",

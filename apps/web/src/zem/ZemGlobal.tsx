@@ -1,80 +1,16 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 import { useState } from "react";
 
-import {
-  Select,
-  SelectItem,
-  SelectPopup,
-  SelectTrigger,
-  SelectValue,
-} from "../components/ui/select";
 import { useProjects, useQuietThreadShells } from "../state/entities";
-import { ZemSpaceEffects, ZemSpaceHeader, useZemSpaceOf } from "./ZemSpaces";
+import { ZemSpaceEffects, useZemSpaceOf } from "./ZemSpaces";
 import { ZEM_ALL_SPACE, zemProjectSpace, zemResolveSpace } from "./spaces";
 import { openUrl } from "./ZemThreadChrome";
-import { useZemFlag, useZemStore, zemIsImageUrl, zemAllLabels, zemProjectKey } from "./store";
+import { useZemFlag, useZemStore, zemIsImageUrl, zemProjectKey } from "./store";
 
 import "./zem.css";
 
 /** Global Oz Lab pieces. Mounted once beside the sidebar layout. */
 export function ZemGlobal() {
-  return (
-    <>
-      <ZemSpaceEffects />
-    </>
-  );
-}
-
-export function ZemSidebarFilterBar() {
-  return (
-    <>
-      <ZemSpaceHeader />
-      <ZemSidebarFilters />
-    </>
-  );
-}
-
-/** Select value for "no label"; Base UI needs a non-empty value. */
-const ANY = "__any";
-
-function ZemSidebarFilters() {
-  const labelsOn = useZemFlag("threadLabels");
-  const threadLabels = useZemStore((state) => state.threadLabels);
-  const labelFilter = useZemStore((state) => state.labelFilter);
-  const allLabels = zemAllLabels(threadLabels);
-  if (!labelsOn || (allLabels.length === 0 && labelFilter === null)) return null;
-  return (
-    <div className="flex items-center gap-1 px-2 pt-1 pb-2">
-      <Select
-        modal={false}
-        value={labelFilter ?? ANY}
-        items={[
-          { value: ANY, label: "Any label" },
-          ...allLabels.map((label) => ({ value: label, label: `#${label}` })),
-        ]}
-        onValueChange={(value: string | null) =>
-          useZemStore.getState().update({ labelFilter: !value || value === ANY ? null : value })
-        }
-      >
-        <SelectTrigger
-          size="xs"
-          aria-label="Show threads with label"
-          data-zem="label-filter"
-          className="w-auto min-w-0 max-w-32"
-        >
-          <SelectValue />
-        </SelectTrigger>
-        <SelectPopup alignItemWithTrigger={false}>
-          <SelectItem value={ANY}>Any label</SelectItem>
-          {allLabels.map((label) => (
-            <SelectItem key={label} value={label}>
-              #{label}
-            </SelectItem>
-          ))}
-        </SelectPopup>
-      </Select>
-    </div>
-  );
+  return <ZemSpaceEffects />;
 }
 
 interface ZemFilterThread {
@@ -84,18 +20,16 @@ interface ZemFilterThread {
 }
 
 /**
- * Which threads the sidebar lists: the active space (or the All / Work / Personal filter when
- * Spaces is off), minus hidden projects, narrowed by the label filter. Null when nothing filters.
+ * Which threads the sidebar lists: the active space, minus hidden projects. Null when nothing
+ * filters.
  */
 export function useZemThreadFilter(): ((thread: ZemFilterThread) => boolean) | null {
   const projectFilter = useZemProjectFilter();
-  const labelFilter = useZemLabelFilter();
   const spaceFilter = useZemSpaceThreadFilter();
-  if (projectFilter === null && labelFilter === null && spaceFilter === null) return null;
+  if (projectFilter === null && spaceFilter === null) return null;
   return (thread) =>
     (spaceFilter === null || spaceFilter(thread)) &&
-    (projectFilter === null || projectFilter(thread.environmentId, thread.projectId)) &&
-    (labelFilter === null || labelFilter(`${thread.environmentId}:${thread.id}`));
+    (projectFilter === null || projectFilter(thread.environmentId, thread.projectId));
 }
 
 function useZemSpaceThreadFilter(): ((thread: ZemFilterThread) => boolean) | null {
@@ -151,15 +85,6 @@ export function useZemProjectFilter():
   return hiddenProjects.length === 0
     ? null
     : (environmentId, projectId) => !hiddenProjects.includes(`${environmentId}:${projectId}`);
-}
-
-/** Sidebar predicate on thread keys for the label filter: null when off or unset. */
-export function useZemLabelFilter(): ((threadKey: string) => boolean) | null {
-  const enabled = useZemFlag("threadLabels");
-  const labelFilter = useZemStore((state) => state.labelFilter);
-  const threadLabels = useZemStore((state) => state.threadLabels);
-  if (!enabled || labelFilter === null) return null;
-  return (threadKey) => threadLabels[threadKey]?.includes(labelFilter) ?? false;
 }
 
 // ── Image thumbnails in messages ──────────────────────────────────────────────
