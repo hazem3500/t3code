@@ -152,3 +152,10 @@ describe("migrateZemConfig to v7 without the tint and sidebar filter", () => {
     }
   });
 });
+
+describe("migrateZemConfig to v8 without the Jump palette", () => {
+  it("drops its switch, keeping the rest", () => {
+    const migrated = migrateZemConfig({ flags: { jumpPalette: true, spaces: true } }, 7);
+    expect(migrated.flags).toEqual({ spaces: true });
+  });
+});

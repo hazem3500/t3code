@@ -4,11 +4,10 @@ import "./zem.css";
 import { EnvironmentId, ProjectId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import { expect, it, vi } from "vite-plus/test";
-import { page, userEvent } from "vite-plus/test/browser";
+import { page } from "vite-plus/test/browser";
 
 import { render } from "../../test/render";
 import { useProjects, useQuietThreadShells } from "../state/entities";
-import { useThreadShells } from "./threadShells";
 import * as entities from "../state/entities";
 import * as environments from "../state/environments";
 import { makeThreadFixture } from "../test-fixtures";
@@ -18,11 +17,9 @@ import * as omb from "./omb";
 import { useZemStore } from "./store";
 import { ZemCosPanel, ZemFleetStrip } from "./ZemCos";
 import { ZemLabSettings } from "./ZemLabSettings";
-import { ZemJumpPalette } from "./ZemPalette";
 
 vi.mock("../state/assets", { spy: true });
 vi.mock("../state/entities", { spy: true });
-vi.mock("./threadShells", { spy: true });
 vi.mock("../state/environments", { spy: true });
 vi.mock("../state/session", { spy: true });
 vi.mock("../localApi", { spy: true });
@@ -105,7 +102,7 @@ const THEMES = ["light", "dark"] as const;
 function seed() {
   const state = useZemStore.getState();
   useZemStore.setState({
-    flags: { ...state.flags, jumpPalette: true, spaces: true, chiefOfStaff: true },
+    flags: { ...state.flags, spaces: true, chiefOfStaff: true },
     spaces: [
       { id: "work", name: "Work", icon: "briefcase", color: "blue", match: "acme" },
       { id: "personal", name: "Personal", icon: "leaf", color: "green", match: "" },
@@ -117,7 +114,6 @@ function seed() {
     spacesIntroduced: true,
   });
   vi.mocked(useProjects).mockReturnValue(PROJECTS);
-  vi.mocked(useThreadShells).mockReturnValue(THREADS);
   vi.mocked(useQuietThreadShells).mockReturnValue(THREADS);
 }
 
@@ -132,7 +128,7 @@ async function frame() {
   });
 }
 
-it("shoots Lab settings, palette and Chief of Staff at phone and desktop sizes", async () => {
+it("shoots Lab settings and Chief of Staff at phone and desktop sizes", async () => {
   using stack = new DisposableStack();
   const style = document.createElement("style");
   style.textContent = appCss;
@@ -174,15 +170,6 @@ it("shoots Lab settings, palette and Chief of Staff at phone and desktop sizes",
       }
 
       await page.viewport(width, height);
-
-      // The jump palette.
-      {
-        await using screen = await render(<ZemJumpPalette />);
-        await userEvent.keyboard("{Control>}{Alt>}j{/Alt}{/Control}");
-        await expect.element(screen.getByText("Invoices: CSV export")).toBeVisible();
-        await frame();
-        await page.screenshot({ path: `__screenshots__/polish-palette-${size}-${theme}.png` });
-      }
 
       // Ask Chief of Staff: the panel with a demo chat and a busy fleet.
       {

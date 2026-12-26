@@ -60,12 +60,6 @@ export const ZEM_SEARCH_ITEMS = [
     searchTerms: ["oz lab beta tabs open threads"],
   },
   {
-    id: "zem-jumpPalette",
-    title: "Jump palette",
-    to: LABS,
-    searchTerms: ["oz lab beta quick switch command palette"],
-  },
-  {
     id: "zem-threadLabels",
     title: "Thread labels",
     to: LABS,

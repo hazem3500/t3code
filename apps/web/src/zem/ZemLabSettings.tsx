@@ -42,15 +42,6 @@ const FLAG_GROUPS: readonly FlagGroup[] = [
         ],
       },
       {
-        flag: "jumpPalette",
-        title: "Jump palette",
-        description: "Type a few letters to jump to any recent thread.",
-        keys: [
-          ["⌘", "⌥", "J"],
-          ["Ctrl", "Alt", "J"],
-        ],
-      },
-      {
         flag: "threadLabels",
         title: "Labels",
         description: "Tag threads, then show one tag at a time in the sidebar.",
