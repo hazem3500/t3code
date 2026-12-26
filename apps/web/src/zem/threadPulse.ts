@@ -11,7 +11,9 @@ import type { PullRequestSummary } from "@t3tools/contracts/pullRequest";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
 import { threadTitleTextFromPrompt } from "@t3tools/client-runtime/operations";
 import { markdownPlainText } from "../components/chat/timelineMinimapItems";
+import { filterVisibleThreadListThreads } from "@t3tools/client-runtime/state/thread-list";
 import { msg, type Msg } from "gt-react";
+import { zemLogoNames } from "./projectLogos";
 import type { ThreadStuck } from "./threadStuck";
 
 /** What a thread is doing. "stuck" comes from `threadStuck` (zem/threadStuck.ts). */
@@ -133,6 +135,45 @@ export function threadPulseStatus(
   return prs.some((pr) => pr.state === "open") ? "pr-waiting" : "done";
 }
 
+/** Whether the status sidebar lists the thread under Needs you: its own status, or its host struggling. */
+export function isPulseNeedsYou(thread: PulseThread, hostStruggling: boolean): boolean {
+  return hostStruggling || threadPulseStatus(thread) === "needs-you";
+}
+
+/**
+ * Threads waiting on you per space, counted the way the status sidebar fills Needs you: archived
+ * threads, those shown under a parent, moved copies and empty drafts never count.
+ */
+export function pulseNeedsYouBySpace<
+  T extends PulseThread &
+    Pick<EnvironmentThreadShell, "archivedAt" | "environmentId" | "id" | "lineage" | "title"> & {
+      readonly source: Pick<EnvironmentThreadShell["source"], "latestVisibleMessage">;
+      readonly projectId: string;
+    },
+>(
+  threads: readonly T[],
+  options: {
+    readonly delegatedUnderParent: ReadonlySet<string>;
+    readonly spaceOf: (thread: T) => string | null;
+    readonly hostStruggling: (thread: T) => boolean;
+    /** The sidebar's own filters that are not about the space: hidden projects, the label filter. */
+    readonly listed?: ((thread: T) => boolean) | undefined;
+  },
+): Record<string, number> {
+  const counts: Record<string, number> = {};
+  const visible = filterVisibleThreadListThreads(
+    options.listed ? threads.filter(options.listed) : threads,
+    { delegatedUnderParent: options.delegatedUnderParent },
+  );
+  for (const thread of visible) {
+    if (isEmptyPulseDraft(thread)) continue;
+    if (!isPulseNeedsYou(thread, options.hostStruggling(thread))) continue;
+    const space = options.spaceOf(thread);
+    if (space !== null) counts[space] = (counts[space] ?? 0) + 1;
+  }
+  return counts;
+}
+
 export function shouldTidyPulsePin(
   before: { status: ThreadPulseStatus; knownOpen: boolean },
   status: ThreadPulseStatus,
@@ -149,8 +190,48 @@ export function shouldTidyPulsePin(
 const escapeRegExp = (value: string) => value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 /**
+ * Every name a thread title may lead with for a project: its display name and title, the repository's
+ * name, "owner/name" and canonical key, and the folder it lives in.
+ */
+export function projectPrefixNames(
+  project: {
+    readonly title?: string | null | undefined;
+    readonly workspaceRoot?: string | null | undefined;
+    readonly repositoryIdentity?:
+      | {
+          readonly canonicalKey?: string | null | undefined;
+          readonly displayName?: string | null | undefined;
+          readonly owner?: string | null | undefined;
+          readonly name?: string | null | undefined;
+        }
+      | null
+      | undefined;
+  } | null,
+  displayName: string | null,
+): string[] {
+  const identity = project?.repositoryIdentity;
+  const lastPart = (value: string | null | undefined) =>
+    value?.split(/[\\/]+/u).findLast(Boolean) ?? null;
+  const names = [
+    displayName,
+    project?.title,
+    identity?.displayName,
+    identity?.name,
+    identity?.owner && identity.name ? `${identity.owner}/${identity.name}` : null,
+    identity?.canonicalKey,
+    lastPart(identity?.canonicalKey),
+    lastPart(project?.workspaceRoot),
+    ...(project?.title && project.workspaceRoot
+      ? zemLogoNames({ title: project.title, workspaceRoot: project.workspaceRoot })
+      : []),
+  ];
+  return [...new Set(names.filter((name): name is string => Boolean(name?.trim())))];
+}
+
+/**
  * The title without a leading project name, for rows that show the project's logo: "Atlas: x",
- * "#Atlas | x", "Atlas - x" and "Atlas x" all become "X". A title that is only the name stays whole.
+ * "#Atlas | x", "Atlas - x", "Atlas / x" and "Atlas x" all become "X", whatever the case. A title
+ * that is only the name stays whole.
  */
 export function stripProjectPrefix(
   title: string,
@@ -162,11 +243,12 @@ export function stripProjectPrefix(
     .toSorted((a, b) => b.length - a.length)) {
     if (name === "") continue;
     const match = new RegExp(
-      `^#?\\s*${escapeRegExp(name)}(?:\\s*[:|\\-\\u2013\\u2014]+\\s*|\\s+)(?=\\S)`,
+      `^#?\\s*${escapeRegExp(name)}(?:\\s*[:|/\\u00b7\\-\\u2013\\u2014]+\\s*|\\s+)(?=\\S)`,
       "iu",
     ).exec(full);
     if (match) {
       const rest = full.slice(match[0].length);
+      if (!/[\p{L}\p{N}]/u.test(rest)) return full;
       return rest.charAt(0).toLocaleUpperCase() + rest.slice(1);
     }
   }
