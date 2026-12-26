@@ -34,8 +34,16 @@ const DESKTOP_ORIGINS = ["t3code://app", "t3code-dev://app"];
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const MAX_UPLOAD = 25 * 1024 * 1024;
 const MAX_ATTACHMENTS = 6;
-// Only tags the bridge writes from its own uploads may reach the bot.
-const FORGED_TAG = /<attached-(image|file)/i;
+// Only tags the bridge writes from its own uploads may reach the bot. Text is normalized first,
+// so spaced, zero-width, fullwidth or entity-encoded spellings of the tag are refused too.
+const FORGED_TAG = /<\s*\/?\s*attached[\s_-]*(image|file)/i;
+function forgedTag(text) {
+  const plain = String(text)
+    .normalize("NFKC")
+    .replace(/[\u00ad\u200b-\u200f\u2060-\u2064\ufeff]/g, "")
+    .replace(/&(lt|#0*60|#x0*3c);?/gi, "<");
+  return FORGED_TAG.test(plain);
+}
 const IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/webp", "image/gif"]);
 const SESSION_TTL_MS = 15_000;
 const UPLOAD_TTL_MS = 60 * 60 * 1000;
@@ -550,7 +558,7 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
       }
       if (text.length > MAX_TEXT)
         return (reply(res, req, 413, { error: "Message is too long." }), true);
-      if (FORGED_TAG.test(text))
+      if (forgedTag(text) || forgedTag(title))
         return (reply(res, req, 400, { error: "That message cannot be sent." }), true);
       const sendId =
         typeof body.sendId === "string" && ID.test(body.sendId) ? body.sendId : undefined;
@@ -633,7 +641,7 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
       const token = needToken(cfg);
       const body = await readBody(req);
       const text = String(body.text || "").trim();
-      if (FORGED_TAG.test(text))
+      if (forgedTag(text))
         return (reply(res, req, 400, { error: "That message cannot be sent." }), true);
       const sendId =
         typeof body.sendId === "string" && ID.test(body.sendId) ? body.sendId : undefined;
@@ -761,7 +769,11 @@ async function handle(req, res, { env = process.env, fetchImpl = fetch } = {}) {
             : "The bridge failed.";
     reply(res, req, status === 401 ? 409 : status, {
       error: message,
-      ...(error.code ? { code: error.code } : error.upstream === 401 ? { code: "not_paired" } : {}),
+      ...(error.expose && error.code
+        ? { code: error.code }
+        : error.upstream === 401
+          ? { code: "not_paired" }
+          : {}),
     });
   }
   return true;
