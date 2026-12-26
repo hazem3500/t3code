@@ -39,6 +39,7 @@ export const ZEM_FLAGS = [
   "chiefOfStaff",
   "spaces",
   "projectLogos",
+  "threadPulse",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -95,6 +96,7 @@ export interface ZemConfig {
   readonly pinsMigrated: boolean;
   /** The calm sidebar setup (Done folded away) ran once, the first time Spaces was on. */
   readonly spacesIntroduced: boolean;
+  readonly pulseKeepPinned: readonly string[];
 }
 
 export interface ZemState extends ZemConfig {
@@ -135,15 +137,16 @@ export const ZEM_DEFAULTS: ZemConfig = {
   spacePins: {},
   pinsMigrated: false,
   spacesIntroduced: false,
+  pulseKeepPinned: [],
 };
 
 /** Kept small: the newest links win. */
 const BOARD_LINKS_MAX = 300;
 
-const ALL_OFF = Object.fromEntries(ZEM_FLAGS.map((flag) => [flag, false])) as Record<
-  ZemFlag,
-  boolean
->;
+/** Beta flags start off; the status sidebar is the one that starts on. */
+const FLAG_DEFAULTS = Object.fromEntries(
+  ZEM_FLAGS.map((flag) => [flag, flag === "threadPulse"]),
+) as Record<ZemFlag, boolean>;
 
 export function migrateZemConfig(persisted: unknown, version: number): ZemState {
   let saved = { ...(persisted as Partial<ZemState> | null) };
@@ -221,7 +224,7 @@ export const useZemStore = create<ZemState>()(
   persist(
     (set) => ({
       ...ZEM_DEFAULTS,
-      flags: ALL_OFF,
+      flags: FLAG_DEFAULTS,
       boardOpen: false,
       kanbanOpen: false,
       setFlag: (flag, on) => set((state) => ({ flags: { ...state.flags, [flag]: on } })),
@@ -256,9 +259,9 @@ export const useZemStore = create<ZemState>()(
         return {
           ...current,
           ...saved,
-          // A flag added later starts off; unknown saved flags are dropped.
+          // A flag added later starts at its default; unknown saved flags are dropped.
           flags: Object.fromEntries(
-            ZEM_FLAGS.map((flag) => [flag, saved.flags?.[flag] === true]),
+            ZEM_FLAGS.map((flag) => [flag, saved.flags?.[flag] ?? FLAG_DEFAULTS[flag]]),
           ) as Record<ZemFlag, boolean>,
         };
       },

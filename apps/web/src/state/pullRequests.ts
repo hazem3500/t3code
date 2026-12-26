@@ -4,7 +4,12 @@ import {
   type MergedPullRequestList,
 } from "@t3tools/client-runtime/pull-request-list-merge";
 import type { EnvironmentProject } from "@t3tools/client-runtime/state/shell";
-import { scopeProjectRef } from "@t3tools/client-runtime/environment";
+import {
+  scopedThreadKey,
+  scopeProjectRef,
+  scopeThreadRef,
+} from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useAtomValue } from "@effect/atom-react";
 import { sourceControlClients } from "@t3tools/client-runtime/source-control-clients";
 import {
@@ -900,6 +905,84 @@ export function useLinkedThreadPullRequestSummary(
   link: LinkedPullRequestIdentity | null,
 ) {
   return useAtomValue(linkedThreadPullRequestSummaryAtom(environmentId, projectId, link));
+}
+
+const emptyThreadPulsePullRequests = Atom.make<
+  ReadonlyArray<import("../zem/threadPulse").PulsePullRequest>
+>([]);
+const threadPulseKey = (
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  links: ReadonlyArray<ThreadPullRequestLink>,
+) => JSON.stringify([environmentId, projectId, links]);
+const threadPulsePullRequests = Atom.family((key: string) => {
+  const [environmentId, projectId, links] = JSON.parse(key) as [
+    EnvironmentId,
+    ProjectId,
+    ReadonlyArray<ThreadPullRequestLink>,
+  ];
+  return Atom.make((get) =>
+    links
+      .filter((link) => link.source !== "stack-dismissed")
+      .map((link) => {
+        const summary =
+          get(linkedThreadPullRequestSummaryAtom(environmentId, projectId, link)) ?? link.snapshot;
+        return {
+          number: link.number,
+          repository: link.repository,
+          state: summary?.state ?? ("open" as const),
+          linkedAt: link.linkedAt,
+          stateKnown: summary !== undefined && summary !== null,
+          checksState: summary?.checksState,
+        };
+      }),
+  ).pipe(Atom.withEquality((a, b) => JSON.stringify(a) === JSON.stringify(b)));
+});
+
+export function useThreadPulsePullRequests(
+  environmentId: EnvironmentId,
+  projectId: ProjectId,
+  links: ReadonlyArray<ThreadPullRequestLink> | undefined,
+) {
+  return useAtomValue(
+    links?.length
+      ? threadPulsePullRequests(threadPulseKey(environmentId, projectId, links))
+      : emptyThreadPulsePullRequests,
+  );
+}
+
+const threadPulsePullRequestsByThread = Atom.family((key: string) => {
+  const threads = JSON.parse(key) as ReadonlyArray<readonly [threadKey: string, pulseKey: string]>;
+  return Atom.make(
+    (get) =>
+      new Map(
+        threads.map(([thread, pulseKey]) => [thread, get(threadPulsePullRequests(pulseKey))]),
+      ),
+  );
+});
+
+/** The same live state the rows read, so the list groups a thread the way its row shows it. */
+export function useThreadPulsePullRequestsByThread(
+  threads: ReadonlyArray<
+    Pick<EnvironmentThreadShell, "environmentId" | "id" | "projectId" | "pullRequests">
+  >,
+) {
+  return useAtomValue(
+    threadPulsePullRequestsByThread(
+      JSON.stringify(
+        threads.flatMap((thread) =>
+          thread.pullRequests.length === 0
+            ? []
+            : [
+                [
+                  scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+                  threadPulseKey(thread.environmentId, thread.projectId, thread.pullRequests),
+                ],
+              ],
+        ),
+      ),
+    ),
+  );
 }
 
 const emptyThreadPullRequestBadge = Atom.make(null);

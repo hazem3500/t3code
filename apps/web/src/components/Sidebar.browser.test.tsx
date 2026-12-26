@@ -47,12 +47,14 @@ import {
 import { projectFaviconUrlAtom } from "../state/assets";
 import { useEnvironmentIdentities } from "../state/environments";
 import { useOrchestrationCommand } from "../state/use-orchestration-command";
+import { useEnvironmentScope } from "../state/session";
 import { useThreadRunningTerminalIds } from "../state/terminalSessions";
 import { useTerminalUiStateStore } from "../terminalUiStateStore";
 import { useThreadSelectionStore } from "../threadSelectionStore";
 import { useUiStateStore } from "../uiStateStore";
 import type { Project } from "../types";
 import Sidebar from "./Sidebar";
+import { useZemStore } from "../zem/store";
 import { THREAD_JUMP_HINT_SHOW_DELAY_MS } from "./Sidebar.logic";
 import { SortableThreadRow } from "./sidebar/SidebarThreadRow";
 import { SharedTooltipProvider } from "./ui/shared-tooltip";
@@ -311,6 +313,84 @@ function threadShell(projectId: ProjectId, index: number): EnvironmentThreadShel
     title: `Thread ${index}`,
   });
 }
+
+// The status sidebar starts on; the other sidebar tests cover the classic list.
+useZemStore.setState({ flags: { ...useZemStore.getState().flags, threadPulse: false } });
+
+describe("status sidebar", () => {
+  it.each([false, true])(
+    "groups rows and keeps pinned actions with status mode %s",
+    async (enabled) => {
+      using stack = new DisposableStack();
+      const initial = useZemStore.getState();
+      stack.defer(() => useZemStore.setState(initial, true));
+      useZemStore.setState({ flags: { ...initial.flags, threadPulse: enabled } });
+      const web = project("web");
+      const thread = {
+        ...threadShell(web.id, 0),
+        title: "web: review the changes",
+        pinnedAt: "2026-12-13T10:00:00Z",
+      };
+      const api = project("api");
+      const waiting = { ...threadShell(api.id, 1), hasPendingUserInput: true };
+      vi.mocked(useServerConfigEnvironmentIds).mockReturnValue(new Set([web.environmentId]));
+      using _scope = vi.mocked(useEnvironmentScope).mockReturnValue(true);
+      stack.defer(() => vi.mocked(useServerConfigEnvironmentIds).mockReset());
+      const threadRef = scopeThreadRef(thread.environmentId, thread.id);
+      vi.mocked(useProjects).mockReturnValue([web, api]);
+      vi.mocked(useQuietThreadShells).mockReturnValue([thread, waiting]);
+      vi.mocked(useThreadRouteTarget).mockReturnValue({ kind: "server", threadRef });
+      vi.mocked(useHandleNewThread).mockReturnValue({
+        activeDraftThread: null,
+        activeThread: null,
+        defaultProjectRef: null,
+        defaultProjectFallbackReady: true,
+        handleNewThread: vi.fn(),
+        routeDraftId: null,
+        routeThreadRef: threadRef,
+      });
+      const style = document.createElement("style");
+      style.textContent = appCss;
+      document.head.append(style);
+      stack.defer(() => style.remove());
+      await using screen = await render(
+        <SidebarProvider>
+          <Sidebar routeReveal={{ observedKey: null, pendingKey: null }} />
+        </SidebarProvider>,
+      );
+      expect(
+        [...document.querySelectorAll(".sidebar-drag-boundary-label")].map((el) => el.textContent),
+      ).toEqual(enabled ? ["Pinned"] : []);
+      expect(
+        [...document.querySelectorAll('[data-testid^="sidebar-status-"]')].map(
+          (el) => el.textContent,
+        ),
+      ).toEqual(enabled ? ["Needs you1"] : []);
+      const title = screen.getByText(enabled ? "Review the changes" : thread.title, {
+        exact: true,
+      });
+      await expect.element(title).toBeInTheDocument();
+      expect(
+        [...document.querySelectorAll('[data-zem="thread-pulse-subtitle"]')].map(
+          (el) => el.textContent,
+        ),
+      ).toEqual(enabled ? ["Asked you a question"] : []);
+      const button = screen.getByRole("button", { name: "Unpin thread", exact: true });
+      const pin = button.element();
+      expect(getComputedStyle(pin).opacity).toBe("1");
+      if (enabled) {
+        expect(pin.className).toContain("text-primary");
+        expect(title.element().className).toContain("line-clamp-2");
+      }
+      await userEvent.hover(title);
+      await userEvent.unhover(title);
+      expect(document.querySelectorAll("[data-zem-status]").length).toBe(enabled ? 2 : 0);
+      expect(document.querySelectorAll('[data-zem="sidebar-footer-rule"]').length).toBe(
+        enabled ? 1 : 0,
+      );
+    },
+  );
+});
 
 describe("sidebar render isolation", () => {
   // regression: #33100 Cmd+J re-rendered every sidebar row, which took hundreds of ms with many threads

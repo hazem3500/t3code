@@ -73,6 +73,8 @@ export interface ZemSwitcherProps {
   /** The tab that just took the sidebar glows once; seq restarts the glow on the same tab. */
   landed?: { readonly id: string; readonly seq: number } | null | undefined;
   waiting: Readonly<Record<string, number>>;
+  /** A plain dot instead of the count: something waits there, which is all the switcher says. */
+  dot?: boolean | undefined;
   keyLabel: (index: number) => string;
   onPick: (id: string) => void;
   onAdd: (anchor: HTMLElement) => void;
@@ -146,13 +148,21 @@ export function ZemSpaceSwitcherView(props: ZemSwitcherProps) {
             {/* Icon only: the header right above names the space, so a label here repeated it and got cut. */}
             {entry.icon}
             {!selected && waiting > 0 ? (
-              <span
-                aria-hidden
-                data-zem="space-badge"
-                className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-3xs leading-none font-semibold tabular-nums"
-              >
-                {waiting}
-              </span>
+              props.dot ? (
+                <span
+                  aria-hidden
+                  data-zem="space-badge"
+                  className="absolute top-0.5 right-0.5 size-2 rounded-full bg-warning ring-2 ring-background"
+                />
+              ) : (
+                <span
+                  aria-hidden
+                  data-zem="space-badge"
+                  className="absolute -top-0.5 -right-0.5 flex h-3.5 min-w-3.5 items-center justify-center rounded-full bg-warning px-1 text-3xs leading-none font-semibold tabular-nums"
+                >
+                  {waiting}
+                </span>
+              )
             ) : null}
           </button>
         );
