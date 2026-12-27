@@ -31,8 +31,9 @@ function loadFaces(): Promise<OzFaces> {
     script.async = true;
     script.onload = () => {
       const faces = (globalThis as { OzFaces?: OzFaces }).OzFaces;
-      if (faces) resolve(faces);
-      else reject(new Error("Bot faces did not load"));
+      if (faces) return resolve(faces);
+      loading = null;
+      reject(new Error("Bot faces did not load"));
     };
     script.onerror = () => {
       loading = null;
@@ -58,6 +59,7 @@ export function BotFace({
   size,
   label,
   className,
+  follow = false,
 }: {
   body: string | null | undefined;
   color: string | null | undefined;
@@ -65,6 +67,8 @@ export function BotFace({
   size: number;
   label: string;
   className?: string;
+  /** Eyes follow the pointer; off by default because each following face listens to every mouse move. */
+  follow?: boolean;
 }) {
   const host = useRef<HTMLSpanElement>(null);
   const face = useRef<MountedFace | null>(null);
@@ -79,6 +83,7 @@ export function BotFace({
         ...(color ? { color } : {}),
         face: currentMood(),
         label,
+        follow,
       });
     });
     return () => {
@@ -86,7 +91,7 @@ export function BotFace({
       face.current?.destroy();
       face.current = null;
     };
-  }, [body, color, label]);
+  }, [body, color, label, follow]);
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- hands a new mood to the mounted engine
   useEffect(() => {
     face.current?.set(mood);

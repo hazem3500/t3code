@@ -17,7 +17,9 @@ export function ZemSidebarSlot(props: Parameters<typeof ThreadSidebar>[0]) {
 /** The chat covers the main area; the thread underneath stays mounted and keeps its place. */
 export function ZemMainSlot({ children }: { children: ReactNode }) {
   const stage = useZemFlag("stage");
-  const chiefOpen = useStageChief((state) => state.open) && stage;
+  // The chat sends the open thread to the bridge, so it waits for the chat's own security switch.
+  const chat = useZemFlag("cosChat");
+  const chiefOpen = useStageChief((state) => state.open) && stage && chat;
   return (
     <>
       <div style={{ display: chiefOpen ? "none" : "contents" }}>{children}</div>

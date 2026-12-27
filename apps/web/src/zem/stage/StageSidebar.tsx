@@ -24,6 +24,7 @@ import { useProjects, useQuietThreadShells } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
 import type { ZemFleetBot } from "../omb";
+import { useZemFlag } from "../store";
 import { BotFace, moodOf } from "./BotFace";
 import { closeStageChief, openStageChief, useStageChief } from "./chief";
 import { buildStageList, stageProjectKey, stageWord } from "./stageList";
@@ -46,6 +47,7 @@ export default function StageSidebar() {
   const nowMinute = useNowMinute();
   const crew = useStageCrew();
   const chiefOpen = useStageChief((state) => state.open);
+  const chatAllowed = useZemFlag("cosChat");
   const shown = useShownThreadRouteTarget().shownTarget;
   const activeKey =
     !chiefOpen && shown?.kind === "server" ? scopedThreadKey(shown.threadRef) : null;
@@ -126,6 +128,7 @@ export default function StageSidebar() {
           <button
             type="button"
             className="zs-chief"
+            disabled={!chatAllowed}
             data-active={chiefOpen ? "" : undefined}
             onClick={() => {
               leave();
