@@ -70,6 +70,39 @@ Fallback: open the server's own address (stock UI). To remove it, stop the servi
 | Thread tabs        | Tab bar above the chat, kept per space. Ctrl/Cmd+click a sidebar thread to open a tab. Mod+Alt+←/→ or 1–9 to switch, Mod+Alt+W to close, drag to reorder. A settled thread's tab closes once you leave it.                                                                                                                                                                                                                                                                                                                                                                                                                            |
 | Spaces             | Arc-style spaces you make yourself, each with its own projects, colour and icon. Switch at the foot of the sidebar, with a sideways swipe, Ctrl+1–9 (Alt+Shift+1–9 off Mac) or Ctrl+0 for All. Work defaults to blue and Personal to green. Each space keeps its own tabs, and switching brings back the tab you last had open there. All shows every space's tabs in space order. With both on, Mod+Alt+←/→ moves between tabs and adding Shift moves between spaces.                                                                                                                                                                |
 | Ask Chief of Staff | A right-panel tab that asks your OpenMausBot Chief of Staff about the thread. Pair it in Settings → Labs → Oz Lab: Panels.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                            |
+| Chief of Staff chat | Off until a security review passes. A button on every screen that opens your real Chief of Staff conversation (the same one as in OpenMausBot, not a copy), with pictures and files. A floating panel on desktop, a bottom sheet you can drag away on a phone. Sending from a thread adds its title, project, PR and state. Needs the Chief of Staff pairing and a sign-in on the Oz Lab address. |
+
+## The OpenMausBot bridge (`/zem/omb`)
+
+`omb-bridge.cjs` runs inside `zem-web.js` and is the only place that holds the OpenMausBot
+pairing token (a file only your user can read, outside any repo). The web build calls same-origin
+`/zem/omb/...` routes and never sees a key. A request is answered only when all of these hold:
+
+1. The host opted in with `ZEM_OMB_LOGINS` (otherwise the bridge answers 503).
+2. It came through `tailscale serve` from a listed tailnet login. The login header is trusted
+   only on a loopback connection. `ZEM_OMB_ALLOW_LOOPBACK=1` skips the login for local requests,
+   is for development only, and is ignored when forwarding headers (`X-Forwarded-For` and kin)
+   are present.
+3. It carries the `X-Zem-Omb` header and a same-origin or exact desktop-app `Origin`
+   (`t3code://app`, `t3code-dev://app`; CORS answers name only those, never `*`, no credentials).
+4. It carries a live T3 session for this environment with `orchestration:operate` (cookie or
+   bearer token, checked against the T3 server's own `/api/auth/session` over loopback and cached
+   for 15 s), **or**, for the desktop app, which has no cookie for this address, a device token.
+
+A device token comes from a one-time code. On the Oz Lab host run `node zem-devices.cjs code`
+(add `--tell-bot` to also tell the Chief of Staff that a code was minted; the code itself is
+only printed in the terminal). Minting a code also clears the wrong-code lockout. The code works once and expires in 10 minutes; five wrong
+tries in ten minutes lock pairing for the rest of that window. The app enters it, gets its own
+token and sends it as `X-Zem-Omb-Token`. The token reaches only the chat routes (health, `/cos`,
+`/upload`, pictures), never pairing, the fleet or other routes. The host keeps only SHA-256
+hashes (`ZEM_OMB_DEVICES_FILE`, mode 0600), and a token stops working after 30 idle days or 90 days in all.
+`zem-devices.cjs list` shows paired devices and when each expires and `revoke <id|all>` cuts one off at once. Copy
+`omb-bridge.cjs`, `omb-devices.cjs` and `zem-devices.cjs` next to `zem-web.js`.
+
+The bridge never logs message text, file names or credentials. Files go up through `/upload` and
+a send may only name files that route returned (text containing an `<attached-image` or
+`<attached-file` tag is refused); pictures come back through `/attachment/<name>`, only for
+names the bridge itself returned, as PNG, JPEG, WebP or GIF only.
 
 ## Build it yourself
 

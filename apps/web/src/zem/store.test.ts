@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 
 import { zemProjectSpace } from "./spaces";
-import { migrateZemConfig } from "./store";
+import { migrateZemConfig, useZemStore } from "./store";
 
 describe("migrateZemConfig from v1", () => {
   const workMatch = (saved: object, version: number) =>
@@ -202,5 +202,12 @@ describe("migrateZemConfig to v10 without image previews", () => {
   it("drops the switch, keeping the rest", () => {
     const migrated = migrateZemConfig({ flags: { imagePreviews: true, spaces: true } }, 9);
     expect(migrated.flags).toEqual({ spaces: true });
+  });
+});
+
+describe("Chief of Staff chat switch", () => {
+  it("starts off until its security review passes", () => {
+    expect(useZemStore.getState().flags.cosChat).toBe(false);
+    expect(useZemStore.getState().flags.spaces).toBe(true);
   });
 });
