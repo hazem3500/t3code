@@ -11,12 +11,14 @@
 import * as NodeChildProcess from "node:child_process";
 import * as NodeFSP from "node:fs/promises";
 import * as NodeNet from "node:net";
+import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { issuePairingCredential, startShowcaseEnvironments } from "../../mobile-showcase.ts";
 import { SHOWCASE_ENVIRONMENTS } from "../../mobile-showcase-environment.ts";
 
-const rootDir = NodePath.resolve(process.argv[2] ?? ".zem-sample");
+// Outside the checkout, so syncing the checkout never touches the sample data.
+const rootDir = NodePath.resolve(process.argv[2] ?? NodePath.join(NodeOS.homedir(), ".zem-sample"));
 const webPort = Number(process.env.PORT ?? 5733);
 const children: NodeChildProcess.ChildProcess[] = [];
 const stop = () => {
@@ -56,9 +58,14 @@ NodeNet.createServer((socket) => {
   socket.on("error", () => upstream.destroy());
   upstream.on("error", () => socket.destroy());
 }).listen(RELAY_PORT, "127.0.0.1");
-const credential = await issuePairingCredential(environment.baseDir);
 const previewUrl = process.env.OZ_BOAT_PREVIEW_URL ?? `http://127.0.0.1:${webPort}/`;
-const signIn = new URL(previewUrl);
-signIn.hash = new URLSearchParams([["token", credential]]).toString();
-process.stdout.write(`sample server on ${environment.port}\nsign in: ${signIn.toString()}\n`);
+process.stdout.write(`sample server on ${environment.port}\n`);
+// Each sign-in link works once; a few spares let fresh browsers sign in to this throwaway server.
+for (let index = 0; index < 8; index += 1) {
+  const signIn = new URL(previewUrl);
+  signIn.hash = new URLSearchParams([
+    ["token", await issuePairingCredential(environment.baseDir)],
+  ]).toString();
+  process.stdout.write(`sign in: ${signIn.toString()}\n`);
+}
 
