@@ -1,29 +1,33 @@
 /**
- * Oz Lab Stage: the two places it takes over in T3's layout, the sidebar and the main area.
- * With the Stage switch off both hand back T3's own views untouched.
+ * Oz Lab Stage: the two places it takes over in T3's layout, the sidebar (our rail) and the main
+ * area (Home or the lead bot's chat over the thread). With the Stage switch off both hand back
+ * T3's own views untouched.
  */
 import type { ReactNode } from "react";
 
 import ThreadSidebar from "../../components/Sidebar";
+import { useSidebarMobile } from "../../components/ui/sidebar";
 import { useZemFlag } from "../store";
-import { useStageChief } from "./chief";
 import StageChief from "./StageChief";
-import StageSidebar from "./StageSidebar";
+import StageHome from "./StageHome";
+import StageRail, { StageTabBar } from "./StageRail";
+import { useShownStageView } from "./view";
 
 export function ZemSidebarSlot(props: Parameters<typeof ThreadSidebar>[0]) {
-  return useZemFlag("stage") ? <StageSidebar /> : <ThreadSidebar {...props} />;
+  return useZemFlag("stage") ? <StageRail /> : <ThreadSidebar {...props} />;
 }
 
-/** The chat covers the main area; the thread underneath stays mounted and keeps its place. */
+/** Our screens cover the main area; the thread underneath stays mounted and keeps its place. */
 export function ZemMainSlot({ children }: { children: ReactNode }) {
-  const stage = useZemFlag("stage");
-  // The chat sends the open thread to the bridge, so it waits for the chat's own security switch.
-  const chat = useZemFlag("cosChat");
-  const chiefOpen = useStageChief((state) => state.open) && stage && chat;
+  const { isMobile } = useSidebarMobile();
+  const view = useShownStageView();
   return (
     <>
-      <div style={{ display: chiefOpen ? "none" : "contents" }}>{children}</div>
-      {chiefOpen ? <StageChief /> : null}
+      <div style={{ display: view ? "none" : "contents" }}>{children}</div>
+      {view === "home" ? <StageHome /> : null}
+      {view === "chief" ? <StageChief /> : null}
+      {/* On a thread, T3's own phone header leads back through the list. */}
+      {view && isMobile ? <StageTabBar /> : null}
     </>
   );
 }
