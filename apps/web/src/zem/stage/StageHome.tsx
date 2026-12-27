@@ -6,6 +6,7 @@
  */
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { useRouter } from "@tanstack/react-router";
 import { ArrowUpIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
@@ -58,6 +59,24 @@ export default function StageHome() {
   const running = words.filter(({ word }) => word.text === "working");
   const [current, ...rest] = list.now;
   const others = rest.slice(0, 3);
+  const midnight = new Date(nowMs).setHours(0, 0, 0, 0);
+  const onScreen = new Set([current, ...others].map((thread) => thread?.id));
+  const doneToday = words
+    .filter(
+      ({ thread, word }) =>
+        !onScreen.has(thread.id) &&
+        word.tone !== "you" &&
+        word.text !== "working" &&
+        word.text !== "failed" &&
+        word.text !== "at limit" &&
+        Date.parse(resolveThreadActivityTimestamp(thread)) >= midnight,
+    )
+    .toSorted(
+      (a, b) =>
+        Date.parse(resolveThreadActivityTimestamp(b.thread)) -
+        Date.parse(resolveThreadActivityTimestamp(a.thread)),
+    )
+    .slice(0, 6);
   const team = crew.chief ? [crew.chief, ...crew.others] : crew.others;
   const defaultProject = newThread.defaultProjectRef
     ? projectByKey.get(
@@ -90,13 +109,8 @@ export default function StageHome() {
   const headline = current
     ? `You're on ${current.title || "an untitled thread"}.`
     : "Nothing is running right now.";
-  const date = new Date(nowMs).toLocaleString(undefined, {
-    weekday: "long",
-    day: "numeric",
-    month: "short",
-    hour: "2-digit",
-    minute: "2-digit",
-  });
+  const at = new Date(nowMs);
+  const date = `${at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })} · ${at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
 
   const quiet = [
     waiting.length > 0
@@ -144,7 +158,7 @@ export default function StageHome() {
 
   return (
     <main data-zem="stage-home" className="zs-home">
-      <div className="zs-home-grid">
+      <div className="zs-home-grid" data-single={doneToday.length === 0 ? "" : undefined}>
         <header className="zs-hello">
           {crew.chief ? (
             <BotFace
@@ -235,6 +249,29 @@ export default function StageHome() {
             {others.length > 0 ? (
               <div className="zs-home-tiles">{others.map((thread) => workCard(thread, false))}</div>
             ) : null}
+          </section>
+        ) : null}
+        {doneToday.length > 0 ? (
+          <section className="zs-home-side" aria-label="Done today">
+            <h2 className="zs-home-head">
+              <i className="zs-home-dot" aria-hidden />
+              Done today
+            </h2>
+            <ul className="zs-home-done">
+              {doneToday.map(({ thread }) => (
+                <li key={thread.id}>
+                  <button type="button" onClick={() => openThread(thread)}>
+                    <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
+                    <span className="zs-home-time">
+                      {new Date(resolveThreadActivityTimestamp(thread)).toLocaleTimeString(
+                        undefined,
+                        { hour: "2-digit", minute: "2-digit" },
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
           </section>
         ) : null}
       </div>

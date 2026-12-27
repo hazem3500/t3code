@@ -591,6 +591,50 @@
 .zs-home-word[data-tone="fresh"] {
   color: var(--zs-fg);
 }
+.zs-home-grid[data-single] {
+  grid-template-columns: minmax(0, 1fr);
+  max-width: 820px;
+}
+.zs-home-side {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-width: 0;
+}
+.zs-home-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.zs-home-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: oklch(0.77 0.14 155);
+}
+.zs-home-done button {
+  display: flex;
+  align-items: baseline;
+  gap: var(--zs-3);
+  width: 100%;
+  padding: 9px 10px;
+  margin: 0 -10px;
+  border-radius: var(--zs-r-control);
+  text-align: left;
+  font-size: var(--zs-t-ui);
+  transition: background-color var(--zs-quick);
+}
+.zs-home-done .zs-home-title {
+  flex: 1;
+  white-space: nowrap;
+  font-weight: 400;
+}
+.zs-home-time {
+  flex: none;
+  font-size: var(--zs-t-sub);
+  color: var(--zs-muted);
+  font-variant-numeric: tabular-nums;
+}
 .zs-home-tiles {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -599,6 +643,9 @@
 @media (hover: hover) and (pointer: fine) {
   .zs-quietline button:hover {
     color: var(--zs-fg);
+  }
+  .zs-home-done button:hover {
+    background: var(--zs-s1);
   }
   .zs-home-current:hover,
   .zs-home-tile:hover {
