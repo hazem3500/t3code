@@ -1,4 +1,5 @@
 import { useProjects, useQuietThreadShells } from "../state/entities";
+import { ZemCosChat } from "./ZemCosChat";
 import { ZemSpaceEffects, useZemSpaceOf } from "./ZemSpaces";
 import { ZEM_ALL_SPACE, zemProjectSpace, zemResolveSpace } from "./spaces";
 import { useZemFlag, useZemStore, zemProjectKey } from "./store";
@@ -7,7 +8,12 @@ import "./zem.css";
 
 /** Global Oz Lab pieces. Mounted once beside the sidebar layout. */
 export function ZemGlobal() {
-  return <ZemSpaceEffects />;
+  return (
+    <>
+      <ZemSpaceEffects />
+      <ZemCosChat />
+    </>
+  );
 }
 
 interface ZemFilterThread {
