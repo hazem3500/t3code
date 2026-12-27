@@ -171,6 +171,10 @@
     display: none;
   }
 }
+/* On a phone our screens have the bottom bar instead. */
+:root[data-zem-stage]:has(.zs-home, .zs-chief-view) [data-sidebar-control] {
+  display: none;
+}
 
 .zs-shell {
   display: flex;
@@ -616,7 +620,7 @@
   display: flex;
   align-items: baseline;
   gap: var(--zs-3);
-  width: 100%;
+  width: calc(100% + 20px);
   padding: 9px 10px;
   margin: 0 -10px;
   border-radius: var(--zs-r-control);

@@ -15,7 +15,10 @@ import * as NodeOS from "node:os";
 import * as NodePath from "node:path";
 
 import { issuePairingCredential, startShowcaseEnvironments } from "../../mobile-showcase.ts";
-import { SHOWCASE_ENVIRONMENTS } from "../../mobile-showcase-environment.ts";
+import {
+  SHOWCASE_ENVIRONMENTS,
+  SHOWCASE_PROJECTS,
+} from "../../mobile-showcase-environment.ts";
 
 // Outside the checkout, so syncing the checkout never touches the sample data.
 const rootDir = NodePath.resolve(process.argv[2] ?? NodePath.join(NodeOS.homedir(), ".zem-sample"));
@@ -48,7 +51,8 @@ web.on("exit", stop);
 const [environment] = await startShowcaseEnvironments(
   rootDir,
   (server) => children.push(server),
-  SHOWCASE_ENVIRONMENTS.slice(0, 1),
+  // One environment holding every showcase project, so the list shows several projects and states.
+  [{ ...SHOWCASE_ENVIRONMENTS[0], projectIds: SHOWCASE_PROJECTS.map((project) => project.id) }],
 );
 if (!environment) throw new Error("The sample server did not start.");
 const serverPort = environment.port;
