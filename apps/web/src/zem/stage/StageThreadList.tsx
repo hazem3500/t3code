@@ -1,20 +1,17 @@
 /* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- Oz Lab is an English-only fork layer; Stage's classes live in stage.css */
 /**
- * Oz Lab Stage: the sidebar. The team on top (Chief of Staff first, whose face opens the chat),
- * then Now, then every other thread folded under its project. One line per row, one word at its end.
+ * Oz Lab Stage: the thread list beside the rail. New thread and search first, then Now, then every
+ * other thread folded under its project. One line per row, one word at its end.
  */
 import { scopeThreadRef, scopedThreadKey } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { useRouter } from "@tanstack/react-router";
-import { ChevronRightIcon, PlusIcon, SearchIcon } from "lucide-react";
+import { ChevronRightIcon, HouseIcon, PlusIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 
 import { openCommandPalette } from "../../commandPaletteBus";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
-import { SidebarChromeFooter, SidebarChromeHeader } from "../../components/sidebar/SidebarChrome";
-import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { useSidebarMobile } from "../../components/ui/sidebar";
-import { isElectron } from "../../env";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { useShownThreadRouteTarget } from "../../hooks/useShownThreadRouteTarget";
@@ -23,34 +20,20 @@ import { readNewThreadProjectRef } from "../../lib/newThreadProject";
 import { useProjects, useQuietThreadShells } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
-import type { ZemFleetBot } from "../omb";
-import { useZemFlag } from "../store";
-import { BotFace, moodOf } from "./BotFace";
-import { closeStageChief, openStageChief, useStageChief } from "./chief";
+import { closeStageView, openStageView, setStageList, useShownStageView } from "./view";
 import { buildStageList, stageProjectKey, stageWord } from "./stageList";
-import { useStageCrew } from "./useStageCrew";
 
-const STATE_LINE: Record<ZemFleetBot["state"], string> = {
-  working: "Working",
-  waiting: "Waiting on you",
-  stuck: "Stuck",
-  done: "Done",
-  idle: "Here",
-};
-
-export default function StageSidebar() {
+/** The thread list that opens beside the rail (and is the whole sheet on a phone). */
+export default function StageThreadList() {
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const excluded = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
   const shells = useQuietThreadShells();
   const projects = useProjects();
   const nowMinute = useNowMinute();
-  const crew = useStageCrew();
-  const chiefOpen = useStageChief((state) => state.open);
-  const chatAllowed = useZemFlag("cosChat");
+  const covered = useShownStageView() !== null;
   const shown = useShownThreadRouteTarget().shownTarget;
-  const activeKey =
-    !chiefOpen && shown?.kind === "server" ? scopedThreadKey(shown.threadRef) : null;
+  const activeKey = !covered && shown?.kind === "server" ? scopedThreadKey(shown.threadRef) : null;
   const newThread = useHandleNewThread();
   const [openProjects, setOpenProjects] = useState<ReadonlySet<string>>(new Set());
 
@@ -64,10 +47,11 @@ export default function StageSidebar() {
 
   const leave = () => {
     if (isMobile) setOpenMobile(false);
+    else setStageList(false);
   };
   const openThread = (thread: EnvironmentThreadShell) => {
     leave();
-    closeStageChief();
+    closeStageView();
     void router.navigate({
       to: "/$environmentId/$threadId",
       params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
@@ -75,7 +59,7 @@ export default function StageSidebar() {
   };
   const startThread = () => {
     leave();
-    closeStageChief();
+    closeStageView();
     void startNewThreadFromContext({
       activeDraftThread: newThread.activeDraftThread,
       activeThread: newThread.activeThread ?? undefined,
@@ -121,55 +105,23 @@ export default function StageSidebar() {
   };
 
   return (
-    <div data-zem="stage-sidebar" className="zs-side">
-      <SidebarChromeHeader isElectron={isElectron} />
-      {crew.chief ? (
-        <section className="zs-crew" aria-label="Team">
+    <div data-zem="stage-list" className="zs-side">
+      <div className="zs-actions">
+        {isMobile ? (
           <button
             type="button"
-            className="zs-chief"
-            disabled={!chatAllowed}
-            data-active={chiefOpen ? "" : undefined}
+            className="zs-row"
             onClick={() => {
               leave();
-              openStageChief();
+              openStageView("home");
             }}
           >
-            <BotFace
-              body={crew.chief.body}
-              color={crew.chief.color}
-              mood={moodOf(crew.chief.state)}
-              size={32}
-              label={crew.chief.name}
-            />
-            <span className="zs-chief-text">
-              <span className="zs-chief-name">{crew.chief.name}</span>
-              <span className="zs-chief-state">{STATE_LINE[crew.chief.state]}</span>
+            <span className="zs-row-icon">
+              <HouseIcon className="size-4" aria-hidden />
             </span>
+            <span className="zs-row-title">Home</span>
           </button>
-          {crew.others.length > 0 ? (
-            <ul className="zs-crew-faces">
-              {crew.others.map((bot) => (
-                <li key={bot.id}>
-                  <SharedTooltipTrigger
-                    label={`${bot.name} · ${STATE_LINE[bot.state]}`}
-                    render={<span className="zs-crew-face" />}
-                  >
-                    <BotFace
-                      body={bot.body}
-                      color={bot.color}
-                      mood={moodOf(bot.state)}
-                      size={28}
-                      label={bot.name}
-                    />
-                  </SharedTooltipTrigger>
-                </li>
-              ))}
-            </ul>
-          ) : null}
-        </section>
-      ) : null}
-      <div className="zs-actions">
+        ) : null}
         <button type="button" className="zs-row" onClick={startThread}>
           <span className="zs-row-icon">
             <PlusIcon className="size-4" aria-hidden />
@@ -230,7 +182,6 @@ export default function StageSidebar() {
           </section>
         ) : null}
       </nav>
-      <SidebarChromeFooter isElectron={isElectron} />
     </div>
   );
 }

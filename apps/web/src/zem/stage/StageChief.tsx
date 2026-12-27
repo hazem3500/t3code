@@ -19,7 +19,7 @@ import {
 } from "../omb";
 import { useZemOmbBridge } from "../ZemCos";
 import { BotFace } from "./BotFace";
-import { closeStageChief } from "./chief";
+import { closeStageView } from "./view";
 
 const CHIEF_KEY = "oz-lab:chief";
 const NAME = "Chief of Staff";
@@ -123,7 +123,7 @@ export default function StageChief() {
           type="button"
           className="zs-icon-button"
           aria-label="Close"
-          onClick={closeStageChief}
+          onClick={closeStageView}
         >
           <XIcon className="size-4" aria-hidden />
         </button>
