@@ -8,7 +8,7 @@
 // oxlint-disable effecttsgo/node-builtin-import -- a dev-only launcher script
 import * as NodeChildProcess from "node:child_process";
 import * as NodePath from "node:path";
-import * as NodeProcess from "node:process";
+import NodeProcess from "node:process";
 
 import { issuePairingCredential, startShowcaseEnvironments } from "../../mobile-showcase.ts";
 import { SHOWCASE_ENVIRONMENTS } from "../../mobile-showcase-environment.ts";
