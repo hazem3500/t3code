@@ -8,7 +8,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { useRouter } from "@tanstack/react-router";
-import { ArrowUpIcon, PlusIcon } from "lucide-react";
+import { ArrowUpIcon, GitBranchIcon, PlusIcon } from "lucide-react";
 import { useState } from "react";
 
 import { openCommandPalette } from "../../commandPaletteBus";
@@ -33,6 +33,9 @@ const BOT_STATE: Record<ZemFleetBot["state"], string> = {
   done: "done",
   idle: "here",
 };
+
+const activityAt = (thread: EnvironmentThreadShell) =>
+  resolveThreadActivityTimestamp(thread) ?? thread.updatedAt;
 
 const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
 
@@ -69,14 +72,11 @@ export default function StageHome() {
         word.text !== "working" &&
         word.text !== "failed" &&
         word.text !== "at limit" &&
-        Date.parse(resolveThreadActivityTimestamp(thread)) >= midnight,
+        Date.parse(activityAt(thread)) >= midnight,
     )
-    .toSorted(
-      (a, b) =>
-        Date.parse(resolveThreadActivityTimestamp(b.thread)) -
-        Date.parse(resolveThreadActivityTimestamp(a.thread)),
-    )
+    .toSorted((a, b) => Date.parse(activityAt(b.thread)) - Date.parse(activityAt(a.thread)))
     .slice(0, 6);
+  const needsYou = [...waiting, ...failed].slice(0, 4);
   const team = crew.chief ? [crew.chief, ...crew.others] : crew.others;
   const defaultProject = newThread.defaultProjectRef
     ? projectByKey.get(
@@ -106,11 +106,13 @@ export default function StageHome() {
     );
   };
 
+  const clock = (iso: string) =>
+    new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
   const headline = current
     ? `You're on ${current.title || "an untitled thread"}.`
     : "Nothing is running right now.";
   const at = new Date(nowMs);
-  const date = `${at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })} · ${at.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" })}`;
+  const date = `${at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })} · ${clock(at.toISOString())}`;
 
   const quiet = [
     waiting.length > 0
@@ -133,10 +135,12 @@ export default function StageHome() {
         }
       : null,
   ].filter((item) => item !== null);
+  const nothingWaiting = waiting.length === 0 && failed.length === 0;
 
   const workCard = (thread: EnvironmentThreadShell, big: boolean) => {
     const project = projectByKey.get(stageProjectKey(thread));
     const word = stageWord(thread, nowMs);
+    const startedAt = thread.latestRun?.startedAt;
     return (
       <button
         key={thread.id}
@@ -149,8 +153,18 @@ export default function StageHome() {
           <span>{project?.title ?? "Project"}</span>
         </span>
         <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
-        <span className="zs-home-word" data-tone={word.tone}>
-          {word.text}
+        {big && thread.goal ? <span className="zs-home-goal">{thread.goal.objective}</span> : null}
+        <span className="zs-home-foot">
+          <span className="zs-home-word" data-tone={word.tone}>
+            {word.text}
+          </span>
+          {big && thread.branch ? (
+            <span className="zs-home-branch">
+              <GitBranchIcon className="size-3.5" aria-hidden />
+              <span>{thread.branch}</span>
+            </span>
+          ) : null}
+          {big && startedAt ? <span>started {clock(startedAt)}</span> : null}
         </span>
       </button>
     );
@@ -158,7 +172,10 @@ export default function StageHome() {
 
   return (
     <main data-zem="stage-home" className="zs-home">
-      <div className="zs-home-grid" data-single={doneToday.length === 0 ? "" : undefined}>
+      <div
+        className="zs-home-grid"
+        data-single={doneToday.length === 0 && needsYou.length === 0 ? "" : undefined}
+      >
         <header className="zs-hello">
           {crew.chief ? (
             <BotFace
@@ -174,21 +191,21 @@ export default function StageHome() {
           <div className="zs-hello-text">
             <p className="zs-hello-date">{date}</p>
             <h1 className="zs-hello-line">{headline}</h1>
-            {quiet.length > 0 ? (
-              <p className="zs-quietline">
-                {quiet.map((item) => (
-                  <button
-                    key={item.key}
-                    type="button"
-                    data-tone={item.tone}
-                    onClick={() => openThread(item.thread)}
-                  >
-                    {item.tone === "quiet" ? null : <i aria-hidden />}
-                    {item.text}
-                  </button>
-                ))}
-              </p>
-            ) : null}
+            <p className="zs-quietline">
+              {quiet.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  data-tone={item.tone}
+                  onClick={() => openThread(item.thread)}
+                >
+                  {item.tone === "quiet" ? null : <i aria-hidden />}
+                  {item.text}
+                </button>
+              ))}
+              {nothingWaiting ? <span>nothing waiting on you</span> : null}
+              {doneToday.length > 0 ? <span>{doneToday.length} done today</span> : null}
+            </p>
           </div>
           {team.length > 0 ? (
             <ul className="zs-home-team" aria-label="Team">
@@ -251,28 +268,47 @@ export default function StageHome() {
             ) : null}
           </section>
         ) : null}
-        {doneToday.length > 0 ? (
-          <section className="zs-home-side" aria-label="Done today">
-            <h2 className="zs-home-head">
-              <i className="zs-home-dot" aria-hidden />
-              Done today
-            </h2>
-            <ul className="zs-home-done">
-              {doneToday.map(({ thread }) => (
-                <li key={thread.id}>
-                  <button type="button" onClick={() => openThread(thread)}>
-                    <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
-                    <span className="zs-home-time">
-                      {new Date(resolveThreadActivityTimestamp(thread)).toLocaleTimeString(
-                        undefined,
-                        { hour: "2-digit", minute: "2-digit" },
-                      )}
-                    </span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
+        {doneToday.length > 0 || needsYou.length > 0 ? (
+          <aside className="zs-home-side">
+            {needsYou.length > 0 ? (
+              <section aria-label="Waiting on you">
+                <h2 className="zs-home-head">
+                  <i className="zs-home-dot" data-tone="you" aria-hidden />
+                  Waiting on you
+                </h2>
+                <ul className="zs-home-done">
+                  {needsYou.map(({ thread, word }) => (
+                    <li key={thread.id}>
+                      <button type="button" onClick={() => openThread(thread)}>
+                        <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
+                        <span className="zs-home-time" data-tone={word.tone}>
+                          {word.text}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+            {doneToday.length > 0 ? (
+              <section aria-label="Done today">
+                <h2 className="zs-home-head">
+                  <i className="zs-home-dot" aria-hidden />
+                  Done today
+                </h2>
+                <ul className="zs-home-done">
+                  {doneToday.map(({ thread }) => (
+                    <li key={thread.id}>
+                      <button type="button" onClick={() => openThread(thread)}>
+                        <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
+                        <span className="zs-home-time">{clock(activityAt(thread))}</span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ) : null}
+          </aside>
         ) : null}
       </div>
     </main>
