@@ -23,6 +23,8 @@ import { useUiStateStore } from "../../uiStateStore";
 import type { ZemFleetBot } from "../omb";
 import { BotFace, moodOf } from "./BotFace";
 import { buildStageList, stageProjectKey, stageWord } from "./stageList";
+import { StageLimits, StageMachines } from "./StageHomePanels";
+import { StageLivePicture } from "./StageLivePicture";
 import { useStageCrew } from "./useStageCrew";
 import { closeStageView } from "./view";
 
@@ -75,7 +77,19 @@ export default function StageHome() {
         Date.parse(activityAt(thread)) >= midnight,
     )
     .toSorted((a, b) => Date.parse(activityAt(b.thread)) - Date.parse(activityAt(a.thread)))
-    .slice(0, 6);
+    .slice(0, 4);
+  const shipped = threads
+    .flatMap((thread) =>
+      thread.pullRequests.flatMap((link) =>
+        link.snapshot?.state === "merged" &&
+        link.snapshot.mergedAt &&
+        Date.parse(link.snapshot.mergedAt) >= midnight
+          ? [{ thread, link, at: link.snapshot.mergedAt }]
+          : [],
+      ),
+    )
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, 4);
   const needsYou = [...waiting, ...failed].slice(0, 4);
   const team = crew.chief ? [crew.chief, ...crew.others] : crew.others;
   const defaultProject = newThread.defaultProjectRef
@@ -148,6 +162,7 @@ export default function StageHome() {
         className={big ? "zs-home-current" : "zs-home-tile"}
         onClick={() => openThread(thread)}
       >
+        {big ? <StageLivePicture thread={thread} /> : null}
         <span className="zs-home-where">
           {project ? <ProjectFavicon project={project} className="size-4" /> : null}
           <span>{project?.title ?? "Project"}</span>
@@ -172,10 +187,7 @@ export default function StageHome() {
 
   return (
     <main data-zem="stage-home" className="zs-home">
-      <div
-        className="zs-home-grid"
-        data-single={doneToday.length === 0 && needsYou.length === 0 ? "" : undefined}
-      >
+      <div className="zs-home-grid">
         <header className="zs-hello">
           {crew.chief ? (
             <BotFace
@@ -268,48 +280,68 @@ export default function StageHome() {
             ) : null}
           </section>
         ) : null}
-        {doneToday.length > 0 || needsYou.length > 0 ? (
-          <aside className="zs-home-side">
-            {needsYou.length > 0 ? (
-              <section aria-label="Waiting on you">
-                <h2 className="zs-home-head">
-                  <i className="zs-home-dot" data-tone="you" aria-hidden />
-                  Waiting on you
-                </h2>
-                <ul className="zs-home-done">
-                  {needsYou.map(({ thread, word }) => (
-                    <li key={thread.id}>
-                      <button type="button" onClick={() => openThread(thread)}>
-                        <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
-                        <span className="zs-home-time" data-tone={word.tone}>
-                          {word.text}
-                        </span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-            {doneToday.length > 0 ? (
-              <section aria-label="Done today">
-                <h2 className="zs-home-head">
-                  <i className="zs-home-dot" aria-hidden />
-                  Done today
-                </h2>
-                <ul className="zs-home-done">
-                  {doneToday.map(({ thread }) => (
-                    <li key={thread.id}>
-                      <button type="button" onClick={() => openThread(thread)}>
-                        <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
-                        <span className="zs-home-time">{clock(activityAt(thread))}</span>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ) : null}
-          </aside>
-        ) : null}
+        <aside className="zs-home-side">
+          {needsYou.length > 0 ? (
+            <section aria-label="Waiting on you">
+              <h2 className="zs-home-head">
+                <i className="zs-home-dot" data-tone="you" aria-hidden />
+                Waiting on you
+              </h2>
+              <ul className="zs-home-done">
+                {needsYou.map(({ thread, word }) => (
+                  <li key={thread.id}>
+                    <button type="button" onClick={() => openThread(thread)}>
+                      <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
+                      <span className="zs-home-time" data-tone={word.tone}>
+                        {word.text}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {shipped.length > 0 ? (
+            <section aria-label="Shipped today">
+              <h2 className="zs-home-head">
+                <i className="zs-home-dot" aria-hidden />
+                Shipped today
+              </h2>
+              <ul className="zs-home-done">
+                {shipped.map(({ thread, link, at }) => (
+                  <li key={link.url}>
+                    <button type="button" onClick={() => openThread(thread)}>
+                      <span className="zs-home-title">
+                        {link.snapshot?.title || thread.title || `#${link.number}`}
+                      </span>
+                      <span className="zs-home-time">{clock(at)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {doneToday.length > 0 ? (
+            <section aria-label="Done today">
+              <h2 className="zs-home-head">
+                <i className="zs-home-dot" aria-hidden />
+                Done today
+              </h2>
+              <ul className="zs-home-done">
+                {doneToday.map(({ thread }) => (
+                  <li key={thread.id}>
+                    <button type="button" onClick={() => openThread(thread)}>
+                      <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
+                      <span className="zs-home-time">{clock(activityAt(thread))}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          <StageMachines />
+          <StageLimits now={nowMs} />
+        </aside>
       </div>
     </main>
   );

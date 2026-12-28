@@ -24,20 +24,24 @@ const stop = () => {
 process.on("SIGINT", stop);
 process.on("SIGTERM", stop);
 
-const RELAY_PORT = 41_777;
+const RELAY_PORT = Number(process.env.ZEM_RELAY_PORT ?? 41_777);
 await NodeFSP.rm(rootDir, { recursive: true, force: true });
 
-const web = NodeChildProcess.spawn("vp", ["dev", "--host", "0.0.0.0", "--port", String(webPort)], {
-  cwd: NodePath.resolve("apps/web"),
-  stdio: "inherit",
-  env: {
-    ...process.env,
-    T3CODE_PORT: String(RELAY_PORT),
-    T3CODE_HOST: "127.0.0.1",
-    T3CODE_SINGLE_ORIGIN_DEV: "1",
-    T3CODE_DEV_ALLOWED_HOSTS: process.env.OZ_BOAT_PREVIEW_HOST ?? "",
+const web = NodeChildProcess.spawn(
+  "vp",
+  ["dev", "--host", "0.0.0.0", "--port", String(webPort), "--strictPort"],
+  {
+    cwd: NodePath.resolve("apps/web"),
+    stdio: "inherit",
+    env: {
+      ...process.env,
+      T3CODE_PORT: String(RELAY_PORT),
+      T3CODE_HOST: "127.0.0.1",
+      T3CODE_SINGLE_ORIGIN_DEV: "1",
+      T3CODE_DEV_ALLOWED_HOSTS: process.env.OZ_BOAT_PREVIEW_HOST ?? "",
+    },
   },
-});
+);
 children.push(web);
 web.on("exit", stop);
 
