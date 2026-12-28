@@ -155,14 +155,8 @@ export default function StageHome() {
     const project = projectByKey.get(stageProjectKey(thread));
     const word = stageWord(thread, nowMs);
     const startedAt = thread.latestRun?.startedAt;
-    return (
-      <button
-        key={thread.id}
-        type="button"
-        className={big ? "zs-home-current" : "zs-home-tile"}
-        onClick={() => openThread(thread)}
-      >
-        {big ? <StageLivePicture thread={thread} /> : null}
+    const body = (
+      <>
         <span className="zs-home-where">
           {project ? <ProjectFavicon project={project} className="size-4" /> : null}
           <span>{project?.title ?? "Project"}</span>
@@ -181,6 +175,24 @@ export default function StageHome() {
           ) : null}
           {big && startedAt ? <span>started {clock(startedAt)}</span> : null}
         </span>
+      </>
+    );
+    // The live picture holds buttons of its own, so it sits beside the card's button, not in it.
+    return big ? (
+      <div key={thread.id} className="zs-home-current">
+        <StageLivePicture thread={thread} />
+        <button type="button" className="zs-home-open" onClick={() => openThread(thread)}>
+          {body}
+        </button>
+      </div>
+    ) : (
+      <button
+        key={thread.id}
+        type="button"
+        className="zs-home-tile"
+        onClick={() => openThread(thread)}
+      >
+        {body}
       </button>
     );
   };

@@ -550,10 +550,31 @@
     border-color var(--zs-quick);
 }
 .zs-home-current {
+  position: relative;
   gap: 12px;
   min-height: 200px;
   padding: 28px 30px;
   border-radius: 18px;
+}
+.zs-home-open {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  text-align: left;
+}
+.zs-home-open::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+.zs-home-open:focus-visible {
+  outline: none;
+}
+.zs-home-current:has(.zs-home-open:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 .zs-home-tile {
   gap: 8px;
@@ -855,7 +876,6 @@
     border-color: var(--zs-line-2);
   }
 }
-.zs-home-current:focus-visible,
 .zs-home-tile:focus-visible,
 .zs-quietline button:focus-visible {
   outline: 2px solid var(--ring);
