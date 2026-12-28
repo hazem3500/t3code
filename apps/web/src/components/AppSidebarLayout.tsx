@@ -1,5 +1,6 @@
 import { useAtomValue } from "@effect/atom-react";
 import { ZemGlobal } from "~/zem/ZemGlobal";
+import { ZemMainSlot, ZemSidebarSlot } from "~/zem/stage/StageSlots";
 import { useGT } from "gt-react";
 import * as Schema from "effect/Schema";
 import {
@@ -46,7 +47,6 @@ import {
 import { BackgroundThreadAnnouncer } from "./BackgroundThreadAnnouncer";
 import { HistorySwipeNavigation } from "./HistorySwipeNavigation";
 import { RecentThreadSwitcher } from "./recentThreads/RecentThreadSwitcher";
-import ThreadSidebar from "./Sidebar";
 import { SidebarBrandWidthProbe } from "./sidebar/SidebarChrome";
 import { isAppModalPage } from "./sidebar/mainAppLocation";
 import type { SidebarRouteReveal } from "./sidebar/routeReveal";
@@ -485,7 +485,7 @@ export function AppSidebarLayout({
   } as CSSProperties;
   const threadsLabel = gt`Threads`;
   const sidebarArea = workspaceAreaProps("sidebar", 0, threadsLabel);
-  const threadSidebar = <ThreadSidebar routeReveal={sidebarRouteReveal} />;
+  const threadSidebar = <ZemSidebarSlot routeReveal={sidebarRouteReveal} />;
 
   return (
     <PanelAnimationSuppressionProvider value={panelAnimationsSuppressed}>
@@ -523,7 +523,7 @@ export function AppSidebarLayout({
             </Sidebar>
           </>
         ) : null}
-        {children}
+        <ZemMainSlot>{children}</ZemMainSlot>
         <BackgroundThreadAnnouncer />
         <RecentThreadSwitcher />
         <ZemGlobal />
