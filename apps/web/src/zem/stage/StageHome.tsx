@@ -1,0 +1,360 @@
+/* oxlint-disable t3code/no-untranslated-copy, shadcn/no-unknown-classes -- Oz Lab is an English-only fork layer; Stage's classes live in stage.css */
+/**
+ * Oz Lab Stage: Home. One plain line about what is going on, one box to start anything, the thread
+ * being worked on with the next few beside it, and the team. Only real data: a part with nothing
+ * behind it yet is left out, never filled with an example.
+ */
+import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
+import { useRouter } from "@tanstack/react-router";
+import { ArrowUpIcon, GitBranchIcon, PlusIcon } from "lucide-react";
+import { useState } from "react";
+
+import { openCommandPalette } from "../../commandPaletteBus";
+import { ProjectFavicon } from "../../components/ProjectFavicon";
+import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
+import { useHandleNewThread } from "../../hooks/useHandleNewThread";
+import { useNowMinute } from "../../hooks/useNowMinute";
+import { readNewThreadProjectRef } from "../../lib/newThreadProject";
+import { useProjects, useQuietThreadShells } from "../../state/entities";
+import { buildThreadRouteParams } from "../../threadRoutes";
+import { useUiStateStore } from "../../uiStateStore";
+import type { ZemFleetBot } from "../omb";
+import { BotFace, moodOf } from "./BotFace";
+import { buildStageList, stageProjectKey, stageWord } from "./stageList";
+import { StageLimits, StageMachines } from "./StageHomePanels";
+import { StageLivePicture } from "./StageLivePicture";
+import { useStageCrew } from "./useStageCrew";
+import { closeStageView } from "./view";
+
+const BOT_STATE: Record<ZemFleetBot["state"], string> = {
+  working: "working",
+  waiting: "waiting on you",
+  stuck: "stuck",
+  done: "done",
+  idle: "here",
+};
+
+const activityAt = (thread: EnvironmentThreadShell) =>
+  resolveThreadActivityTimestamp(thread) ?? thread.updatedAt;
+
+const plural = (count: number, one: string, many: string) => (count === 1 ? one : many);
+
+export default function StageHome() {
+  const router = useRouter();
+  const excluded = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
+  const shells = useQuietThreadShells();
+  const projects = useProjects();
+  const nowMinute = useNowMinute();
+  const crew = useStageCrew();
+  const newThread = useHandleNewThread();
+  const [ask, setAsk] = useState("");
+
+  const excludedIds = new Set(excluded);
+  const threads = shells.filter((thread) => !excludedIds.has(thread.environmentId));
+  const nowMs = Date.parse(nowMinute);
+  const list = buildStageList(threads, nowMinute);
+  const projectByKey = new Map(
+    projects.map((project) => [`${project.environmentId}:${project.id}`, project]),
+  );
+  const words = threads.map((thread) => ({ thread, word: stageWord(thread, nowMs) }));
+  const waiting = words.filter(({ word }) => word.text === "needs you");
+  const failed = words.filter(({ word }) => word.text === "failed" || word.text === "at limit");
+  const running = words.filter(({ word }) => word.text === "working");
+  const [current, ...rest] = list.now;
+  const others = rest.slice(0, 3);
+  const midnight = new Date(nowMs).setHours(0, 0, 0, 0);
+  const onScreen = new Set([current, ...others].map((thread) => thread?.id));
+  const doneToday = words
+    .filter(
+      ({ thread, word }) =>
+        !onScreen.has(thread.id) &&
+        word.tone !== "you" &&
+        word.text !== "working" &&
+        word.text !== "failed" &&
+        word.text !== "at limit" &&
+        Date.parse(activityAt(thread)) >= midnight,
+    )
+    .toSorted((a, b) => Date.parse(activityAt(b.thread)) - Date.parse(activityAt(a.thread)))
+    .slice(0, 4);
+  const shipped = threads
+    .flatMap((thread) =>
+      thread.pullRequests.flatMap((link) =>
+        link.snapshot?.state === "merged" &&
+        link.snapshot.mergedAt &&
+        Date.parse(link.snapshot.mergedAt) >= midnight
+          ? [{ thread, link, at: link.snapshot.mergedAt }]
+          : [],
+      ),
+    )
+    .toSorted((a, b) => Date.parse(b.at) - Date.parse(a.at))
+    .slice(0, 4);
+  const needsYou = [...waiting, ...failed].slice(0, 4);
+  const team = crew.chief ? [crew.chief, ...crew.others] : crew.others;
+  const defaultProject = newThread.defaultProjectRef
+    ? projectByKey.get(
+        `${newThread.defaultProjectRef.environmentId}:${newThread.defaultProjectRef.projectId}`,
+      )
+    : undefined;
+
+  const openThread = (thread: EnvironmentThreadShell) => {
+    closeStageView();
+    void router.navigate({
+      to: "/$environmentId/$threadId",
+      params: buildThreadRouteParams(scopeThreadRef(thread.environmentId, thread.id)),
+    });
+  };
+  const start = () => {
+    const prompt = ask.trim();
+    const projectRef = newThread.defaultProjectRef;
+    if (!projectRef) {
+      openCommandPalette({ open: "new-thread-in" });
+      return;
+    }
+    closeStageView();
+    setAsk("");
+    void newThread.handleNewThread(
+      readNewThreadProjectRef(projectRef),
+      prompt ? { prompt } : undefined,
+    );
+  };
+
+  const clock = (iso: string) =>
+    new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+  const headline = current
+    ? `You're on ${current.title || "an untitled thread"}.`
+    : "Nothing is running right now.";
+  const at = new Date(nowMs);
+  const date = `${at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })} · ${clock(at.toISOString())}`;
+
+  const quiet = [
+    waiting.length > 0
+      ? {
+          key: "waiting",
+          tone: "you",
+          text: `${waiting.length} ${plural(waiting.length, "waits", "wait")} on you`,
+          thread: waiting[0]!.thread,
+        }
+      : null,
+    failed.length > 0
+      ? { key: "failed", tone: "bad", text: `${failed.length} failed`, thread: failed[0]!.thread }
+      : null,
+    running.length > 0
+      ? {
+          key: "running",
+          tone: "quiet",
+          text: `${running.length} running`,
+          thread: running[0]!.thread,
+        }
+      : null,
+  ].filter((item) => item !== null);
+  const nothingWaiting = waiting.length === 0 && failed.length === 0;
+
+  const workCard = (thread: EnvironmentThreadShell, big: boolean) => {
+    const project = projectByKey.get(stageProjectKey(thread));
+    const word = stageWord(thread, nowMs);
+    const startedAt = thread.latestRun?.startedAt;
+    const body = (
+      <>
+        <span className="zs-home-where">
+          {project ? <ProjectFavicon project={project} className="size-4" /> : null}
+          <span>{project?.title ?? "Project"}</span>
+        </span>
+        <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
+        {big && thread.goal ? <span className="zs-home-goal">{thread.goal.objective}</span> : null}
+        <span className="zs-home-foot">
+          <span className="zs-home-word" data-tone={word.tone}>
+            {word.text}
+          </span>
+          {big && thread.branch ? (
+            <span className="zs-home-branch">
+              <GitBranchIcon className="size-3.5" aria-hidden />
+              <span>{thread.branch}</span>
+            </span>
+          ) : null}
+          {big && startedAt ? <span>started {clock(startedAt)}</span> : null}
+        </span>
+      </>
+    );
+    // The live picture holds buttons of its own, so it sits beside the card's button, not in it.
+    return big ? (
+      <div key={thread.id} className="zs-home-current">
+        <StageLivePicture thread={thread} />
+        <button type="button" className="zs-home-open" onClick={() => openThread(thread)}>
+          {body}
+        </button>
+      </div>
+    ) : (
+      <button
+        key={thread.id}
+        type="button"
+        className="zs-home-tile"
+        onClick={() => openThread(thread)}
+      >
+        {body}
+      </button>
+    );
+  };
+
+  return (
+    <main data-zem="stage-home" className="zs-home">
+      <div className="zs-home-grid">
+        <header className="zs-hello">
+          {crew.chief ? (
+            <BotFace
+              body={crew.chief.body}
+              color={crew.chief.color}
+              mood={moodOf(crew.chief.state)}
+              size={44}
+              label={crew.chief.name}
+              follow
+              className="zs-hello-face"
+            />
+          ) : null}
+          <div className="zs-hello-text">
+            <p className="zs-hello-date">{date}</p>
+            <h1 className="zs-hello-line">{headline}</h1>
+            <p className="zs-quietline">
+              {quiet.map((item) => (
+                <button
+                  key={item.key}
+                  type="button"
+                  data-tone={item.tone}
+                  onClick={() => openThread(item.thread)}
+                >
+                  {item.tone === "quiet" ? null : <i aria-hidden />}
+                  {item.text}
+                </button>
+              ))}
+              {nothingWaiting ? <span>nothing waiting on you</span> : null}
+              {doneToday.length > 0 ? <span>{doneToday.length} done today</span> : null}
+            </p>
+          </div>
+          {team.length > 0 ? (
+            <ul className="zs-home-team" aria-label="Team">
+              {team.map((bot) => (
+                <li key={bot.id}>
+                  <SharedTooltipTrigger
+                    label={`${bot.name} · ${BOT_STATE[bot.state]}`}
+                    render={<span className="zs-home-face" />}
+                  >
+                    <BotFace
+                      body={bot.body}
+                      color={bot.color}
+                      mood={moodOf(bot.state)}
+                      size={40}
+                      label={bot.name}
+                    />
+                    <span className="zs-home-face-name">{bot.name}</span>
+                  </SharedTooltipTrigger>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </header>
+
+        <form
+          className="zs-ask"
+          onSubmit={(event) => {
+            event.preventDefault();
+            start();
+          }}
+        >
+          <PlusIcon className="zs-ask-plus size-[18px]" aria-hidden />
+          <input
+            value={ask}
+            onChange={(event) => setAsk(event.target.value)}
+            placeholder="Start anything"
+            aria-label="Start a new thread"
+          />
+          {defaultProject ? (
+            <button
+              type="button"
+              className="zs-ask-project"
+              onClick={() => openCommandPalette({ open: "new-thread-in" })}
+            >
+              <ProjectFavicon project={defaultProject} className="size-4" />
+              <span>{defaultProject.title}</span>
+            </button>
+          ) : null}
+          <button type="submit" className="zs-send" aria-label="Start">
+            <ArrowUpIcon className="size-4" aria-hidden />
+          </button>
+        </form>
+
+        {current ? (
+          <section className="zs-home-work" aria-label="Your work">
+            <h2 className="zs-home-head">Your work</h2>
+            {workCard(current, true)}
+            {others.length > 0 ? (
+              <div className="zs-home-tiles">{others.map((thread) => workCard(thread, false))}</div>
+            ) : null}
+          </section>
+        ) : null}
+        <aside className="zs-home-side">
+          {needsYou.length > 0 ? (
+            <section aria-label="Waiting on you">
+              <h2 className="zs-home-head">
+                <i className="zs-home-dot" data-tone="you" aria-hidden />
+                Waiting on you
+              </h2>
+              <ul className="zs-home-done">
+                {needsYou.map(({ thread, word }) => (
+                  <li key={thread.id}>
+                    <button type="button" onClick={() => openThread(thread)}>
+                      <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
+                      <span className="zs-home-time" data-tone={word.tone}>
+                        {word.text}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {shipped.length > 0 ? (
+            <section aria-label="Shipped today">
+              <h2 className="zs-home-head">
+                <i className="zs-home-dot" aria-hidden />
+                Shipped today
+              </h2>
+              <ul className="zs-home-done">
+                {shipped.map(({ thread, link, at }) => (
+                  <li key={link.url}>
+                    <button type="button" onClick={() => openThread(thread)}>
+                      <span className="zs-home-title">
+                        {link.snapshot?.title || thread.title || `#${link.number}`}
+                      </span>
+                      <span className="zs-home-time">{clock(at)}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          {doneToday.length > 0 ? (
+            <section aria-label="Done today">
+              <h2 className="zs-home-head">
+                <i className="zs-home-dot" aria-hidden />
+                Done today
+              </h2>
+              <ul className="zs-home-done">
+                {doneToday.map(({ thread }) => (
+                  <li key={thread.id}>
+                    <button type="button" onClick={() => openThread(thread)}>
+                      <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
+                      <span className="zs-home-time">{clock(activityAt(thread))}</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : null}
+          <StageMachines />
+          <StageLimits now={nowMs} />
+        </aside>
+      </div>
+    </main>
+  );
+}
