@@ -6,6 +6,7 @@
 import { useAtomValue } from "@effect/atom-react";
 import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
+import { useState } from "react";
 
 import { ServerBrowserSurface } from "../../browser/ServerBrowserSurface";
 import { rendersServerTabNatively } from "../../browser/previewRuntime";
@@ -18,6 +19,9 @@ export function StageLivePicture({ thread }: { readonly thread: EnvironmentThrea
   usePreviewSession(ref);
   const preview = useThreadPreviewState(ref);
   const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
+  // A page as wide as a desktop fills the frame from the top; a narrow one is shown whole, since
+  // stretching it to the frame's width would blur it.
+  const [wide, setWide] = useState(false);
   const snapshot = preview.snapshot;
   if (
     !snapshot ||
@@ -32,13 +36,14 @@ export function StageLivePicture({ thread }: { readonly thread: EnvironmentThrea
     ? new URL(snapshot.navStatus.url).host
     : snapshot.navStatus.url;
   return (
-    <span className="zs-live" aria-hidden inert>
+    <span className="zs-live" data-wide={wide ? "" : undefined} aria-hidden inert>
       <ServerBrowserSurface
         environmentId={thread.environmentId}
         threadId={thread.id}
         tabId={snapshot.tabId}
         visible
         followSize={false}
+        onViewport={(viewport) => setWide(viewport.width >= 720)}
         className="zs-live-surface"
       />
       <span className="zs-live-tag">
