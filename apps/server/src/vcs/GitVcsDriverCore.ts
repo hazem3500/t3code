@@ -375,6 +375,7 @@ interface ExecuteGitOptions {
   // A function gets stderr and allows only the failures it recognizes.
   allowNonZeroExit?: boolean | ((stderr: string) => boolean) | undefined;
   fallbackErrorDetail?: string | undefined;
+  appendStderrToDetail?: boolean | undefined;
   env?: NodeJS.ProcessEnv | undefined;
   maxOutputBytes?: number | undefined;
   decodeStdout?: (bytes: Uint8Array) => string;
@@ -1119,6 +1120,22 @@ function pullFailureDetail(stderr: string): string {
     PULL_FAILURE_DETAILS.find(([pattern]) => pattern.test(stderr))?.[1] ??
     "git pull failed"
   );
+}
+
+const GIT_PROGRESS_LINE =
+  /^(?:Preparing worktree|Updating files:|Checking out files:|HEAD is now at)/;
+
+function stderrSummary(stderr: string): string | undefined {
+  const lines = stderr
+    .split(/\r\n|\n|\r/)
+    .map((line) => line.trim())
+    .filter((line) => line !== "" && !GIT_PROGRESS_LINE.test(line));
+  if (lines.length === 0) return undefined;
+  return lines
+    .slice(-4)
+    .join(" ")
+    .replace(/\b([a-z][a-z0-9+.-]*:\/\/)[^/\s@]+@/gi, "$1")
+    .slice(0, 400);
 }
 
 // Fetch stderr can carry credentials; persist only fixed diagnoses or generic failures.
@@ -2349,11 +2366,19 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
         }
         const detail = prePush?.failedDetail() ?? null;
         const reason = detail === null ? classifyGitFailure(result.stderr) : "push_hook_failed";
+        const stderrDetail = options.appendStderrToDetail
+          ? stderrSummary(result.stderr)
+          : undefined;
         return Effect.fail(
           new GitCommandError({
             ...gitCommandContext({ operation, cwd, args }),
             ...(reason === null ? {} : { reason }),
-            detail: options.fallbackErrorDetail ?? detail ?? gitFailureDetail(reason),
+            detail: [
+              options.fallbackErrorDetail ?? detail ?? gitFailureDetail(reason),
+              stderrDetail,
+            ]
+              .filter((part) => part !== undefined)
+              .join(": "),
             ...(result.exitCode === null ? {} : { exitCode: result.exitCode }),
             stdoutLength: result.stdout.length,
             stderrLength: result.stderr.length,
@@ -11809,6 +11834,7 @@ export const makeGitVcsDriverCore = Effect.fn("makeGitVcsDriverCore")(function* 
           ],
           {
             fallbackErrorDetail: "git worktree add failed",
+            appendStderrToDetail: true,
             runsAgainAfter: STOPPED_AT_UNFINISHED_WORKTREE,
             // Large checkouts and post-checkout hooks can legitimately run for many
             // minutes; a fixed deadline kills them and leaves an orphaned worktree.

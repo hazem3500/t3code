@@ -218,6 +218,8 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
     readonly processLossCount?: number;
     readonly unheldQueuedRunIds?: ReadonlyArray<RunId>;
     readonly cause?: BackgroundWorkLossCause;
+    /** The run failed because its provider runtime stopped answering, so it is the one to continue. */
+    readonly resumeFailedRun?: boolean;
   }) {
     const ids = { threadId: input.threadId, sourceRunId: input.sourceRunId };
     const skip = (reason: string) =>
@@ -241,13 +243,21 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
       return yield* skip("already-dispatched");
     const source = projection.runs.find((run) => run.id === input.sourceRunId);
     if (!source) return yield* skip("source-not-found");
+    const failedWithRuntime = input.resumeFailedRun === true && source.status === "failed";
     if (
+      !failedWithRuntime &&
       !isRestartContinuationSource(source, projection.providerTurns) &&
       !continuationFailedBeforePrompt(source, projection.providerTurns)
     )
       return yield* skip("source-ineligible");
     const settled = isRestartNoteSource(source, projection.providerTurns);
-    const reason = restartContinuationBlockReason(projection, source, yield* DateTime.now, settled);
+    const reason = restartContinuationBlockReason(
+      projection,
+      source,
+      yield* DateTime.now,
+      // A runtime failure ended the provider turn, which is what this continues.
+      failedWithRuntime || settled,
+    );
     if (reason) return yield* skip(reason);
     if (
       projection.runs.some(
@@ -336,8 +346,9 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
           : {
               source: { kind: "system" },
               outcome: "updated",
-              summary:
-                input.cause === "provider_exit"
+              summary: failedWithRuntime
+                ? "The agent runtime stopped answering and was replaced; this turn resumed"
+                : input.cause === "provider_exit"
                   ? "The agent runtime exited and stopped background work"
                   : note.settled
                     ? "T3 Code restarted and stopped background work"
@@ -351,6 +362,7 @@ export const continueRestartedRun = Effect.fn("RestartContinuation.continueResta
         // A client send would release all holds. An agent's source distinguishes manual and idle compactions.
         creationSource: compact?.createdBy === "agent" ? compact.creationSource : "server",
         restartContinuationOfRunId: input.sourceRunId,
+        ...(failedWithRuntime ? { resumeFailedRun: true as const } : {}),
       })
       .pipe(
         Effect.flatMap(({ storedEvents, replayed }) => {

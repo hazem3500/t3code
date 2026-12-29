@@ -870,6 +870,15 @@ export class RunExecutionStartError extends Schema.TaggedError<RunExecutionStart
 
 const isProviderEventStreamError = Schema.is(ProviderAdapter.ProviderAdapterEventStreamError);
 
+/** The Codex adapter retired its app-server because it stopped answering; the thread is intact. */
+export const isCodexAppServerWedge = (error: unknown): boolean => {
+  for (let depth = 0; depth < 8 && error != null; depth++) {
+    if (Predicate.isTagged(error, "CodexAppServerUnresponsiveError")) return true;
+    error = Predicate.hasProperty(error, "cause") ? error.cause : undefined;
+  }
+  return false;
+};
+
 export class RunExecutionIngestError extends Schema.TaggedError<RunExecutionIngestError>()(
   "RunExecutionIngestError",
   {
@@ -1101,6 +1110,8 @@ export const layer: Layer.Layer<
         // Stored root tool calls whose endings can no longer be recorded; nothing else ends them.
         readonly lostToolCalls?: ReadonlyArray<OrchestrationV2TurnItem>;
         readonly openStreamedSteps?: OpenStreamedSteps | undefined;
+        // The run failed because its provider runtime stopped answering; queue a turn that picks it up.
+        readonly resumeAfterRuntimeWedge?: boolean;
         readonly handoffTool?: WorktreeHandoffTool;
         readonly restoredHandoffs?: ReadonlyArray<OrchestrationV2ContextHandoff>;
         readonly terminal: ProviderTerminalEvent;
@@ -1304,6 +1315,21 @@ export const layer: Layer.Layer<
                 scopeId: input.checkpointScope.id,
               },
             },
+            ...(input.resumeAfterRuntimeWedge === true
+              ? [
+                  {
+                    id: `effect:runtime-wedge-continuation:${input.run.id}`,
+                    commandId: CommandId.make(`command:runtime-wedge-continuation:${input.run.id}`),
+                    threadId: input.run.threadId,
+                    request: {
+                      type: "provider-runtime.continue" as const,
+                      sourceRunId: input.run.id,
+                      cause: "provider_exit" as const,
+                      resumeFailedRun: true,
+                    },
+                  },
+                ]
+              : []),
           ],
           events: [
             ...cascadedSubagentEvents,
@@ -3244,6 +3270,9 @@ export const layer: Layer.Layer<
                         : { restoredHandoffs: recoveredHandoffs }),
                       lostToolCalls,
                       openStreamedSteps: yield* loadOpenStreamedSteps,
+                      ...(runtimeLost && isCodexAppServerWedge(squashed)
+                        ? { resumeAfterRuntimeWedge: true }
+                        : {}),
                       completedAt,
                       terminal: settledTerminal,
                       failureItemPersisted:

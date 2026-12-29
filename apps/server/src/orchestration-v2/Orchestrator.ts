@@ -220,6 +220,10 @@ import {
 } from "./ContextHandoffService.ts";
 import { notificationTurnItem } from "@t3tools/provider-core/server/notification";
 import {
+  CODEX_THREADS_PER_APP_SERVER,
+  makeSharedSessionPlacement,
+} from "./SharedSessionPlacement.ts";
+import {
   cancelledBeforeStart,
   carriesAwaitedWorkOf,
   continuationFailedBeforePrompt,
@@ -2417,6 +2421,15 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
       ),
     );
 
+  const codexSessionPlacement = makeSharedSessionPlacement({
+    threadsPerShard: CODEX_THREADS_PER_APP_SERVER,
+    now: Effect.sync(Date.now),
+    isLive: ({ instanceId, shard }) =>
+      providerSessions.isLive(
+        idAllocator.derive.providerSession({ providerInstanceId: instanceId, shard }),
+      ),
+  });
+
   const providerSessionIdFor = (input: {
     readonly adapter: ProviderAdapter.ProviderAdapter["Service"];
     readonly providerInstanceId: ProviderInstanceId;
@@ -2425,10 +2438,19 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     input.adapter.getCapabilities().pipe(
       Effect.flatMap((capabilities) =>
         capabilities.sessions.supportsMultipleProviderThreadsPerSession
-          ? Effect.succeed(
-              idAllocator.derive.providerSession({
-                providerInstanceId: input.providerInstanceId,
-              }),
+          ? (input.adapter.driver === "codex"
+              ? codexSessionPlacement.place({
+                  instanceId: input.providerInstanceId,
+                  threadId: input.threadId,
+                })
+              : Effect.succeed(0)
+            ).pipe(
+              Effect.map((shard) =>
+                idAllocator.derive.providerSession({
+                  providerInstanceId: input.providerInstanceId,
+                  shard,
+                }),
+              ),
             )
           : idAllocator.allocate.providerSession({
               providerInstanceId: input.providerInstanceId,
@@ -9994,9 +10016,11 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
     if (command.restartContinuationOfRunId !== undefined) {
       const source = projection.runs.find((run) => run.id === command.restartContinuationOfRunId);
       const now = yield* DateTime.now;
+      const resumesFailedRun = command.resumeFailedRun === true && source?.status === "failed";
       if (
         !source ||
         !(
+          resumesFailedRun ||
           isRestartContinuationSource(source, projection.providerTurns) ||
           continuationFailedBeforePrompt(source, projection.providerTurns)
         ) ||
@@ -10021,7 +10045,7 @@ const makeOrchestrator = Effect.fn("orchestrationV2.Orchestrator.layer")(functio
           },
           source,
           now,
-          isRestartNoteSource(source, projection.providerTurns),
+          resumesFailedRun || isRestartNoteSource(source, projection.providerTurns),
         ) !== undefined ||
         (yield* stopReachedRun(command, command.threadId, source.id)) ||
         (yield* stopReachedRun(

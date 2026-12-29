@@ -132,6 +132,8 @@ export interface IdAllocatorV2Allocate {
 export interface IdAllocatorV2Derive {
   readonly providerSession: (input: {
     readonly providerInstanceId: ProviderInstanceId;
+    /** Which of the instance's shared sessions. Absent or 0 is the first, so existing ids stay valid. */
+    readonly shard?: number;
   }) => ProviderSessionId;
   readonly delegatedTaskNode: (input: { readonly commandId: CommandId }) => NodeId;
   readonly delegatedTaskThread: (input: { readonly commandId: CommandId }) => ThreadId;
@@ -293,7 +295,12 @@ const compactDigest = (key: string) =>
 export const derive: IdAllocatorV2Derive = {
   providerSession: (input) =>
     ProviderSessionId.make(
-      joinId("provider-session", "provider-instance", input.providerInstanceId, "shared"),
+      joinId(
+        "provider-session",
+        "provider-instance",
+        input.providerInstanceId,
+        input.shard === undefined || input.shard === 0 ? "shared" : `shared-${input.shard}`,
+      ),
     ),
   delegatedTaskNode: (input) => NodeId.make(joinId("node", "delegated-task", input.commandId)),
   delegatedTaskThread: (input) =>

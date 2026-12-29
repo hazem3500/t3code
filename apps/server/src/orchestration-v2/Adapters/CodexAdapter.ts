@@ -647,6 +647,9 @@ function codexMcpToolOutput(
 const MCP_APP_CAPTURE_TIMEOUT = "20 seconds";
 // Session setup and turn start requests answer promptly; silence this long means a wedged app-server.
 const CODEX_APP_SERVER_REQUEST_DEADLINE = "2 minutes";
+// A healthy app-server answers a config read at once, whatever one request is stuck on.
+const CODEX_APP_SERVER_PROBE_DEADLINE = "15 seconds";
+const CODEX_APP_SERVER_MISSED_DEADLINES = 2;
 
 class CodexAppServerUnresponsiveError extends Schema.TaggedError<CodexAppServerUnresponsiveError>()(
   "CodexAppServerUnresponsiveError",
@@ -2915,16 +2918,37 @@ export const makeCodexAdapter = Effect.fn("makeCodexAdapter")(function* (
           retired ? Effect.fail(new CodexAppServerRetiredError()) : Effect.void,
         );
         yield* client.awaitTermination.pipe(Effect.catch(retireAppServer), Effect.forkScoped);
+        // A slow request fails alone while the app-server still answers: retiring it ends every
+        // thread on it. A second unanswered request of one method in a row, or a probe that goes
+        // unanswered, retires it.
+        const missedDeadlines = new Map<string, number>();
+        const appServerAnswers = client.request("config/read", { includeLayers: false }).pipe(
+          Effect.as(true),
+          Effect.timeoutOption(CODEX_APP_SERVER_PROBE_DEADLINE),
+          Effect.map(Option.getOrElse(() => false)),
+          // An error is still an answer.
+          Effect.orElseSucceed(() => true),
+        );
         // The outcome of an unanswered request is unknown, so it fails rather than retries.
         const withAppServerDeadline =
           (method: string) =>
           <A, E, R>(effect: Effect.Effect<A, E, R>) =>
             effect.pipe(
+              Effect.tap(() => Effect.sync(() => void missedDeadlines.delete(method))),
               Effect.timeoutOrElse({
                 duration: CODEX_APP_SERVER_REQUEST_DEADLINE,
                 orElse: () => {
                   const error = new CodexAppServerUnresponsiveError({ method });
-                  return retireAppServer(error).pipe(Effect.andThen(Effect.fail(error)));
+                  const missed = (missedDeadlines.get(method) ?? 0) + 1;
+                  missedDeadlines.set(method, missed);
+                  return Effect.suspend(() =>
+                    missed >= CODEX_APP_SERVER_MISSED_DEADLINES
+                      ? Effect.succeed(false)
+                      : appServerAnswers,
+                  ).pipe(
+                    Effect.flatMap((answers) => (answers ? Effect.void : retireAppServer(error))),
+                    Effect.andThen(Effect.fail(error)),
+                  );
                 },
               }),
             );

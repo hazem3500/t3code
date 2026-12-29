@@ -9498,6 +9498,34 @@ it.layer(layerTest)("GitVcsDriver core integration", (it) => {
       }),
     );
 
+    it.effect("shows what Git printed when creating a worktree fails", () =>
+      Effect.gen(function* () {
+        const cwd = yield* makeTmpDir();
+        const { initialBranch } = yield* initRepoWithCommit(cwd);
+        const fileSystem = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const driver = yield* GitVcsDriver.GitVcsDriver;
+        yield* writeTextFile(
+          cwd,
+          ".git/hooks/post-checkout",
+          "#!/bin/sh\necho 'git worktree add is on hold: only 1 GB free' >&2\nexit 1\n",
+        );
+        yield* fileSystem.chmod(path.join(cwd, ".git/hooks/post-checkout"), 0o755);
+        const failure = yield* Effect.flip(
+          driver.createWorktree({
+            cwd,
+            path: path.join(yield* makeTmpDir("git-worktrees-"), "held"),
+            refName: initialBranch,
+            newRefName: "t3/held",
+          }),
+        );
+        assert.equal(
+          failure.detail,
+          "git worktree add failed: git worktree add is on hold: only 1 GB free",
+        );
+      }),
+    );
+
     it.effect("creates parallel worktrees in one repository without racing on its config", () =>
       Effect.gen(function* () {
         const cwd = yield* makeTmpDir();
