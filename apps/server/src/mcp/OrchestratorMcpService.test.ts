@@ -47,6 +47,7 @@ import type { ScheduledTask, ScheduledTaskUpsertInput } from "@t3tools/contracts
 import type { ServerProvider } from "@t3tools/contracts/server";
 import * as ProviderContinuationRequests from "@t3tools/provider-core/server/ProviderContinuationRequests";
 import { checkpointWorkspace } from "@t3tools/provider-testing/replayWorkspace";
+import * as ConfigProvider from "effect/ConfigProvider";
 import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
@@ -4007,6 +4008,166 @@ it.layer(layerMcpSupportBase)("OrchestratorMcpService provider resolution", (it)
                   }),
               }),
             ),
+          );
+        }
+      }),
+  );
+
+  it.effect(
+    "falls back to the configured helper route when the requested provider cannot start the child",
+    () =>
+      Effect.gen(function* () {
+        const cursorInstanceId = ProviderInstanceId.make("cursor");
+        const codexAltInstanceId = ProviderInstanceId.make("codex-alt");
+        const proxyInstanceId = ProviderInstanceId.make("claude_omniroute");
+        const driver = ProviderDriverKind.make("codex");
+        const claudeDriver = ProviderDriverKind.make("claudeAgent");
+        const task = makeSubagent({
+          id: taskId,
+          threadId: parentThreadId,
+          runId: parentRunId,
+          parentNodeId,
+          driver,
+          providerInstanceId: codexInstanceId,
+          childThreadId,
+          prompt: "Summarize the diff.",
+          model: "gpt-5.4",
+          status: "running",
+        });
+        const env = { T3CODE_DELEGATE_FALLBACK_ROUTE: "claude_omniroute/oz-worker" };
+        const cases = [
+          {
+            name: "unhealthy-provider-falls-back",
+            env,
+            target: { providerInstanceId: cursorInstanceId, model: "composer" },
+            selected: { instanceId: proxyInstanceId, model: "oz-worker" },
+            fellBack: true,
+          },
+          {
+            name: "refused-start-falls-back",
+            env,
+            target: { providerInstanceId: codexAltInstanceId, model: "codex-alt-model" },
+            selected: { instanceId: proxyInstanceId, model: "oz-worker" },
+            fellBack: true,
+            refuse: codexAltInstanceId,
+          },
+          {
+            name: "healthy-explicit-model-is-kept",
+            env,
+            target: { providerInstanceId: codexAltInstanceId, model: "codex-alt-model" },
+            selected: { instanceId: codexAltInstanceId, model: "codex-alt-model" },
+            fellBack: false,
+          },
+          {
+            name: "no-route-configured-keeps-the-failure",
+            env: {},
+            target: { providerInstanceId: cursorInstanceId, model: "composer" },
+            selected: null,
+            fellBack: false,
+          },
+          {
+            name: "the-fallback-route-itself-is-not-retried",
+            env: { T3CODE_DELEGATE_FALLBACK_ROUTE: "cursor/composer" },
+            target: { providerInstanceId: cursorInstanceId, model: "composer" },
+            selected: null,
+            fellBack: false,
+          },
+        ] as const;
+
+        for (const testCase of cases) {
+          const dispatched = yield* Ref.make<ReadonlyArray<OrchestrationV2ServerCommand>>([]);
+          yield* Effect.gen(function* () {
+            const service = yield* OrchestratorMcpService.OrchestratorMcpService;
+            const call = service.delegateTask(scope, {
+              task: "Summarize the diff.",
+              target: testCase.target,
+              mode: "async",
+              clientRequestId: `delegate-fallback-${testCase.name}`,
+            });
+            if (testCase.selected === null) {
+              const error = yield* call.pipe(Effect.flip);
+              assert.equal(error.code, "provider_unavailable", testCase.name);
+              assert.deepEqual(yield* Ref.get(dispatched), [], testCase.name);
+              return;
+            }
+            const result = yield* call;
+            const commands = yield* Ref.get(dispatched);
+            const request = commands.at(-1) as {
+              modelSelection: { instanceId: string; model: string };
+            };
+            assert.equal(request.modelSelection.instanceId, testCase.selected.instanceId);
+            assert.equal(request.modelSelection.model, testCase.selected.model);
+            assert.equal(commands.length, 1, testCase.name);
+            if (testCase.fellBack) {
+              assert.include(result.routeFallback ?? "", testCase.target.model, testCase.name);
+              assert.include(result.routeFallback ?? "", "claude_omniroute/oz-worker");
+            } else {
+              assert.isUndefined(result.routeFallback, testCase.name);
+            }
+          }).pipe(
+            Effect.provide(
+              layerOrchestratorMcp({
+                providers: [
+                  providerSnapshot({
+                    instanceId: codexInstanceId,
+                    driver,
+                    model: "gpt-5.4",
+                  }),
+                  providerSnapshot({
+                    instanceId: codexAltInstanceId,
+                    driver,
+                    model: "codex-alt-model",
+                  }),
+                  {
+                    ...providerSnapshot({
+                      instanceId: cursorInstanceId,
+                      driver: ProviderDriverKind.make("cursor"),
+                      model: "composer",
+                    }),
+                    status: "error",
+                    message: "canary returned 502",
+                  },
+                  providerSnapshot({
+                    instanceId: proxyInstanceId,
+                    driver: claudeDriver,
+                    model: "oz-worker",
+                  }),
+                ],
+                adapterInstanceIds: [
+                  codexInstanceId,
+                  codexAltInstanceId,
+                  cursorInstanceId,
+                  proxyInstanceId,
+                ],
+                wrapThreads: (real) =>
+                  ThreadManagementService.ThreadManagementService.of({
+                    ...real,
+                    hasReceipt: () => Effect.succeed(false),
+                    assertProviderInstanceEnabled: () => Effect.void,
+                    isProviderInstanceEnabledForProject: () => Effect.succeed(true),
+                    getThreadRecords: (threadId) =>
+                      Effect.succeed(
+                        threadId === parentThreadId ? parentProjection([task]) : childProjection,
+                      ),
+                    dispatch: (command) =>
+                      "refuse" in testCase &&
+                      command.type === "delegated_task.request" &&
+                      command.modelSelection.instanceId === testCase.refuse
+                        ? Effect.fail(
+                            new ThreadManagementService.ThreadManagementProviderInstanceDisabledError(
+                              { projectId, instanceId: testCase.refuse },
+                            ),
+                          )
+                        : Ref.update(dispatched, (commands) => [...commands, command]).pipe(
+                            Effect.as({
+                              sequence: 1,
+                              storedEvents: [subagentUpdatedEvent(1, task)],
+                            }),
+                          ),
+                  }),
+              }),
+            ),
+            Effect.provide(ConfigProvider.layer(ConfigProvider.fromEnv({ env: testCase.env }))),
           );
         }
       }),
