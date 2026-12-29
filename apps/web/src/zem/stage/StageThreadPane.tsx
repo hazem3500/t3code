@@ -4,16 +4,20 @@
  * picture, what the agent last said, and the pull request with its one next step. The messages,
  * composer and every panel stay T3's own; the pane steps aside while T3's right panel is open.
  */
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import type { ThreadPullRequestLink } from "@t3tools/contracts/threadPullRequest";
-import { GitBranchIcon } from "lucide-react";
+import { GitBranchIcon, SquareDashedMousePointerIcon } from "lucide-react";
 
 import { PullRequestGlyph } from "../../components/pullRequest/pullRequestIcons";
 import { useSidebarMobile } from "../../components/ui/sidebar";
+import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
 import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { useQuietThreadShell, useThreadOutline } from "../../state/entities";
+import { isMacPlatform } from "../../lib/utils";
+import { useZemDesignStore } from "../design/store";
+import { useZemFlag } from "../store";
 import { StageLivePicture, useStreamablePreview } from "./StageLivePicture";
 
 /** The first paragraph of the agent's last reply, as plain words. */
@@ -56,6 +60,7 @@ function Pane({ thread }: { readonly thread: EnvironmentThreadShell }) {
   const outline = useThreadOutline(threadRef);
   const preview = useStreamablePreview(thread);
   const { isMobile } = useSidebarMobile();
+  const designOn = useZemFlag("designMode");
   const reply = outline?.projection.messages.findLast(
     (message) => message.role === "assistant" && !message.streaming && message.text.trim() !== "",
   );
@@ -66,6 +71,11 @@ function Pane({ thread }: { readonly thread: EnvironmentThreadShell }) {
 
   const openPicture = () =>
     useRightPanelStore.getState().openBrowser(threadRef, preview?.tabId ?? null);
+  // The preview opens straight into design mode: it fills the window, growing out of the page.
+  const design = () => {
+    useZemDesignStore.setState({ pendingThreadKey: scopedThreadKey(threadRef) });
+    openPicture();
+  };
   const openPr = () => {
     if (!pr) return;
     useRightPanelStore.getState().openPullRequest(threadRef, {
@@ -91,6 +101,16 @@ function Pane({ thread }: { readonly thread: EnvironmentThreadShell }) {
           <button type="button" className="zs-pane-open" onClick={openPicture}>
             <span className="sr-only">Open the preview</span>
           </button>
+          {designOn && !isMobile ? (
+            <SharedTooltipTrigger
+              side="top"
+              label={`Design on the page (${isMacPlatform(navigator.platform) ? "⌘⇧D" : "Ctrl+Shift+D"})`}
+              render={<button type="button" className="zs-pane-design" onClick={design} />}
+            >
+              <SquareDashedMousePointerIcon className="size-3.5" aria-hidden />
+              Design
+            </SharedTooltipTrigger>
+          ) : null}
         </div>
       ) : null}
       {said ? <p className="zs-pane-said">{said}</p> : null}

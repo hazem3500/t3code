@@ -885,7 +885,7 @@ export function ZemDesignMode(props: {
         aria-hidden={!showDone}
         tabIndex={showDone ? 0 : -1}
         className={cn(
-          "pointer-events-auto absolute flex h-9 items-center gap-2 rounded-full border border-border/70 bg-popover/95 ps-3.5 pe-3 text-sm font-medium text-popover-foreground shadow-lg backdrop-blur-md transition-[opacity,transform] duration-200 ease-out active:scale-[0.97]",
+          "pointer-events-auto absolute z-10 flex h-9 items-center gap-2 rounded-full border border-border/70 bg-popover/95 ps-3.5 pe-3 text-sm font-medium text-popover-foreground shadow-lg backdrop-blur-md transition-[opacity,transform] duration-200 ease-out active:scale-[0.97]",
           !showDone && "pointer-events-none -translate-y-1 opacity-0",
         )}
         style={{
@@ -901,7 +901,7 @@ export function ZemDesignMode(props: {
         <div
           role="toolbar"
           aria-label="Design tools"
-          className="pointer-events-auto absolute left-1/2 flex h-9 -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/70 bg-popover/95 p-1 shadow-lg backdrop-blur-md"
+          className="pointer-events-auto absolute left-1/2 z-10 flex h-9 -translate-x-1/2 items-center gap-0.5 rounded-full border border-border/70 bg-popover/95 p-1 shadow-lg backdrop-blur-md"
           style={{ top: "max(12px, env(safe-area-inset-top))" }}
         >
           {(
@@ -955,8 +955,8 @@ export function ZemDesignMode(props: {
               <div
                 key={mark.id}
                 className={cn(
-                  "absolute rounded-sm border-2 border-primary",
-                  mark.kind === "box" ? "border-dashed bg-primary/10" : "rounded-full",
+                  "absolute rounded-sm border-2 border-info ring-2 ring-white/85",
+                  mark.kind === "box" ? "border-dashed bg-info/10" : "rounded-full bg-info/15",
                 )}
                 style={{
                   left: (bounds?.left ?? 0) + mark.x,
@@ -966,7 +966,7 @@ export function ZemDesignMode(props: {
                 }}
               >
                 {marks.length > 1 && mark.id !== "draft" ? (
-                  <span className="absolute -top-2.5 -left-2.5 flex size-5 items-center justify-center rounded-full bg-primary text-2xs font-semibold text-primary-foreground">
+                  <span className="absolute -top-2.5 -left-2.5 flex size-5 items-center justify-center rounded-full bg-info text-2xs font-semibold text-info-foreground">
                     {index + 1}
                   </span>
                 ) : null}
