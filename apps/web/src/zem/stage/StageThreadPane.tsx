@@ -62,9 +62,10 @@ function Pane({ thread }: { readonly thread: EnvironmentThreadShell }) {
   const said = reply ? lastSaid(reply.text) : null;
   const pr = openPullRequestOf(thread);
   const snapshot = pr?.snapshot ?? null;
-  if (!preview && !said && !pr) return null;
+  if (!preview && !pr) return null;
 
-  const openPicture = () => useRightPanelStore.getState().openBrowser(threadRef, preview?.tabId ?? null);
+  const openPicture = () =>
+    useRightPanelStore.getState().openBrowser(threadRef, preview?.tabId ?? null);
   const openPr = () => {
     if (!pr) return;
     useRightPanelStore.getState().openPullRequest(threadRef, {

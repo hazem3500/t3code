@@ -4,7 +4,7 @@
  * being worked on with the next few beside it, and the team. Only real data: a part with nothing
  * behind it yet is left out, never filled with an example.
  */
-import { scopeThreadRef } from "@t3tools/client-runtime/environment";
+import { scopedThreadKey, scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/models";
 import { resolveThreadActivityTimestamp } from "@t3tools/client-runtime/state/thread-sort";
 import { useRouter } from "@tanstack/react-router";
@@ -21,6 +21,8 @@ import { useProjects, useQuietThreadShells } from "../../state/entities";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
 import type { ZemFleetBot } from "../omb";
+import { useZemFlag, useZemStore } from "../store";
+import { useZemTabs, zemSpaceIds, zemTabsVisible } from "../tabs";
 import { BotFace, moodOf } from "./BotFace";
 import { buildStageList, stageProjectKey, stageWord } from "./stageList";
 import { StageLimits, StageMachines } from "./StageHomePanels";
@@ -50,6 +52,10 @@ export default function StageHome() {
   const crew = useStageCrew();
   const newThread = useHandleNewThread();
   const [ask, setAsk] = useState("");
+  const tabsOn = useZemFlag("threadTabs");
+  const buckets = useZemTabs((state) => state.buckets);
+  const spaces = useZemStore((state) => state.spaces);
+  const activeSpace = useZemStore((state) => state.activeSpace);
 
   const excludedIds = new Set(excluded);
   const threads = shells.filter((thread) => !excludedIds.has(thread.environmentId));
@@ -98,6 +104,20 @@ export default function StageHome() {
       )
     : undefined;
 
+  const byKey = new Map(
+    threads.map((thread) => [
+      scopedThreadKey(scopeThreadRef(thread.environmentId, thread.id)),
+      thread,
+    ]),
+  );
+  // Home covers the thread view and its tab strip, so the open tabs come along to lead back.
+  const openTabs = tabsOn
+    ? zemTabsVisible(buckets, zemSpaceIds(spaces, buckets), activeSpace).order.flatMap((key) => {
+        const thread = byKey.get(key);
+        return thread ? [thread] : [];
+      })
+    : [];
+
   const openThread = (thread: EnvironmentThreadShell) => {
     closeStageView();
     void router.navigate({
@@ -137,7 +157,9 @@ export default function StageHome() {
     firstWaiting ? `${named(firstWaiting)} waits on you` : null,
   ].filter((part) => part !== null);
   const alongsideLine =
-    alongside.length > 0 ? `${alongside.join(", and ")}.`.replace(/^./, (c) => c.toUpperCase()) : null;
+    alongside.length > 0
+      ? `${alongside.join(", and ")}.`.replace(/^./, (c) => c.toUpperCase())
+      : null;
   const at = new Date(nowMs);
   const date = `${at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })} · ${clock(at.toISOString())}`;
 
@@ -208,6 +230,21 @@ export default function StageHome() {
 
   return (
     <main data-zem="stage-home" className="zs-home">
+      {openTabs.length > 0 ? (
+        <nav className="zs-home-tabs" aria-label="Open tabs">
+          {openTabs.map((thread) => (
+            <button
+              key={thread.id}
+              type="button"
+              data-tone={stageWord(thread, nowMs).tone}
+              onClick={() => openThread(thread)}
+            >
+              <i aria-hidden />
+              <span>{thread.title || "Untitled thread"}</span>
+            </button>
+          ))}
+        </nav>
+      ) : null}
       <div className="zs-home-grid">
         <header className="zs-hello">
           {crew.chief ? (

@@ -163,6 +163,15 @@
 :root[data-zem-stage] [data-slot="sidebar-wrapper"]:has(.zs-list-panel) {
   --sidebar-width: calc(var(--zs-rail) + 272px) !important;
 }
+/* Settings opens as a modal over the page; the rail stays above it so Home and Threads still work. */
+:root[data-zem-stage]:has([data-app-modal]) [data-slot="sidebar-container"] {
+  z-index: 51;
+}
+@media (min-width: 768px) {
+  :root[data-zem-stage] :has(> [data-app-modal]) {
+    padding-left: 96px;
+  }
+}
 :root[data-zem-stage] [data-app-sidebar] [data-sidebar="rail"] {
   display: none;
 }
@@ -428,6 +437,56 @@
   gap: 30px 44px;
   max-width: 1180px;
   margin: 0 auto;
+}
+/* The open tabs, which Home covers along with the thread, lead back from its top edge. */
+.zs-home-tabs {
+  display: flex;
+  gap: 4px;
+  max-width: 1180px;
+  margin: -14px auto 22px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-app-region: no-drag;
+}
+.zs-home-tabs button {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  max-width: 240px;
+  height: 28px;
+  padding: 0 11px;
+  border: 1px solid var(--zs-line);
+  border-radius: 999px;
+  color: var(--zs-fg-2);
+  font-size: 13px;
+  transition:
+    color var(--zs-quick),
+    background-color var(--zs-quick);
+}
+.zs-home-tabs span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zs-home-tabs i {
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--zs-dim);
+}
+.zs-home-tabs [data-tone="you"] i {
+  background: var(--zs-acc);
+}
+.zs-home-tabs [data-tone="fresh"] i {
+  background: var(--zs-fg);
+}
+@media (hover: hover) {
+  .zs-home-tabs button:hover {
+    color: var(--zs-fg);
+    background: var(--zs-line);
+  }
 }
 .zs-hello {
   grid-column: 1 / -1;

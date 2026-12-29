@@ -9,6 +9,7 @@ import { useRouter } from "@tanstack/react-router";
 import { HouseIcon, ListIcon, MessageCircleIcon, SettingsIcon } from "lucide-react";
 import { useEffect, type ComponentType } from "react";
 
+import { isAppModalPage, useCloseAppModal } from "../../components/sidebar/mainAppLocation";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { useSidebarMobile } from "../../components/ui/sidebar";
 import { isElectron } from "../../env";
@@ -70,7 +71,18 @@ function useStagePlaces() {
   const view = useShownStageView();
   const list = useStageView((state) => state.list);
   const chatAllowed = useZemFlag("cosChat");
-  const go = (next: StageView) => openStageView(next, router.state.location.pathname);
+  const closeAppModal = useCloseAppModal();
+  const go = (next: StageView) => {
+    const path = router.state.location.pathname;
+    if (!isAppModalPage(path)) return openStageView(next, path);
+    // From Settings, close it first; the screen then belongs to the page it returns to.
+    const stop = router.subscribe("onResolved", ({ toLocation }) => {
+      if (isAppModalPage(toLocation.pathname)) return;
+      stop();
+      openStageView(next, toLocation.pathname);
+    });
+    void closeAppModal();
+  };
   return {
     view,
     list,
