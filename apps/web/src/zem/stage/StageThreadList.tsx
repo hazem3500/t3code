@@ -113,7 +113,7 @@ export default function StageThreadList() {
             className="zs-row"
             onClick={() => {
               leave();
-              openStageView("home");
+              openStageView("home", router.state.location.pathname);
             }}
           >
             <span className="zs-row-icon">

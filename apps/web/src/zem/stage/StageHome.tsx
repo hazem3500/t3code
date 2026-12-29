@@ -125,6 +125,19 @@ export default function StageHome() {
   const headline = current
     ? `You're on ${current.title || "an untitled thread"}.`
     : "Nothing is running right now.";
+  const named = (thread: EnvironmentThreadShell) => thread.title || "An untitled thread";
+  const alsoRunning = rest.map((thread) => ({ thread }));
+  const firstWaiting = waiting.find(({ thread }) => thread.id !== current?.id)?.thread;
+  const alongside = [
+    alsoRunning.length === 1
+      ? `${named(alsoRunning[0]!.thread)} is running too`
+      : alsoRunning.length > 1
+        ? `${named(alsoRunning[0]!.thread)} and ${alsoRunning.length - 1} more are running`
+        : null,
+    firstWaiting ? `${named(firstWaiting)} waits on you` : null,
+  ].filter((part) => part !== null);
+  const alongsideLine =
+    alongside.length > 0 ? `${alongside.join(", and ")}.`.replace(/^./, (c) => c.toUpperCase()) : null;
   const at = new Date(nowMs);
   const date = `${at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })} · ${clock(at.toISOString())}`;
 
@@ -154,46 +167,42 @@ export default function StageHome() {
   const workCard = (thread: EnvironmentThreadShell, big: boolean) => {
     const project = projectByKey.get(stageProjectKey(thread));
     const word = stageWord(thread, nowMs);
-    const startedAt = thread.latestRun?.startedAt;
-    const body = (
+    const about = thread.goal?.objective ?? project?.title ?? null;
+    const caption = (
       <>
-        <span className="zs-home-where">
-          {project ? <ProjectFavicon project={project} className="size-4" /> : null}
-          <span>{project?.title ?? "Project"}</span>
-        </span>
-        <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
-        {big && thread.goal ? <span className="zs-home-goal">{thread.goal.objective}</span> : null}
-        <span className="zs-home-foot">
-          <span className="zs-home-word" data-tone={word.tone}>
-            {word.text}
-          </span>
-          {big && thread.branch ? (
-            <span className="zs-home-branch">
-              <GitBranchIcon className="size-3.5" aria-hidden />
-              <span>{thread.branch}</span>
+        <span className="zs-home-cap">
+          <span className="zs-home-title">{thread.title || "Untitled thread"}</span>
+          {big && about ? <span className="zs-home-about">{about}</span> : null}
+          {big ? (
+            <span className="zs-home-word" data-tone={word.tone}>
+              {word.text}
             </span>
           ) : null}
-          {big && startedAt ? <span>started {clock(startedAt)}</span> : null}
         </span>
+        {big ? null : (
+          <span className="zs-home-meta">
+            {about ? <span className="zs-home-about">{about}</span> : null}
+            <span className="zs-home-word" data-tone={word.tone}>
+              {word.text}
+            </span>
+          </span>
+        )}
+        {big && thread.branch ? (
+          <span className="zs-home-branch">
+            <GitBranchIcon className="size-3.5" aria-hidden />
+            <span>{thread.branch}</span>
+          </span>
+        ) : null}
       </>
     );
     // The live picture holds buttons of its own, so it sits beside the card's button, not in it.
-    return big ? (
-      <div key={thread.id} className="zs-home-current">
-        <StageLivePicture thread={thread} />
+    return (
+      <div key={thread.id} className={big ? "zs-home-current" : "zs-home-tile"}>
+        <StageLivePicture thread={thread} small={!big} />
         <button type="button" className="zs-home-open" onClick={() => openThread(thread)}>
-          {body}
+          {caption}
         </button>
       </div>
-    ) : (
-      <button
-        key={thread.id}
-        type="button"
-        className="zs-home-tile"
-        onClick={() => openThread(thread)}
-      >
-        {body}
-      </button>
     );
   };
 
@@ -214,7 +223,10 @@ export default function StageHome() {
           ) : null}
           <div className="zs-hello-text">
             <p className="zs-hello-date">{date}</p>
-            <h1 className="zs-hello-line">{headline}</h1>
+            <h1 className="zs-hello-line">
+              {headline}
+              {alongsideLine ? <span className="zs-hello-more"> {alongsideLine}</span> : null}
+            </h1>
             <p className="zs-quietline">
               {quiet.map((item) => (
                 <button
@@ -227,7 +239,7 @@ export default function StageHome() {
                   {item.text}
                 </button>
               ))}
-              {nothingWaiting ? <span>nothing waiting on you</span> : null}
+              {nothingWaiting ? <span>Nothing waiting on you</span> : null}
               {doneToday.length > 0 ? <span>{doneToday.length} done today</span> : null}
             </p>
           </div>

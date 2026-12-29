@@ -70,7 +70,7 @@ function useStagePlaces() {
   const view = useShownStageView();
   const list = useStageView((state) => state.list);
   const chatAllowed = useZemFlag("cosChat");
-  const go = (next: StageView) => openStageView(next);
+  const go = (next: StageView) => openStageView(next, router.state.location.pathname);
   return {
     view,
     list,

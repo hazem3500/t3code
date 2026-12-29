@@ -405,6 +405,23 @@
   background: var(--zs-bg);
   color: var(--zs-fg);
 }
+/* Our screens arrive once, softly; nothing here moves after that. */
+@keyframes zs-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+.zs-home-grid,
+.zs-pane > * {
+  animation: zs-arrive 320ms cubic-bezier(0.23, 1, 0.32, 1) backwards;
+}
+@media (prefers-reduced-motion: reduce) {
+  .zs-home-grid,
+  .zs-pane > * {
+    animation-name: none;
+  }
+}
 .zs-home-grid {
   display: grid;
   grid-template-columns: minmax(0, 1.42fr) minmax(0, 1fr);
@@ -430,18 +447,21 @@
   color: var(--zs-muted);
 }
 .zs-hello-line {
-  max-width: 600px;
-  font-size: 30px;
+  max-width: 580px;
+  font-size: 28px;
   font-weight: 500;
-  line-height: 1.25;
+  line-height: 1.28;
   letter-spacing: -0.018em;
-  text-wrap: balance;
+  text-wrap: pretty;
+}
+.zs-hello-more {
+  color: var(--zs-muted);
 }
 .zs-quietline {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 6px 18px;
+  gap: 6px 11px;
   margin-top: 14px;
   font-size: var(--zs-t-ui);
 }
@@ -464,6 +484,11 @@
 .zs-quietline [data-tone="quiet"],
 .zs-quietline > span {
   color: var(--zs-muted);
+}
+.zs-quietline > * + *::before {
+  content: "·";
+  margin-right: 11px;
+  color: var(--zs-dim);
 }
 .zs-home-team {
   display: flex;
@@ -539,6 +564,7 @@
 }
 .zs-home-current,
 .zs-home-tile {
+  position: relative;
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -550,17 +576,38 @@
     border-color var(--zs-quick);
 }
 .zs-home-current {
-  position: relative;
   gap: 12px;
-  min-height: 200px;
-  padding: 28px 30px;
+  min-height: 160px;
+  padding: 26px 28px;
   border-radius: 18px;
+}
+.zs-home-tile {
+  gap: 8px;
+  min-height: 96px;
+  padding: 14px 16px;
+  border-radius: var(--zs-r-picture);
+}
+/* With a live picture the card is the picture, and the words sit under it as a caption. */
+.zs-home-current:has(.zs-live),
+.zs-home-tile:has(.zs-live) {
+  gap: 10px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+.zs-home-tile .zs-live {
+  border-radius: 10px;
+  box-shadow: none;
+}
+.zs-home-tile .zs-live-tag {
+  display: none;
 }
 .zs-home-open {
   display: flex;
   flex: 1;
   flex-direction: column;
-  gap: 12px;
+  gap: 4px;
   min-width: 0;
   text-align: left;
 }
@@ -572,33 +619,84 @@
 .zs-home-open:focus-visible {
   outline: none;
 }
-.zs-home-current:has(.zs-home-open:focus-visible) {
+.zs-home-current:has(.zs-home-open:focus-visible),
+.zs-home-tile:has(.zs-home-open:focus-visible) {
   outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
-.zs-home-tile {
-  gap: 8px;
-  min-height: 112px;
-  padding: 14px 16px;
-  border-radius: var(--zs-r-picture);
+.zs-home-cap {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  min-width: 0;
 }
-.zs-home-goal {
-  display: -webkit-box;
+.zs-home-title {
   overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zs-home-current .zs-home-title {
+  flex: none;
+  max-width: 70%;
   font-size: 15px;
-  line-height: 1.55;
-  color: var(--zs-fg-2);
-  -webkit-line-clamp: 3;
+  letter-spacing: -0.005em;
+}
+.zs-home-current:not(:has(.zs-live)) .zs-home-title {
+  max-width: none;
+  font-size: 18px;
+  white-space: normal;
+  text-wrap: pretty;
+}
+.zs-home-current:not(:has(.zs-live)) .zs-home-cap {
+  flex-direction: column;
+  gap: 8px;
+}
+.zs-home-tile .zs-home-cap {
+  flex-direction: column;
+  gap: 4px;
+}
+.zs-home-tile .zs-home-title {
+  display: -webkit-box;
+  font-size: 14px;
+  line-height: 1.4;
+  white-space: normal;
+  -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
 }
-.zs-home-foot {
+.zs-home-meta {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 16px;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
   margin-top: auto;
+}
+.zs-home-meta .zs-home-about {
+  min-width: 0;
+}
+.zs-home-about {
+  overflow: hidden;
   font-size: var(--zs-t-sub);
   color: var(--zs-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.zs-home-cap .zs-home-about {
+  flex: 1;
+  min-width: 0;
+}
+.zs-home-word {
+  flex: none;
+  margin-left: auto;
+  font-size: var(--zs-t-sub);
+  color: var(--zs-muted);
+  font-variant-numeric: tabular-nums;
+}
+.zs-home-word[data-tone="you"] {
+  color: var(--zs-acc);
+}
+.zs-home-word[data-tone="fresh"] {
+  color: var(--zs-fg);
 }
 .zs-home-branch {
   display: inline-flex;
@@ -606,57 +704,15 @@
   gap: 6px;
   min-width: 0;
   max-width: 100%;
+  margin-top: 4px;
   font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12.5px;
+  font-size: 12px;
+  color: var(--zs-dim);
 }
 .zs-home-branch span {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-.zs-home-where {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  min-width: 0;
-  font-size: var(--zs-t-sub);
-  color: var(--zs-muted);
-}
-.zs-home-where span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.zs-home-title {
-  font-weight: 500;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.zs-home-current .zs-home-title {
-  font-size: 18px;
-  line-height: 1.35;
-  text-wrap: pretty;
-  letter-spacing: -0.01em;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.zs-home-tile .zs-home-title {
-  display: -webkit-box;
-  font-size: 14px;
-  line-height: 1.4;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-}
-.zs-home-word {
-  font-size: var(--zs-t-sub);
-  color: var(--zs-muted);
-}
-.zs-home-word[data-tone="you"] {
-  color: var(--zs-acc);
-}
-.zs-home-word[data-tone="fresh"] {
-  color: var(--zs-fg);
 }
 .zs-home-side {
   display: flex;
@@ -729,15 +785,6 @@
 .zs-live[data-wide] canvas {
   object-fit: cover;
   object-position: top center;
-}
-.zs-home-current:has(.zs-live) {
-  gap: 10px;
-  padding: 0;
-  border: 0;
-  background: none;
-}
-.zs-home-current:has(.zs-live) .zs-live {
-  margin-bottom: 6px;
 }
 .zs-live-surface {
   position: absolute;
@@ -882,6 +929,158 @@
   outline-offset: 2px;
 }
 
+/* The work pane beside a thread. T3's window controls float at the window's right edge, so they
+   move over to the thread while the pane is there. */
+:root[data-zem-stage]:has(.zs-pane) {
+  --zs-pane-w: clamp(360px, 34vw, 620px);
+}
+:root[data-zem-stage]:has(.zs-pane) [data-workspace-titlebar-controls].fixed {
+  right: calc(var(--zs-pane-w) + 12px);
+}
+.zs-pane {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 18px;
+  width: var(--zs-pane-w);
+  height: 100dvh;
+  padding: 20px 24px;
+  overflow-y: auto;
+  border-left: 1px solid var(--zs-line);
+  background: var(--zs-bg);
+}
+.zs-pane-picture {
+  position: relative;
+  flex: none;
+}
+.zs-pane-picture .zs-live {
+  box-shadow: none;
+}
+.zs-pane-open {
+  position: absolute;
+  inset: 0;
+  border-radius: 14px;
+}
+.zs-pane-open:focus-visible,
+.zs-pane-action:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+.zs-pane-said {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 25px;
+  color: var(--zs-fg);
+  text-wrap: pretty;
+  -webkit-line-clamp: 5;
+  -webkit-box-orient: vertical;
+}
+.zs-pane-action {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  height: var(--zs-field);
+  padding: 0 18px;
+  border-radius: 10px;
+  background: var(--zs-fg);
+  color: var(--zs-bg);
+  font-size: var(--zs-t-ui);
+  font-weight: 500;
+  transition: transform var(--zs-quick);
+}
+.zs-pane-action:active {
+  transform: scale(0.97);
+}
+.zs-pane-merged {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--zs-t-ui);
+  color: oklch(0.7 0.13 300);
+}
+.zs-pane-facts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--zs-line);
+  font-size: var(--zs-t-sub);
+  color: var(--zs-muted);
+}
+.zs-pane-branch {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+/* On a phone the pane is a small card resting on T3's composer, where the prototype's sheet sits. */
+@media (max-width: 1023px) {
+  .zs-pane {
+    display: none;
+  }
+}
+@supports (anchor-name: --zs-composer) {
+  @media (max-width: 640px) {
+    :root[data-zem-stage]:has(.zs-pane) [data-chat-composer-form] {
+      anchor-name: --zs-composer;
+    }
+    .zs-pane {
+      position: fixed;
+      position-anchor: --zs-composer;
+      left: anchor(left);
+      right: anchor(right);
+      bottom: calc(anchor(top) + 8px);
+      z-index: 20;
+      display: grid;
+      grid-template-columns: 92px minmax(0, 1fr);
+      align-items: center;
+      gap: 8px 12px;
+      width: auto;
+      height: auto;
+      padding: 8px;
+      overflow: visible;
+      border: 1px solid var(--zs-line);
+      border-radius: 16px;
+      background: var(--zs-s1);
+      box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.45);
+    }
+    .zs-pane-picture {
+      grid-row: span 2;
+    }
+    .zs-pane-picture .zs-live {
+      border-radius: 9px;
+    }
+    .zs-pane-picture .zs-live-tag {
+      display: none;
+    }
+    .zs-pane-open {
+      border-radius: 9px;
+    }
+    .zs-pane-said {
+      font-size: var(--zs-t-sub);
+      line-height: var(--zs-t-sub-lh);
+      -webkit-line-clamp: 2;
+    }
+    .zs-pane-picture + .zs-pane-said:last-child {
+      grid-row: span 2;
+    }
+    .zs-pane-action {
+      height: 32px;
+      padding: 0 12px;
+      font-size: var(--zs-t-sub);
+    }
+    .zs-pane-facts {
+      display: none;
+    }
+  }
+}
+
 @media (max-width: 1023px) {
   .zs-home {
     padding: 28px 28px 24px;
@@ -903,7 +1102,7 @@
     display: none;
   }
   .zs-hello-line {
-    font-size: 24px;
+    font-size: 22px;
   }
   .zs-home-team {
     order: 3;
@@ -927,8 +1126,11 @@
     height: 52px;
     box-shadow: 0 0 0 14px var(--zs-bg);
   }
-  .zs-home-current .zs-home-title {
+  .zs-home-current:not(:has(.zs-live)) .zs-home-title {
     font-size: 20px;
+  }
+  .zs-home-current .zs-home-about {
+    display: none;
   }
   .zs-live-tag {
     left: 8px;
@@ -942,8 +1144,8 @@
   .zs-ask-project {
     display: none;
   }
-  .zs-home-current {
-    min-height: 220px;
+  .zs-home-current:not(:has(.zs-live)) {
+    min-height: 180px;
     padding: 20px;
   }
   .zs-home-tiles {
