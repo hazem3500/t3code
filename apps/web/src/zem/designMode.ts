@@ -38,3 +38,8 @@ export function registerDesignModeFallback(handler: DesignModeHandler): () => vo
 export function openDesignMode(target: DesignTarget): void {
   (designMode ?? fallback)?.(target);
 }
+
+/** The side view's own way to open a target, for what Design mode does not handle itself. */
+export function openDesignTargetPlainly(target: DesignTarget): void {
+  fallback?.(target);
+}
