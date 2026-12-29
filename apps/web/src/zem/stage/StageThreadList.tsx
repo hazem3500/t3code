@@ -22,6 +22,7 @@ import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
 import { closeStageView, openStageView, setStageList, useShownStageView } from "./view";
 import { buildStageList, stageProjectKey, stageWord } from "./stageList";
+import { useStageSpace } from "./StageSpaces";
 
 /** The thread list that opens beside the rail (and is the whole sheet on a phone). */
 export default function StageThreadList() {
@@ -37,8 +38,11 @@ export default function StageThreadList() {
   const newThread = useHandleNewThread();
   const [openProjects, setOpenProjects] = useState<ReadonlySet<string>>(new Set());
 
+  const { inSpace } = useStageSpace();
   const excludedIds = new Set(excluded);
-  const threads = shells.filter((thread) => !excludedIds.has(thread.environmentId));
+  const threads = shells.filter(
+    (thread) => !excludedIds.has(thread.environmentId) && inSpace(thread),
+  );
   const nowMs = Date.parse(nowMinute);
   const list = buildStageList(threads, nowMinute);
   const projectByKey = new Map(
