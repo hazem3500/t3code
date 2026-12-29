@@ -14,7 +14,14 @@ export type StageView = "home" | "chief";
 const isBlankPage = (pathname: string) =>
   pathname === "/" || pathname === "/new" || pathname.startsWith("/draft/");
 
-const startPath = typeof window === "undefined" ? "/" : window.location.pathname;
+/** The router's path: the desktop app routes in the URL's hash, the web app in its path. */
+function currentPath(): string {
+  if (typeof window === "undefined") return "/";
+  const { hash, pathname } = window.location;
+  return hash.startsWith("#/") ? (hash.slice(1).split(/[?#]/)[0] ?? "/") : pathname;
+}
+
+const startPath = currentPath();
 
 export const useStageView = create<{
   view: StageView | null;
@@ -26,8 +33,9 @@ export const useStageView = create<{
   list: false,
 }));
 
-export const openStageView = (view: StageView) =>
-  useStageView.setState({ view, openedOn: window.location.pathname, list: false });
+/** Pass the router's own path where there is one; the URL is only a fallback. */
+export const openStageView = (view: StageView, path: string = currentPath()) =>
+  useStageView.setState({ view, openedOn: path, list: false });
 export const closeStageView = () => useStageView.setState({ view: null });
 export const setStageList = (list: boolean) => useStageView.setState({ list });
 export const toggleStageList = () => useStageView.setState((state) => ({ list: !state.list }));

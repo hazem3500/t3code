@@ -11,25 +11,47 @@ import { useState } from "react";
 import { ServerBrowserSurface } from "../../browser/ServerBrowserSurface";
 import { rendersServerTabNatively } from "../../browser/previewRuntime";
 import { usePreviewSession } from "../../components/preview/usePreviewSession";
+import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
 import { useThreadPreviewState } from "../../previewStateStore";
+import { selectThreadRightPanelState, useRightPanelStore } from "../../rightPanelStore";
 import { primaryEnvironmentIdAtom } from "../../state/primaryEnvironment";
 
-export function StageLivePicture({ thread }: { readonly thread: EnvironmentThreadShell }) {
+/** The thread's preview tab when this browser can stream it from the server, else null. */
+export function useStreamablePreview(thread: EnvironmentThreadShell) {
   const ref = scopeThreadRef(thread.environmentId, thread.id);
   usePreviewSession(ref);
-  const preview = useThreadPreviewState(ref);
+  const snapshot = useThreadPreviewState(ref).snapshot;
   const primaryEnvironmentId = useAtomValue(primaryEnvironmentIdAtom);
+  return snapshot &&
+    snapshot.runtime === "server" &&
+    !rendersServerTabNatively(thread.environmentId, primaryEnvironmentId, snapshot) &&
+    snapshot.navStatus._tag !== "Idle" &&
+    snapshot.navStatus._tag !== "LoadFailed"
+    ? snapshot
+    : null;
+}
+
+export function StageLivePicture({
+  thread,
+  small = false,
+}: {
+  readonly thread: EnvironmentThreadShell;
+  /** Too small to lay the page out in; the page keeps its own size. */
+  readonly small?: boolean;
+}) {
+  const ref = scopeThreadRef(thread.environmentId, thread.id);
   // A page as wide as a desktop fills the frame from the top; a narrow one is shown whole, since
   // stretching it to the frame's width would blur it.
   const [wide, setWide] = useState(false);
-  const snapshot = preview.snapshot;
-  if (
-    !snapshot ||
-    snapshot.runtime !== "server" ||
-    rendersServerTabNatively(thread.environmentId, primaryEnvironmentId, snapshot) ||
-    snapshot.navStatus._tag === "Idle" ||
-    snapshot.navStatus._tag === "LoadFailed"
-  ) {
+  // The page takes this frame's size unless T3's own panel is showing it for the open thread: that
+  // panel keeps its last size and would not ask again.
+  const routeRef = useThreadRouteRef();
+  const panelOpen = useRightPanelStore(
+    (state) => selectThreadRightPanelState(state.byThreadKey, ref).isOpen,
+  );
+  const follow = !small && !(panelOpen && routeRef?.threadId === thread.id);
+  const snapshot = useStreamablePreview(thread);
+  if (!snapshot || snapshot.navStatus._tag === "Idle" || snapshot.navStatus._tag === "LoadFailed") {
     return null;
   }
   const host = URL.canParse(snapshot.navStatus.url)
@@ -42,7 +64,7 @@ export function StageLivePicture({ thread }: { readonly thread: EnvironmentThrea
         threadId={thread.id}
         tabId={snapshot.tabId}
         visible
-        followSize={false}
+        followSize={follow}
         onViewport={(viewport) => setWide(viewport.width >= 720)}
         className="zs-live-surface"
       />
