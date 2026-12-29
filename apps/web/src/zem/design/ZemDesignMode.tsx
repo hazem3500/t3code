@@ -1101,8 +1101,8 @@ function EditRow(props: {
               onClick={() => (tab.id === "text" ? props.onEditText() : props.onTab(tab.id))}
               className={cn(
                 chip,
-                "text-muted-foreground",
-                openTab?.id === tab.id && "bg-accent text-accent-foreground",
+                "border border-border/70 text-foreground/80",
+                openTab?.id === tab.id && "border-transparent bg-accent text-accent-foreground",
               )}
             >
               {tab.label}
