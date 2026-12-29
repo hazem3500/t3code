@@ -222,7 +222,7 @@ interface PendingLine {
 }
 
 const PULSE_STATE: Record<ThreadPulseStatus, string> = {
-  "needs-you": "Needs you",
+  waiting: "Needs you",
   stuck: "Stuck",
   running: "Running",
   "pr-waiting": "PR waiting",
