@@ -34,6 +34,7 @@ export const ZEM_FLAGS = [
   "stuckThreads",
   "hideUpstream",
   "stage",
+  "designMode",
 ] as const;
 export type ZemFlag = (typeof ZEM_FLAGS)[number];
 
@@ -104,9 +105,9 @@ export const ZEM_DEFAULTS: ZemConfig = {
   githubAccounts: "",
 };
 
-/** Every flag starts on except the ones still waiting for a security review or for Hazem to see them. */
+/** Every flag starts on except the ones still waiting for a security review, for Hazem to see them, or still being proven. */
 const FLAG_DEFAULTS = Object.fromEntries(
-  ZEM_FLAGS.map((flag) => [flag, flag !== "cosChat" && flag !== "stage"]),
+  ZEM_FLAGS.map((flag) => [flag, flag !== "cosChat" && flag !== "stage" && flag !== "designMode"]),
 ) as Record<ZemFlag, boolean>;
 
 /** Saved state from before the Work / Personal groups were replaced by spaces. */
