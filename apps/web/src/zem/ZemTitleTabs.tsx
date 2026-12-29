@@ -8,7 +8,7 @@ import {
 import type { EnvironmentThreadShell } from "@t3tools/client-runtime/state/shell";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useAtomValue } from "@effect/atom-react";
-import { useNavigate } from "@tanstack/react-router";
+import { useNavigate, useRouter } from "@tanstack/react-router";
 import {
   ArrowLeftIcon,
   ChevronLeftIcon,
@@ -30,6 +30,7 @@ import { cn, isMacPlatform } from "../lib/utils";
 import { useProject, useProjects, useQuietThreadShells, useThreadShell } from "../state/entities";
 import { waitingElsewhere } from "./threadLinks";
 import { zemToggleSideView } from "./sideViewState";
+import { isStageViewShown } from "./stage/view";
 import { useOpenThread } from "./ZemThreadChrome";
 import { useZemFlag, useZemStore } from "./store";
 import { ZEM_ALL_SPACE, zemDefaultSpace, zemSpaceResolver } from "./spaces";
@@ -384,6 +385,7 @@ function ZemTitleTabStrip(props: {
 }) {
   const open = useOpenThread();
   const navigate = useNavigate();
+  const router = useRouter();
   const boardOn = useZemFlag("sideView");
   const shells = useQuietThreadShells();
   const projects = useProjects();
@@ -460,6 +462,8 @@ function ZemTitleTabStrip(props: {
     if (seenSpace.current === activeSpace) return;
     seenSpace.current = activeSpace;
     if (activeSpace === ZEM_ALL_SPACE) return;
+    // Stage's Home scopes to the space in place; jumping to a tab would leave it.
+    if (isStageViewShown(router.state.location.pathname)) return;
     const state = useZemTabs.getState();
     if (zemBucketsSpaceOf(state.buckets, root) === activeSpace) return;
     const last = state.buckets[activeSpace]?.last;
@@ -467,7 +471,7 @@ function ZemTitleTabStrip(props: {
       const ref = parseScopedThreadKey(last);
       if (ref) open(ref);
     }
-  }, [activeSpace, open, root]);
+  }, [activeSpace, open, root, router]);
 
   // A preview that stays open long enough becomes a normal tab.
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- dwell timer for the preview tab

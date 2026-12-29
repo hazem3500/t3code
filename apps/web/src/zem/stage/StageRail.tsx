@@ -18,6 +18,7 @@ import { isTerminalFocused } from "../../lib/terminalFocus";
 import { isMacPlatform } from "../../lib/utils";
 import { primaryServerKeybindingsAtom } from "../../state/server";
 import { useZemFlag } from "../store";
+import { StageSpaceRail } from "./StageSpaces";
 import StageThreadList from "./StageThreadList";
 import {
   openStageView,
@@ -152,6 +153,7 @@ export default function StageRail() {
             onClick={places.chief}
           />
         ) : null}
+        <StageSpaceRail />
         <span className="zs-rail-gap" />
         <RailButton label="Settings" icon={SettingsIcon} on={false} onClick={places.settings} />
       </nav>

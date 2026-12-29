@@ -15,6 +15,7 @@ import { openCommandPalette } from "../../commandPaletteBus";
 import { ProjectFavicon } from "../../components/ProjectFavicon";
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
 import { useHandleNewThread } from "../../hooks/useHandleNewThread";
+import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { readNewThreadProjectRef } from "../../lib/newThreadProject";
 import { useProjects, useQuietThreadShells } from "../../state/entities";
@@ -27,6 +28,7 @@ import { BotFace, moodOf } from "./BotFace";
 import { buildStageList, stageProjectKey, stageWord } from "./stageList";
 import { StageLimits, StageMachines } from "./StageHomePanels";
 import { StageLivePicture } from "./StageLivePicture";
+import { StageSpaceTabs, useStageSpace } from "./StageSpaces";
 import { useStageCrew } from "./useStageCrew";
 import { closeStageView } from "./view";
 
@@ -53,12 +55,16 @@ export default function StageHome() {
   const newThread = useHandleNewThread();
   const [ask, setAsk] = useState("");
   const tabsOn = useZemFlag("threadTabs");
+  const routeRef = useThreadRouteRef();
   const buckets = useZemTabs((state) => state.buckets);
   const spaces = useZemStore((state) => state.spaces);
   const activeSpace = useZemStore((state) => state.activeSpace);
 
+  const { active: activeSpaceId, space, inSpace } = useStageSpace();
   const excludedIds = new Set(excluded);
-  const threads = shells.filter((thread) => !excludedIds.has(thread.environmentId));
+  const threads = shells.filter(
+    (thread) => !excludedIds.has(thread.environmentId) && inSpace(thread),
+  );
   const nowMs = Date.parse(nowMinute);
   const list = buildStageList(threads, nowMinute);
   const projectByKey = new Map(
@@ -161,7 +167,7 @@ export default function StageHome() {
       ? `${alongside.join(", and ")}.`.replace(/^./, (c) => c.toUpperCase())
       : null;
   const at = new Date(nowMs);
-  const date = `${at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })} · ${clock(at.toISOString())}`;
+  const date = `${space ? `${space.name} · ` : ""}${at.toLocaleDateString(undefined, { weekday: "long", day: "numeric", month: "short" })} · ${clock(at.toISOString())}`;
 
   const quiet = [
     waiting.length > 0
@@ -237,6 +243,7 @@ export default function StageHome() {
               key={thread.id}
               type="button"
               data-tone={stageWord(thread, nowMs).tone}
+              aria-current={thread.id === routeRef?.threadId ? "true" : undefined}
               onClick={() => openThread(thread)}
             >
               <i aria-hidden />
@@ -245,7 +252,9 @@ export default function StageHome() {
           ))}
         </nav>
       ) : null}
-      <div className="zs-home-grid">
+      <StageSpaceTabs />
+      {/* Keyed by space, so a switch plays the arrival again instead of swapping in place. */}
+      <div className="zs-home-grid" key={activeSpaceId ?? "all"}>
         <header className="zs-hello">
           {crew.chief ? (
             <BotFace

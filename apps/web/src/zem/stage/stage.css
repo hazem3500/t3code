@@ -247,6 +247,126 @@
 .zs-rail-gap {
   flex: 1;
 }
+
+/* Spaces: a short stack under the places, the active one lit in its own colour. */
+.zs-rail-spaces {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--zs-line);
+  -webkit-app-region: no-drag;
+}
+.zs-space-button {
+  --zs-space: var(--zs-fg);
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  color: var(--zs-dim);
+  transition:
+    color var(--zs-quick),
+    background-color var(--zs-quick),
+    scale 120ms ease-out;
+}
+.zs-space-button:active {
+  scale: 0.94;
+}
+.zs-space-button[aria-selected="true"] {
+  color: var(--zs-space);
+  background: color-mix(in oklab, var(--zs-space) 14%, transparent);
+}
+.zs-space-button[aria-selected="true"]::before {
+  content: "";
+  position: absolute;
+  left: -10px;
+  width: 3px;
+  height: 16px;
+  border-radius: 0 3px 3px 0;
+  background: var(--zs-space);
+}
+.zs-space-button i,
+.zs-space-tabs i {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--zs-acc);
+  box-shadow: 0 0 0 2px var(--zs-bg-2);
+}
+.zs-space-button:focus-visible,
+.zs-space-tabs button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+@media (hover: hover) and (pointer: fine) {
+  .zs-space-button:hover {
+    color: var(--zs-fg);
+  }
+  .zs-space-button[aria-selected="true"]:hover {
+    color: var(--zs-space);
+  }
+}
+/* On a phone the rail is gone; the same switch sits at the top of Home. */
+.zs-space-tabs {
+  display: none;
+}
+@media (max-width: 767px) {
+  .zs-space-tabs {
+    display: flex;
+    gap: 2px;
+    margin: 0 -4px 18px;
+    padding: 3px;
+    border-radius: 12px;
+    background: var(--zs-s2);
+  }
+  .zs-space-tabs button {
+    --zs-space: var(--zs-fg);
+    position: relative;
+    display: inline-flex;
+    flex: 0 0 48px;
+    min-width: 0;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    height: 34px;
+    border-radius: 9px;
+    color: var(--zs-muted);
+    font-size: 13px;
+    transition:
+      color var(--zs-quick),
+      background-color var(--zs-quick);
+  }
+  .zs-space-tabs span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .zs-space-tabs button:not([aria-selected="true"]) span {
+    display: none;
+  }
+  .zs-space-tabs button[aria-selected="true"] {
+    flex: 1 1 auto;
+    padding: 0 12px;
+    background: var(--zs-bg);
+    color: var(--zs-fg);
+    box-shadow: 0 1px 2px rgb(0 0 0 / 12%);
+  }
+  .zs-space-tabs button[aria-selected="true"] svg {
+    color: var(--zs-space);
+  }
+  .zs-space-tabs i {
+    top: 7px;
+    right: 7px;
+    box-shadow: 0 0 0 2px var(--zs-s2);
+  }
+}
 @media (hover: hover) and (pointer: fine) {
   .zs-rail-button:hover {
     color: var(--zs-fg);
@@ -475,6 +595,11 @@
   height: 6px;
   border-radius: 50%;
   background: var(--zs-dim);
+}
+.zs-home-tabs [aria-current="true"] {
+  color: var(--zs-fg);
+  background: var(--zs-s2);
+  border-color: transparent;
 }
 .zs-home-tabs [data-tone="you"] i {
   background: var(--zs-acc);
@@ -708,8 +833,16 @@
   text-wrap: pretty;
 }
 .zs-home-current:not(:has(.zs-live)) .zs-home-cap {
-  flex-direction: column;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+}
+.zs-home-current:not(:has(.zs-live)) .zs-home-title {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.zs-home-current:not(:has(.zs-live)) .zs-home-about {
+  flex-basis: 100%;
+  order: 3;
 }
 .zs-home-tile .zs-home-cap {
   flex-direction: column;
@@ -1204,7 +1337,6 @@
     display: none;
   }
   .zs-home-current:not(:has(.zs-live)) {
-    min-height: 180px;
     padding: 20px;
   }
   .zs-home-tiles {

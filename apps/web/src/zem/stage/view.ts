@@ -7,7 +7,7 @@
 import { useLocation } from "@tanstack/react-router";
 import { create } from "zustand";
 
-import { useZemFlag } from "../store";
+import { useZemFlag, useZemStore } from "../store";
 
 export type StageView = "home" | "chief";
 
@@ -39,6 +39,13 @@ export const openStageView = (view: StageView, path: string = currentPath()) =>
 export const closeStageView = () => useStageView.setState({ view: null });
 export const setStageList = (list: boolean) => useStageView.setState({ list });
 export const toggleStageList = () => useStageView.setState((state) => ({ list: !state.list }));
+
+/** Outside React: whether one of our screens covers the main area on `pathname`. */
+export function isStageViewShown(pathname: string): boolean {
+  const { view, openedOn } = useStageView.getState();
+  if (!useZemStore.getState().flags.stage || view === null) return false;
+  return pathname === openedOn || isBlankPage(pathname);
+}
 
 /** The screen actually showing, after the page and the chat's security switch have had their say. */
 export function useShownStageView(): StageView | null {
