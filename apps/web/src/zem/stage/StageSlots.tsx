@@ -11,6 +11,7 @@ import { useZemFlag } from "../store";
 import StageChief from "./StageChief";
 import StageHome from "./StageHome";
 import StageRail, { StageTabBar } from "./StageRail";
+import { StageThreadPane } from "./StageThreadPane";
 import { useShownStageView } from "./view";
 
 export function ZemSidebarSlot(props: Parameters<typeof ThreadSidebar>[0]) {
@@ -21,11 +22,13 @@ export function ZemSidebarSlot(props: Parameters<typeof ThreadSidebar>[0]) {
 export function ZemMainSlot({ children }: { children: ReactNode }) {
   const { isMobile } = useSidebarMobile();
   const view = useShownStageView();
+  const stage = useZemFlag("stage");
   return (
     <>
       <div style={{ display: view ? "none" : "contents" }}>{children}</div>
       {view === "home" ? <StageHome /> : null}
       {view === "chief" ? <StageChief /> : null}
+      {stage && !view ? <StageThreadPane /> : null}
       {/* On a thread, T3's own phone header leads back through the list. */}
       {view && isMobile ? <StageTabBar /> : null}
     </>
