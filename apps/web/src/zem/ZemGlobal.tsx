@@ -3,6 +3,7 @@ import { useEffect } from "react";
 import { useProjects, useQuietThreadShells } from "../state/entities";
 import { ZemCosChat } from "./ZemCosChat";
 import { ZemSpaceEffects, useZemSpaceOf } from "./ZemSpaces";
+import { useZemDesignDoor } from "./design/store";
 import { ZEM_ALL_SPACE, zemProjectSpace, zemResolveSpace } from "./spaces";
 import { useZemFlag, useZemStore, zemProjectKey } from "./store";
 
@@ -11,6 +12,7 @@ import "./stage/stage.css";
 
 /** Global Oz Lab pieces. Mounted once beside the sidebar layout. */
 export function ZemGlobal() {
+  useZemDesignDoor();
   const stage = useZemFlag("stage");
   // oxlint-disable-next-line t3code/no-unreasoned-state-sync -- the Stage look lives on <html>, outside React
   useEffect(() => {

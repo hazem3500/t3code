@@ -225,3 +225,9 @@ html[data-zem-space-color]
 [data-zem="cos-chat-form"] {
   padding-bottom: calc(1rem + env(safe-area-inset-bottom, 0px));
 }
+
+/* Design mode owns the window: T3's floating panel controls and the stream's control strip would sit under its toolbar. */
+body:has([data-zem-design-body]) [data-workspace-titlebar-controls],
+[data-zem-design-body] [data-server-browser-surface] > :first-child {
+  display: none;
+}
