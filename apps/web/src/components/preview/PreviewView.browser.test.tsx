@@ -220,6 +220,9 @@ import { PreviewView } from "./PreviewView";
 import { ToastProvider } from "~/components/ui/toast";
 import { ComposerHandleContext } from "~/composerHandleContext";
 import type { ChatComposerHandle } from "../chat/ChatComposer";
+import { useZemDesignOpener } from "~/zem/design/ZemDesignOpener";
+import { useZemDesignStore } from "~/zem/design/store";
+import { useZemStore } from "~/zem/store";
 
 const TEST_THREAD_REF = {
   environmentId: EnvironmentId.make("environment-1"),
@@ -333,5 +336,107 @@ describe("PreviewView", () => {
     await expect
       .element(page.getByRole("button", { name: "Float preview over chat" }))
       .toBeEnabled();
+  });
+});
+
+// Oz Lab: the right panel's "+" menu Design row, as ChatView wires it.
+describe("Design from the + menu", () => {
+  const openNewBrowser = vi.fn();
+  function DesignRow() {
+    const open = useZemDesignOpener(TEST_THREAD_REF, openNewBrowser);
+    return open ? (
+      <button type="button" onClick={open}>
+        Design
+      </button>
+    ) : null;
+  }
+  const designBar = () => document.querySelector('[data-zem="design-bar"]');
+  function designSetup() {
+    setup();
+    openNewBrowser.mockReset();
+    useZemStore.getState().setFlag("designMode", true);
+    useZemDesignStore.setState({ tabId: null, pendingThreadKey: null });
+  }
+
+  it("goes straight into design mode on the page that is open", async () => {
+    designSetup();
+    mocks.streamedServerTab = true;
+    await using _screen = await render(
+      <>
+        <DesignRow />
+        {view()}
+      </>,
+    );
+    await userEvent.click(page.getByRole("button", { name: "Design", exact: true }));
+    await vi.waitFor(() => expect(designBar()).not.toBeNull());
+    expect(openNewBrowser).not.toHaveBeenCalled();
+  });
+
+  it("with no page yet, opens the thread's own server and starts once it loads", async () => {
+    designSetup();
+    mocks.idleDesktopTab = true;
+    mocks.idleDesktopOverlay = true;
+    mocks.servers = [
+      {
+        host: "localhost",
+        port: 5173,
+        url: "http://localhost:5173/",
+        requestedUrl: "http://localhost:5173/",
+        processName: "node",
+        pid: 4242,
+        terminal: { threadId: TEST_THREAD_REF.threadId, terminalId: "term-1" },
+        source: "scanner",
+      },
+    ];
+    const both = () => (
+      <>
+        <DesignRow />
+        {view()}
+      </>
+    );
+    await using screen = await render(both());
+    await userEvent.click(page.getByRole("button", { name: "Design", exact: true }));
+    await expect
+      .element(page.getByText("Pick a page; Design mode starts once it opens"))
+      .toBeVisible();
+    await vi.waitFor(() =>
+      expect(mocks.navigate).toHaveBeenCalledWith(
+        TEST_RUNTIME_TAB_ID,
+        expect.stringContaining(":5173"),
+      ),
+    );
+    expect(designBar()).toBeNull();
+
+    mocks.idleDesktopTab = false;
+    mocks.idleDesktopOverlay = false;
+    mocks.streamedServerTab = true;
+    await screen.rerender(both());
+    await vi.waitFor(() => expect(designBar()).not.toBeNull());
+  });
+
+  it("drops the wait when the preview goes away", async () => {
+    designSetup();
+    mocks.idleDesktopTab = true;
+    mocks.idleDesktopOverlay = true;
+    {
+      await using _screen = await render(
+        <>
+          <DesignRow />
+          {view()}
+        </>,
+      );
+      await userEvent.click(page.getByRole("button", { name: "Design", exact: true }));
+      expect(useZemDesignStore.getState().pendingThreadKey).not.toBeNull();
+    }
+    await vi.waitFor(() => expect(useZemDesignStore.getState().pendingThreadKey).toBeNull());
+  });
+
+  it("offers nothing while the switch is off", async () => {
+    designSetup();
+    useZemStore.getState().setFlag("designMode", false);
+    await using _screen = await render(<DesignRow />);
+    await expect
+      .element(page.getByRole("button", { name: "Design", exact: true }))
+      .not.toBeInTheDocument();
   });
 });

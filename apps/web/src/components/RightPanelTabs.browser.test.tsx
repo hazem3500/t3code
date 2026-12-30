@@ -194,6 +194,40 @@ describe("add surface launcher", () => {
   });
 });
 
+describe("Oz Lab Design row", () => {
+  const openMenu = (onAddZemDesign?: () => void) =>
+    render(
+      <RightPanelTabs
+        {...(panel(DIFF_SURFACE).props as RightPanelTabsProps)}
+        open
+        onAddZemDesign={onAddZemDesign}
+      >
+        {null}
+      </RightPanelTabs>,
+    );
+
+  it("sits next to Browser in the + menu and opens on E", async () => {
+    const onAddZemDesign = vi.fn();
+    await using _screen = await openMenu(onAddZemDesign);
+    await userEvent.click(page.getByRole("button", { name: "Add panel surface" }));
+    const items = page.getByRole("menuitem");
+    await expect.element(page.getByRole("menuitem", { name: /^Design/ })).toBeVisible();
+    const labels = items.elements().map((item) => item.textContent ?? "");
+    expect(labels.findIndex((label) => label.startsWith("Design"))).toBe(
+      labels.findIndex((label) => label.startsWith("Browser")) + 1,
+    );
+    await userEvent.keyboard("e");
+    await vi.waitFor(() => expect(onAddZemDesign).toHaveBeenCalledOnce());
+  });
+
+  it("is absent while Design mode is off", async () => {
+    await using _screen = await openMenu(undefined);
+    await userEvent.click(page.getByRole("button", { name: "Add panel surface" }));
+    await expect.element(page.getByRole("menuitem", { name: /^Browser/ })).toBeVisible();
+    await expect.element(page.getByRole("menuitem", { name: /^Design/ })).not.toBeInTheDocument();
+  });
+});
+
 describe("preview file tab context menu", () => {
   it("offers Keep open on preview file tabs and omits it on kept file tabs", async () => {
     showContextMenu.mockReset();
