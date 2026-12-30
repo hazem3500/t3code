@@ -99,7 +99,7 @@ export function ZemDesignWaiting(props: {
   return (
     <div
       data-zem="design-waiting"
-      className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center px-3"
+      className="pointer-events-none absolute inset-x-0 bottom-4 z-20 flex justify-center px-3"
     >
       <div
         role="status"
