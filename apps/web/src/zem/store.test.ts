@@ -205,6 +205,18 @@ describe("migrateZemConfig to v10 without image previews", () => {
   });
 });
 
+describe("migrateZemConfig to v11 with Design mode on", () => {
+  it("turns a saved off switch on once, and leaves one turned off later alone", () => {
+    const saved = { flags: { designMode: false, stage: false, cosChat: false } };
+    expect(migrateZemConfig(saved, 10).flags).toEqual({
+      designMode: true,
+      stage: false,
+      cosChat: false,
+    });
+    expect(migrateZemConfig(saved, 11).flags).toEqual(saved.flags);
+  });
+});
+
 describe("Chief of Staff chat switch", () => {
   it("starts off until its security review passes", () => {
     expect(useZemStore.getState().flags.cosChat).toBe(false);

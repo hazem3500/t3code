@@ -1,6 +1,11 @@
 import { useAtomValue } from "@effect/atom-react";
 import { mSource, msg, T, useGT, useMessages } from "gt-react";
 import { ZEM_COS_DESCRIPTION, ZEM_COS_LABEL, ZemCosIcon } from "~/zem/ZemCos";
+import {
+  ZEM_DESIGN_DESCRIPTION,
+  ZEM_DESIGN_LABEL,
+  ZemDesignIcon,
+} from "~/zem/design/ZemDesignOpener";
 import { contextMenuSourceOf } from "../contextMenuSource";
 import {
   preloadPullRequestDetailPanel,
@@ -181,6 +186,8 @@ export interface RightPanelTabsProps {
   /** Oz Lab: absent while the Board panel flag is off. */
   /** Oz Lab: absent while the Chief of Staff flag is off. */
   onAddZemCos?: (() => void) | undefined;
+  /** Oz Lab: absent while the Design mode flag is off. */
+  onAddZemDesign?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -382,6 +389,8 @@ function RightPanelEmptyState(props: {
   /** Oz Lab: absent while the Board panel flag is off. */
   /** Oz Lab: absent while the Chief of Staff flag is off. */
   onAddZemCos?: (() => void) | undefined;
+  /** Oz Lab: absent while the Design mode flag is off. */
+  onAddZemDesign?: (() => void) | undefined;
   browserAvailable: boolean;
   terminalAvailable: boolean;
   diffAvailable: boolean;
@@ -407,6 +416,19 @@ function RightPanelEmptyState(props: {
       disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.browser),
       onClick: props.onAddBrowser,
     },
+    ...(props.onAddZemDesign
+      ? [
+          {
+            label: ZEM_DESIGN_LABEL,
+            description: ZEM_DESIGN_DESCRIPTION,
+            icon: ZemDesignIcon,
+            shortcut: "E",
+            available: props.browserAvailable,
+            disabledReason: messages(SURFACE_UNAVAILABLE_HINTS.browser),
+            onClick: props.onAddZemDesign,
+          },
+        ]
+      : []),
     {
       label: msg("Terminal"),
       icon: TerminalSquare,
@@ -1417,6 +1439,18 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
       disabledReason: messages(SURFACE_DISABLED_REASONS.browser),
       onClick: props.onAddBrowser,
     },
+    ...(props.onAddZemDesign
+      ? [
+          {
+            label: ZEM_DESIGN_LABEL,
+            icon: ZemDesignIcon,
+            shortcut: "E",
+            available: props.browserAvailable,
+            disabledReason: messages(SURFACE_DISABLED_REASONS.browser),
+            onClick: props.onAddZemDesign,
+          },
+        ]
+      : []),
     {
       label: msg("Terminal"),
       icon: TerminalSquare,
@@ -2062,6 +2096,7 @@ export function RightPanelTabs({ ref, ...props }: RightPanelTabsProps) {
             onAddSubagents={props.onAddSubagents}
             onAddSideChat={props.onAddSideChat}
             onAddZemCos={props.onAddZemCos}
+            onAddZemDesign={props.onAddZemDesign}
             browserAvailable={props.browserAvailable}
             terminalAvailable={props.terminalAvailable}
             diffAvailable={props.diffAvailable}
