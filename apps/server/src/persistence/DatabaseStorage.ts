@@ -1,6 +1,7 @@
 import { DatabaseReclaimError, type DatabaseStorageStatus } from "@t3tools/contracts/settings";
 import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
+import * as DateTime from "effect/DateTime";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
@@ -16,6 +17,7 @@ import * as SqlClient from "effect/sql/SqlClient";
 
 import { resolveHostCliCommand } from "../cli/invocation.ts";
 import * as ServerConfig from "../config.ts";
+import * as ColdToolOutput from "../orchestration-v2/ColdToolOutput.ts";
 import * as ProjectionMaintenance from "../orchestration-v2/ProjectionMaintenance.ts";
 import * as ServerSettings from "../serverSettings.ts";
 import * as DatabaseMaintenance from "./DatabaseMaintenance.ts";
@@ -28,6 +30,12 @@ const COMPACTION_INTERVAL = Duration.hours(6);
 // Below this, old steps cost too little to delete.
 const MIN_BYTES_TO_PRUNE_STEPS = 1024 ** 3;
 const NO_STEPS_PRUNED = { deletedStepCount: 0, expiredOutputCount: 0, deletedNodeCount: 0 };
+const NO_COLD_OUTPUT_MOVED: ColdToolOutput.ColdToolOutputPass = {
+  movedItemCount: 0,
+  movedBytes: 0,
+  segmentBytes: 0,
+  removedThreadCount: 0,
+};
 
 export class DatabaseStorage extends Context.Service<
   DatabaseStorage,
@@ -166,6 +174,12 @@ const make = Effect.gen(function* () {
   // so restarting does not trigger another scan before the six-hour interval.
   // Versioned: a stamp from before passes purged deleted threads must not delay the first purge.
   const compactedAtPath = path.join(path.dirname(config.dbPath), "compacted-at-v2");
+  const coldOutput = ColdToolOutput.makeColdToolOutput({
+    sql,
+    fs,
+    path,
+    directory: path.join(path.dirname(config.dbPath), ColdToolOutput.COLD_TOOL_OUTPUT_DIRECTORY),
+  });
   const compact = Effect.gen(function* () {
     let sliceStarted = yield* Clock.monotonicTimeNanos;
     const betweenPages = Effect.gen(function* () {
@@ -197,7 +211,19 @@ const make = Effect.gen(function* () {
         );
       }),
     );
-    const result = { ...events, ...steps };
+    // After step pruning, so no file holds output of a step that pass deleted.
+    const cold = ColdToolOutput.coldToolOutputEnabled()
+      ? yield* coldOutput
+          .moveColdToolOutput(yield* DateTime.now, betweenPages)
+          .pipe(
+            Effect.catch((cause) =>
+              Effect.logWarning("Moving cold tool output failed", { cause }).pipe(
+                Effect.as(NO_COLD_OUTPUT_MOVED),
+              ),
+            ),
+          )
+      : NO_COLD_OUTPUT_MOVED;
+    const result = { ...events, ...steps, coldOutput: cold };
     const completedAt = yield* Clock.currentTimeMillis;
     yield* fs.writeFileString(compactedAtPath, String(completedAt)).pipe(Effect.ignore);
     if (
@@ -206,7 +232,9 @@ const make = Effect.gen(function* () {
       result.purgedRowCount > 0 ||
       result.deletedStepCount > 0 ||
       result.expiredOutputCount > 0 ||
-      result.deletedNodeCount > 0
+      result.deletedNodeCount > 0 ||
+      cold.movedItemCount > 0 ||
+      cold.removedThreadCount > 0
     ) {
       yield* Effect.logInfo("Compacted orchestration history", result);
     }
