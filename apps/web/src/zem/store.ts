@@ -105,9 +105,9 @@ export const ZEM_DEFAULTS: ZemConfig = {
   githubAccounts: "",
 };
 
-/** Every flag starts on except the ones still waiting for a security review, for Hazem to see them, or still being proven. */
+/** Every flag starts on except the ones still waiting for a security review or for Hazem to see them. */
 const FLAG_DEFAULTS = Object.fromEntries(
-  ZEM_FLAGS.map((flag) => [flag, flag !== "cosChat" && flag !== "stage" && flag !== "designMode"]),
+  ZEM_FLAGS.map((flag) => [flag, flag !== "cosChat" && flag !== "stage"]),
 ) as Record<ZemFlag, boolean>;
 
 /** Saved state from before the Work / Personal groups were replaced by spaces. */
@@ -156,6 +156,10 @@ export function migrateZemConfig(persisted: unknown, version: number): ZemState 
   }
   // v10: the image link previews are gone; messages show images the way stock T3 does.
   if (version < 10) saved = dropRetired(saved, ["imagePreviews"], []);
+  // v11: Design mode starts on, once, for everyone who saved it while it started off.
+  if (version < 11 && saved.flags?.designMode === false) {
+    saved = { ...saved, flags: { ...saved.flags, designMode: true } };
+  }
   return saved as ZemState;
 }
 
@@ -243,7 +247,7 @@ export const useZemStore = create<ZemState>()(
     }),
     {
       name: "zem-lab:v1",
-      version: 10,
+      version: 11,
       migrate: (persisted, version) => migrateZemConfig(persisted, version),
       storage: createJSONStorage(() => localStorage),
       partialize: ({ setFlag: _a, update: _b, setBoardOpen: _c, boardOpen: _d, ...rest }) => rest,

@@ -519,6 +519,7 @@ import type { CodexArtifactTemplate } from "@t3tools/shared/codexArtifactTemplat
 import { useZemSideViewShortcut } from "~/zem/sideViewState";
 import { ZemSideView } from "~/zem/ZemSideView";
 import { useZemCosOpener } from "~/zem/ZemCos";
+import { useZemDesignOpener } from "~/zem/design/ZemDesignOpener";
 import { ZemThreadChrome } from "~/zem/ZemThreadChrome";
 import { ZemTitleTabs } from "~/zem/ZemTitleTabs";
 import { zemConfirmSend } from "~/zem/store";
@@ -2940,6 +2941,7 @@ export default function ChatView(props: ChatViewProps) {
     activeProjectCwd,
     onDiffPanelOpen,
   });
+  const zemDesignOpener = useZemDesignOpener(activeThreadRef, createBrowserSurfaceStable);
   const pullRequestSurfaceAvailable = supportsPullRequests && pullRequestPanelTarget !== null;
   const {
     acknowledgeActiveThreadWoke,
@@ -5017,6 +5019,7 @@ export default function ChatView(props: ChatViewProps) {
           onAddSubagents={isServerThread ? addSubagentsSurfaceStable : undefined}
           onAddSideChat={sideChatsOffered ? openSideChatStable : undefined}
           onAddZemCos={zemCosOpener}
+          onAddZemDesign={zemDesignOpener}
           browserAvailable={canOperatePreview && browserAvailable}
           terminalAvailable={activeProject !== null && canOperateTerminal}
           diffAvailable={diffAvailable}

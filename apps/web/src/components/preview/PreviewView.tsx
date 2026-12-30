@@ -81,6 +81,7 @@ import { PreviewAnnotationSpeech } from "./PreviewAnnotationSpeech";
 import { useZemFlag } from "~/zem/store";
 import { useZemDesignStore, zemToggleDesign } from "~/zem/design/store";
 import { ZemDesignButton, ZemDesignMode, useZemDesignShortcut } from "~/zem/design/ZemDesignMode";
+import { ZemDesignWaiting } from "~/zem/design/ZemDesignOpener";
 import { previewBridge } from "./previewBridge";
 import { subscribePreviewAction } from "./previewActionBus";
 import { isHiddenFromPanel } from "./agentOpenedPreviews";
@@ -1257,6 +1258,15 @@ export function PreviewView({
               </p>
             </div>
           )
+        ) : null}
+        {designPending && !designAvailable ? (
+          <ZemDesignWaiting
+            threadRef={threadRef}
+            visible={visible}
+            empty={showEmptyState}
+            configuredUrls={configuredUrls}
+            onOpenUrl={(next) => void handleOpenServerUrl(next)}
+          />
         ) : null}
         {showEmptyState ? (
           <PreviewEmptyState
