@@ -3,7 +3,7 @@ import { scopeThreadRef } from "@t3tools/client-runtime/environment";
 import type { EnvironmentId, ThreadId } from "@t3tools/contracts/baseSchemas";
 import type { ScopedThreadRef } from "@t3tools/contracts/environment";
 import { useNavigate } from "@tanstack/react-router";
-import { MoonIcon, PanelRightIcon } from "lucide-react";
+import { MoonIcon, SquareKanbanIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { SharedTooltipTrigger } from "../components/ui/shared-tooltip";
@@ -133,7 +133,7 @@ export function ZemThreadChrome(props: {
             : undefined
         }
       >
-        <PanelRightIcon className="size-3" />
+        <SquareKanbanIcon className="size-3" />
         Side view
       </Chip>,
     );

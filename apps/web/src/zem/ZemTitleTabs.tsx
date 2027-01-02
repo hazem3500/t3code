@@ -14,7 +14,7 @@ import {
   ChevronLeftIcon,
   ChevronRightIcon,
   BellDotIcon,
-  PanelRightIcon,
+  SquareKanbanIcon,
   XIcon,
 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -621,7 +621,7 @@ function ZemTitleTabStrip(props: {
       data-zem="title-tabs"
       className={cn(
         "relative flex min-w-0 flex-1 items-stretch self-stretch",
-        props.rightPanelOpen ? "pr-10" : "pr-24",
+        props.rightPanelOpen ? "pr-10" : "pr-28",
       )}
     >
       {overflow.start ? (
@@ -688,7 +688,7 @@ function ZemTitleTabStrip(props: {
         </button>
       ) : null}
       {/* The rest of the bar stays a window drag handle. */}
-      <span className="min-w-6 flex-1" />
+      <span className="min-w-6 flex-1 max-sm:min-w-1" />
       {waiting.length > 0 ? (
         <SharedTooltipTrigger
           render={
@@ -722,7 +722,7 @@ function ZemTitleTabStrip(props: {
           }
           label="Side view (Mod+Shift+B)"
         >
-          <PanelRightIcon className="size-4" />
+          <SquareKanbanIcon className="size-4" />
         </SharedTooltipTrigger>
       ) : null}
     </div>
