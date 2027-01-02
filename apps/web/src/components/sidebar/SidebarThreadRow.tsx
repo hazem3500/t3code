@@ -1453,7 +1453,6 @@ export const SidebarThreadRow = memo(function SidebarThreadRow(props: SidebarThr
     }
   };
 
-  const pulseEnabled = useZemFlag("threadPulse");
   const stuckEnabled = useZemFlag("stuckThreads");
   const rowSurfaceClassName = cn(
     "group/sidebar-row relative w-full cursor-pointer overflow-hidden rounded-md text-left outline-none select-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",

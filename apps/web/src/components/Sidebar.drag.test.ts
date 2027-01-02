@@ -522,14 +522,14 @@ describe("sidebar drag projection", () => {
       divider,
       marker("status-waiting"),
       thread("n", "active"),
-      marker("status-done"),
+      marker("status-finished"),
       thread("d1", "active"),
       thread("d2", "active"),
     ];
     const offsets = preview({ items, settledOrder: [], settledExpanded: true }, "d2", "d1");
     const y = (id: string) => offsets.get(id)?.y;
     expect(["n", "d1"].map(y)).toEqual([0, 83]);
-    expect([sidebarMarkerId("status-waiting"), sidebarMarkerId("status-done")].map(y)).toEqual([
+    expect([sidebarMarkerId("status-waiting"), sidebarMarkerId("status-finished")].map(y)).toEqual([
       0, 0,
     ]);
   });

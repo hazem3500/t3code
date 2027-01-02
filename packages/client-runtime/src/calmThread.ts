@@ -1,4 +1,3 @@
-/* oxlint-disable t3code/no-untranslated-copy -- Oz Lab is a personal, English-only fork layer */
 /**
  * Oz Lab calm thread: the one line above a finished turn's answer. It counts what the agent did
  * from the work entries the turn fold already hides, so no new data is read.
