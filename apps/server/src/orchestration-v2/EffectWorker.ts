@@ -210,6 +210,7 @@ export const layerExecutor: Layer.Layer<
                 ? {}
                 : { unheldQueuedRunIds: effect.request.unheldQueuedRunIds }),
               ...(effect.request.cause === undefined ? {} : { cause: effect.request.cause }),
+              ...(effect.request.resumeFailedRun === true ? { resumeFailedRun: true } : {}),
             }).pipe(
               Effect.provideService(ThreadManagementService.ThreadManagementService, threads),
               Effect.provideService(ServerSettings.ServerSettingsService, settings),

@@ -1,7 +1,7 @@
 import * as NodeCrypto from "@effect/platform-node/NodeCrypto";
 import { assert, it } from "@effect/vitest";
 import { CommandId, ProviderSessionId, ThreadId } from "@t3tools/contracts/baseSchemas";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as TestClock from "effect/testing/TestClock";
@@ -38,6 +38,15 @@ it("keeps recovery keys stable and separates new attempts, roots and provider th
   ];
   assert.equal(new Set(ids).size, ids.length);
   for (const id of ids) assert.isAtMost(id.length, 40);
+});
+
+it("keeps the first shared provider session id and numbers the others", () => {
+  const providerInstanceId = ProviderInstanceId.make("codex");
+  const first = IdAllocator.derive.providerSession({ providerInstanceId });
+  assert.equal(IdAllocator.derive.providerSession({ providerInstanceId, shard: 0 }), first);
+  const second = IdAllocator.derive.providerSession({ providerInstanceId, shard: 1 });
+  assert.notEqual(second, first);
+  assert.equal(second, `${first}-1`);
 });
 
 it.effect("allocates compact monotonic UUIDv7 event ids across contexts", () =>

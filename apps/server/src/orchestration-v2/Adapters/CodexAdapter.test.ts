@@ -917,13 +917,17 @@ describe("CodexAdapter session lifecycle & initialize", () => {
   it.effect("fails and retires a shared app-server that never answers thread/start", () =>
     Effect.gen(function* () {
       const sent = yield* Deferred.make<void>();
+      let wedged = false;
       const { harness } = yield* openCodexHarness({
         scenario: "thread-start-unanswered",
         ensureThread: false,
         client: {
           onRequest: (method, _params, _ctrl, fallback) =>
-            method === "thread/start"
-              ? Deferred.succeed(sent, undefined).pipe(Effect.andThen(Effect.never))
+            method === "thread/start" || (wedged && method === "config/read")
+              ? Effect.sync(() => void (wedged = true)).pipe(
+                  Effect.andThen(Deferred.succeed(sent, undefined)),
+                  Effect.andThen(Effect.never),
+                )
               : fallback(),
         },
       });
@@ -949,6 +953,70 @@ describe("CodexAdapter session lifecycle & initialize", () => {
         Predicate.hasProperty(refusal, "cause") &&
           Predicate.isTagged(refusal.cause, "CodexAppServerRetiredError"),
       );
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("keeps a shared app-server that still answers when one thread/start hangs", () =>
+    Effect.gen(function* () {
+      const sent = yield* Deferred.make<void>();
+      let hungStarts = 0;
+      const { harness } = yield* openCodexHarness({
+        scenario: "thread-start-slow",
+        ensureThread: false,
+        client: {
+          onRequest: (method, _params, _ctrl, fallback) => {
+            if (method === "thread/start" && hungStarts === 0) {
+              hungStarts += 1;
+              return Deferred.succeed(sent, undefined).pipe(Effect.andThen(Effect.never));
+            }
+            return fallback();
+          },
+        },
+      });
+      const slow = yield* harness
+        .ensureThread({ threadId: ThreadId.make("thread-slow") })
+        .pipe(
+          Effect.exit,
+          Effect.timeoutOption("5 minutes"),
+          Effect.forkChild({ startImmediately: true }),
+        );
+      yield* Deferred.await(sent);
+      yield* TestClock.adjust("5 minutes");
+      const settled = yield* Fiber.join(slow);
+      assert.isTrue(Option.isSome(settled) && failedOnDeadline(settled.value));
+      // The other threads on the server never noticed.
+      yield* harness.ensureThread({ threadId: ThreadId.make("thread-healthy") });
+    }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
+  );
+
+  it.effect("retires a shared app-server that misses two deadlines in a row", () =>
+    Effect.gen(function* () {
+      const sent = [yield* Deferred.make<void>(), yield* Deferred.make<void>()];
+      let starts = 0;
+      const { harness } = yield* openCodexHarness({
+        scenario: "thread-start-repeatedly-slow",
+        ensureThread: false,
+        client: {
+          onRequest: (method, _params, _ctrl, fallback) =>
+            method === "thread/start"
+              ? Deferred.succeed(sent[starts++]!, undefined).pipe(Effect.andThen(Effect.never))
+              : fallback(),
+        },
+      });
+      for (const [index, name] of ["first", "second"].entries()) {
+        const attempt = yield* harness
+          .ensureThread({ threadId: ThreadId.make(`thread-${name}`) })
+          .pipe(
+            Effect.exit,
+            Effect.timeoutOption("5 minutes"),
+            Effect.forkChild({ startImmediately: true }),
+          );
+        yield* Deferred.await(sent[index]!);
+        yield* TestClock.adjust("5 minutes");
+        const settled = yield* Fiber.join(attempt);
+        assert.isTrue(Option.isSome(settled) && failedOnDeadline(settled.value));
+      }
+      assert.isTrue(Exit.isFailure(yield* harness.awaitStreamExit()));
     }).pipe(Effect.scoped, Effect.provide(layerAdapterTest)),
   );
 
