@@ -325,6 +325,12 @@ export const OrchestratorMcpDelegateTaskResult = Schema.Struct({
   model: Schema.NullOr(Schema.String),
   executedModel: Schema.optional(OrchestratorMcpExecutedModel),
   options: Schema.optional(Schema.Array(ProviderOptionSelection)),
+  routeFallback: Schema.optional(
+    Schema.String.annotate({
+      description:
+        "Set when the requested provider could not start this child and it runs on the server's default helper route instead. Names both routes and the reason.",
+    }),
+  ),
   summary: Schema.NullOr(Schema.String),
   resultContextTransferId: Schema.NullOr(ContextTransferId),
   hasPendingQuestion: Schema.Boolean.annotate({

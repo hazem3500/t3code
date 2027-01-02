@@ -72,7 +72,7 @@ import {
   type OrchestratorMcpThreadWaitResult,
   orchestratorMcpQueueSendNext,
 } from "@t3tools/contracts/orchestratorMcp";
-import { ProviderDriverKind } from "@t3tools/contracts/providerInstance";
+import { ProviderDriverKind, ProviderInstanceId } from "@t3tools/contracts/providerInstance";
 import {
   type ProviderInteractionMode,
   type RuntimeMode,
@@ -118,6 +118,7 @@ import {
   visibleThreadPullRequests,
 } from "../sourceControl/threadPullRequests.ts";
 import * as Clock from "effect/Clock";
+import * as Config from "effect/Config";
 import * as Context from "effect/Context";
 import * as Digest from "effect/crypto/Digest";
 import * as SecureRandom from "effect/crypto/SecureRandom";
@@ -684,6 +685,16 @@ export const requireAdvertisedModel = (provider: ServerProvider, model: string) 
     ),
   );
 };
+
+/** `T3CODE_DELEGATE_FALLBACK_ROUTE=<providerInstanceId>/<model>`: where a helper goes when its requested provider cannot start it. */
+function parseFallbackRoute(raw: string | undefined) {
+  const at = raw?.indexOf("/") ?? -1;
+  if (raw === undefined || at <= 0 || at === raw.length - 1) return undefined;
+  return {
+    providerInstanceId: ProviderInstanceId.make(raw.slice(0, at).trim()),
+    model: raw.slice(at + 1).trim(),
+  };
+}
 
 function providerConstraints(
   provider: ServerProvider | undefined,
@@ -3837,16 +3848,72 @@ const make = Effect.gen(function* () {
         operation: "delegate-task",
       });
       const isRetryOfAcceptedDelegation = yield* threadManagement.hasReceipt(commandId);
+      const targetCwd = otherProject?.workspaceRoot ?? (yield* parentWorkspaceCwd(parent));
+      const fallbackRoute = isRetryOfAcceptedDelegation
+        ? undefined
+        : parseFallbackRoute(
+            Option.getOrUndefined(
+              yield* Config.String("T3CODE_DELEGATE_FALLBACK_ROUTE").pipe(Config.option),
+            ),
+          );
+      const requestedLabel = (instanceId: ProviderInstanceId, model: string | undefined) =>
+        model === undefined ? instanceId : `${instanceId}/${model}`;
+      const resolveFallbackTarget = (
+        requested: { readonly instanceId: ProviderInstanceId; readonly model: string | undefined },
+        reason: string,
+      ) =>
+        fallbackRoute === undefined ||
+        (requested.instanceId === fallbackRoute.providerInstanceId &&
+          (requested.model === undefined || requested.model === fallbackRoute.model))
+          ? Effect.succeed(undefined)
+          : resolveTargetRechecking({
+              parent,
+              projectId: otherProject?.id,
+              target: fallbackRoute,
+              providers,
+              cwd: targetCwd,
+              skipAgentModeRefusal: true,
+            }).pipe(
+              Effect.map((fallback) => ({
+                fallback,
+                note: `Requested ${requestedLabel(requested.instanceId, requested.model)} could not start the helper (${reason}); it runs on the default helper route ${requestedLabel(fallbackRoute.providerInstanceId, fallbackRoute.model)} instead.`,
+              })),
+              // A broken fallback must not hide why the requested route failed.
+              Effect.orElseSucceed(() => undefined),
+            );
+      let routeFallback = undefined as string | undefined;
       const target = yield* resolveTargetRechecking({
         parent,
         projectId: otherProject?.id,
         target: input.target,
         providers,
-        cwd: otherProject?.workspaceRoot ?? (yield* parentWorkspaceCwd(parent)),
+        cwd: targetCwd,
         skipProjectEnablementFilter: isRetryOfAcceptedDelegation,
         skipAgentModeRefusal: isRetryOfAcceptedDelegation,
         skipAdvertisedModelCheck: isRetryOfAcceptedDelegation,
-      });
+      }).pipe(
+        Effect.catchIf(
+          (error) => error.code === "provider_unavailable" || error.code === "model_unavailable",
+          (error) =>
+            resolveFallbackTarget(
+              {
+                instanceId:
+                  input.target?.providerInstanceId ?? parent.thread.modelSelection.instanceId,
+                model: input.target?.model,
+              },
+              error.message,
+            ).pipe(
+              Effect.flatMap((used) =>
+                used === undefined
+                  ? Effect.fail(error)
+                  : Effect.sync(() => {
+                      routeFallback = used.note;
+                      return used.fallback;
+                    }),
+              ),
+            ),
+        ),
+      );
       const runtimeMode = yield* resolveRuntimeMode(
         parent.thread.runtimeMode,
         input.runtimeMode,
@@ -3965,37 +4032,78 @@ const make = Effect.gen(function* () {
           // ThreadManagementService.dispatch is the chokepoint for this command
           // type's own enablement check, using the same command id and its
           // receipt-replay exemption, so no separate assert runs here.
-          const result = yield* threadManagement
-            .dispatch({
-              type: "delegated_task.request",
-              createdBy: "agent",
-              creationSource: "mcp",
-              commandId,
-              parentThreadId: scope.thread.threadId,
-              ...(otherProject === undefined ? {} : { projectId: otherProject.id }),
-              parentRunId: parentRun.id,
-              parentNodeId,
-              task: taskPrompt(input),
-              ...(title === undefined ? {} : { title }),
-              modelSelection: target.modelSelection,
-              runtimeMode,
-              interactionMode,
-              ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
-              // Async delegations wake the parent on every child terminal; wait
-              // delegations deliver through the blocking tool call until `awaitTask`
-              // gives up the wait (timeout, cancelled call) and upgrades the wake.
-              completionWake: input.mode === "wait" ? "settled_only" : "always",
-            })
-            .pipe(
-              Effect.mapError((error) =>
-                error._tag === "ThreadManagementProviderInstanceDisabledError"
-                  ? threadManagementFailure(error)
-                  : failure(
-                      "orchestration_error",
-                      `Unable to create delegated task: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
-                    ),
+          const dispatchDelegation = (
+            launch: ResolvedTarget,
+            mode: RuntimeMode,
+            launchCommandId: CommandId,
+          ) =>
+            threadManagement
+              .dispatch({
+                type: "delegated_task.request",
+                createdBy: "agent",
+                creationSource: "mcp",
+                commandId: launchCommandId,
+                parentThreadId: scope.thread.threadId,
+                ...(otherProject === undefined ? {} : { projectId: otherProject.id }),
+                parentRunId: parentRun.id,
+                parentNodeId,
+                task: taskPrompt(input),
+                ...(title === undefined ? {} : { title }),
+                modelSelection: launch.modelSelection,
+                runtimeMode: mode,
+                interactionMode,
+                ...(workspaceStrategy === undefined ? {} : { workspaceStrategy }),
+                // Async delegations wake the parent on every child terminal; wait
+                // delegations deliver through the blocking tool call until `awaitTask`
+                // gives up the wait (timeout, cancelled call) and upgrades the wake.
+                completionWake: input.mode === "wait" ? "settled_only" : "always",
+              })
+              .pipe(
+                Effect.mapError((error) =>
+                  error._tag === "ThreadManagementProviderInstanceDisabledError"
+                    ? threadManagementFailure(error)
+                    : failure(
+                        "orchestration_error",
+                        `Unable to create delegated task: ${userFacingDispatchErrorMessage(error) ?? errorMessage(error)}`,
+                      ),
+                ),
+              );
+          let launchedCommandId = commandId;
+          const result = yield* dispatchDelegation(target, runtimeMode, commandId).pipe(
+            Effect.catch((error) =>
+              resolveFallbackTarget(
+                {
+                  instanceId: target.modelSelection.instanceId,
+                  model: target.modelSelection.model,
+                },
+                error.message,
+              ).pipe(
+                Effect.flatMap((used) =>
+                  used === undefined
+                    ? Effect.fail(error)
+                    : resolveRuntimeMode(
+                        parent.thread.runtimeMode,
+                        input.runtimeMode,
+                        used.fallback,
+                      ).pipe(
+                        Effect.flatMap((fallbackRuntimeMode) => {
+                          routeFallback = used.note;
+                          launchedCommandId = stableCommandId({
+                            scope,
+                            requestKey: key,
+                            operation: "delegate-task-fallback",
+                          });
+                          return dispatchDelegation(
+                            used.fallback,
+                            fallbackRuntimeMode,
+                            launchedCommandId,
+                          );
+                        }),
+                      ),
+                ),
               ),
-            );
+            ),
+          );
           const taskEvent = result.storedEvents.find(
             (stored) =>
               stored.event.type === "subagent.updated" &&
@@ -4019,14 +4127,15 @@ const make = Effect.gen(function* () {
             childRunEvent.event.payload.workspacePreparation !== undefined
           ) {
             yield* threadLaunch.prepareRun({
-              commandId,
+              commandId: launchedCommandId,
               threadId: childThreadId,
               runId: childRunEvent.event.payload.id,
             });
           }
-          return yield* input.mode === "wait"
+          const delegated = yield* input.mode === "wait"
             ? awaitTask(scope, taskId, key, input.timeoutMs, restore)
             : restore(readTask(scope, taskId, "delegate_task"));
+          return routeFallback === undefined ? delegated : { ...delegated, routeFallback };
         }),
       );
     }),
