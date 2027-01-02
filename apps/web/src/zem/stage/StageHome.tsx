@@ -19,6 +19,7 @@ import { useThreadRouteRef } from "../../hooks/useThreadRouteTarget";
 import { useNowMinute } from "../../hooks/useNowMinute";
 import { readNewThreadProjectRef } from "../../lib/newThreadProject";
 import { useProjects, useQuietThreadShells } from "../../state/entities";
+import { useZemListedShells } from "../listedShells";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
 import type { ZemFleetBot } from "../omb";
@@ -49,6 +50,7 @@ export default function StageHome() {
   const router = useRouter();
   const excluded = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
   const shells = useQuietThreadShells();
+  const listedShells = useZemListedShells();
   const projects = useProjects();
   const nowMinute = useNowMinute();
   const crew = useStageCrew();
@@ -66,11 +68,15 @@ export default function StageHome() {
     (thread) => !excludedIds.has(thread.environmentId) && inSpace(thread),
   );
   const nowMs = Date.parse(nowMinute);
-  const list = buildStageList(threads, nowMinute);
   const projectByKey = new Map(
     projects.map((project) => [`${project.environmentId}:${project.id}`, project]),
   );
-  const words = threads.map((thread) => ({ thread, word: stageWord(thread, nowMs) }));
+  // Threads a captain or parent runs are answered in that thread, so Home counts the sidebar's rows.
+  const listed = listedShells.filter(
+    (thread) => !excludedIds.has(thread.environmentId) && inSpace(thread),
+  );
+  const list = buildStageList(listed, nowMinute);
+  const words = listed.map((thread) => ({ thread, word: stageWord(thread, nowMs) }));
   const waiting = words.filter(({ word }) => word.text === "needs you");
   const failed = words.filter(({ word }) => word.text === "failed" || word.text === "at limit");
   const running = words.filter(({ word }) => word.text === "working");
@@ -90,7 +96,7 @@ export default function StageHome() {
     )
     .toSorted((a, b) => Date.parse(activityAt(b.thread)) - Date.parse(activityAt(a.thread)))
     .slice(0, 4);
-  const shipped = threads
+  const shipped = listed
     .flatMap((thread) =>
       thread.pullRequests.flatMap((link) =>
         link.snapshot?.state === "merged" &&

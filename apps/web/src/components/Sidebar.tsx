@@ -128,6 +128,7 @@ import {
   zemHandleSpaceMenu,
   zemSpaceMenuItems,
 } from "~/zem/ZemSpaces";
+import { useZemCaptainAsks, zemWithCaptainAsks } from "~/zem/listedShells";
 import { zemOpenInTab } from "~/zem/ZemTitleTabs";
 import { useZemStore, useZemFlag } from "~/zem/store";
 import {
@@ -773,10 +774,12 @@ function useSidebarThreads(input: {
       ]
     : EMPTY_THREADS;
   const pulsePullRequests = useThreadPulsePullRequestsByThread(pulseCandidates);
+  // A captain reads as waiting on you while one of its own threads asks something.
+  const captainAsks = useZemCaptainAsks();
   const pulseByKey = new Map<string, PulseEntry>(
     pulseCandidates.map((thread) => {
       const key = threadShellKey(thread);
-      const state = pulseState(thread, {
+      const state = pulseState(zemWithCaptainAsks(thread, captainAsks), {
         prs: pulsePullRequests.get(key) ?? EMPTY_PULSE_PRS,
         stuck: stuckEnabled ? threadStuck(thread, pulseNowMs) : null,
         nowMs: preciseNowMs,

@@ -28,6 +28,7 @@ import { observeResize } from "../lib/observeResize";
 import { useThreadActionMenu } from "../hooks/useThreadActionMenu";
 import { cn, isMacPlatform } from "../lib/utils";
 import { useProject, useProjects, useQuietThreadShells, useThreadShell } from "../state/entities";
+import { useZemListedShells } from "./listedShells";
 import { waitingElsewhere } from "./threadLinks";
 import { zemToggleSideView } from "./sideViewState";
 import { isStageViewShown } from "./stage/view";
@@ -388,6 +389,7 @@ function ZemTitleTabStrip(props: {
   const router = useRouter();
   const boardOn = useZemFlag("sideView");
   const shells = useQuietThreadShells();
+  const listedShells = useZemListedShells();
   const projects = useProjects();
   const spaces = useZemStore((state) => state.spaces);
   const activeSpace = useZemStore((state) => state.activeSpace);
@@ -401,7 +403,7 @@ function ZemTitleTabStrip(props: {
   const path = zemThreadPath(currentKey, byKey);
   const root = path[0]!;
   const waiting = waitingElsewhere(
-    shells,
+    listedShells,
     (shell) => scopedThreadKey(scopeThreadRef(shell.environmentId, shell.id)) === currentKey,
   );
   const current = useThreadShell(props.currentRef);

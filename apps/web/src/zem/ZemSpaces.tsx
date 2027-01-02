@@ -20,6 +20,7 @@ import { useThreadActions } from "../hooks/useThreadActions";
 import { writeLocalStorageValue } from "../hooks/useLocalStorage";
 import { isMacPlatform } from "../lib/utils";
 import { useDelegatedUnderParent, useProjects, useQuietThreadShells } from "../state/entities";
+import { useZemListedShells } from "./listedShells";
 import { useAtomValue } from "@effect/atom-react";
 import { hostPressureCulprit } from "@t3tools/contracts/resourceTelemetry";
 import { useUiStateStore } from "../uiStateStore";
@@ -460,7 +461,7 @@ export function ZemSpaceBar() {
 
 function ZemSpaceBarLive(props: { active: string }) {
   const spaces = useZemStore((state) => state.spaces);
-  const shells = useQuietThreadShells();
+  const shells = useZemListedShells();
   const spaceOf = useZemSpaceOf();
   const [editing, setEditing] = useState<ZemSpaceEditing | null>(null);
   // The popover grows out of what was clicked: the "+" for a new space, the space itself to edit.
@@ -539,7 +540,7 @@ export function ZemSpaceHeader() {
 
 function ZemSpaceHeaderLive(props: { active: string }) {
   const spaces = useZemStore((state) => state.spaces);
-  const shells = useQuietThreadShells();
+  const shells = useZemListedShells();
   const spaceOf = useZemSpaceOf();
   const live = shells.filter((shell) => shell.archivedAt == null);
   if (props.active !== ZEM_ALL_SPACE) {

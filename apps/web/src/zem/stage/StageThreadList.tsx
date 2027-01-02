@@ -17,7 +17,8 @@ import { useNowMinute } from "../../hooks/useNowMinute";
 import { useShownThreadRouteTarget } from "../../hooks/useShownThreadRouteTarget";
 import { startNewThreadFromContext } from "../../lib/chatThreadActions";
 import { readNewThreadProjectRef } from "../../lib/newThreadProject";
-import { useProjects, useQuietThreadShells } from "../../state/entities";
+import { useProjects } from "../../state/entities";
+import { useZemListedShells } from "../listedShells";
 import { buildThreadRouteParams } from "../../threadRoutes";
 import { useUiStateStore } from "../../uiStateStore";
 import { closeStageView, openStageView, setStageList, useShownStageView } from "./view";
@@ -29,7 +30,7 @@ export default function StageThreadList() {
   const router = useRouter();
   const { isMobile, setOpenMobile } = useSidebarMobile();
   const excluded = useUiStateStore((store) => store.sidebarExcludedEnvironmentIds);
-  const shells = useQuietThreadShells();
+  const shells = useZemListedShells();
   const projects = useProjects();
   const nowMinute = useNowMinute();
   const covered = useShownStageView() !== null;

@@ -10,7 +10,7 @@ import { LayoutGridIcon } from "lucide-react";
 import type { CSSProperties } from "react";
 
 import { SharedTooltipTrigger } from "../../components/ui/shared-tooltip";
-import { useQuietThreadShells } from "../../state/entities";
+import { useZemListedShells } from "../listedShells";
 import { ZEM_ALL_SPACE } from "../spaces";
 import { useZemFlag, useZemStore } from "../store";
 import { isWaitingOnYou } from "../threadLinks";
@@ -32,7 +32,7 @@ export function useStageSpace() {
 
 function useSpaceEntries() {
   const spaces = useZemStore((state) => state.spaces);
-  const shells = useQuietThreadShells();
+  const shells = useZemListedShells();
   const spaceOf = useZemSpaceOf();
   const keys = zemSpaceKeys(useZemFlag("threadTabs"));
   const waiting = new Map<string, number>();
